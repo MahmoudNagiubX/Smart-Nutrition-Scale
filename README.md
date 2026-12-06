@@ -6,7 +6,7 @@ SmartNutri is a planned computer-vision and smart-scale project for recognizing 
 
 Phase 00 was approved with limitations. Phase 01-R1 recovery verified `.venv-v2` offline, then moved it to the consolidated `venv` folder at the owner's request. The original `.venv` was removed earlier; `.venv-tools` was removed after confirming it contained only the same pip version. Downloaded wheels, caches, and interrupted transfer files are retained. No dependency was installed, upgraded, or repaired during consolidation. See [environment status](docs/environment/phase01-environment.md) and the external recovery report in the owner's Downloads folder.
 
-The host acquisition contracts and tests are present. Phase 02–03 now includes fixture-tested dataset audit/export contracts, bounded frame preprocessing, a local detector interface, deterministic corruptions, and local-only training/evaluation dry-run gates. The conditional scale source is arranged as an Arduino IDE sketch at [esp32_scale.ino](firmware/esp32-scale/esp32_scale/esp32_scale.ino); the owner performs any compile, upload, and operation manually after confirming hardware. Phase 01-R2 physical work is deferred by the software-first direction. No local dataset or detector weights are present, so real dataset auditing/export, inference, training, accuracy measurement, and camera qualification remain NOT RUN.
+The host acquisition contracts and tests are present. Phase 02–03 includes fixture-tested dataset audit/export contracts, bounded frame preprocessing, a local detector interface, deterministic corruptions, and local-only training/evaluation dry-run gates. A fixture-tested Python meal-fusion and SQLite domain service now covers signed measured deltas, IoU track consensus, unresolved mass, provenance-aware nutrition, ownership, idempotency, revisions, local-day totals, and replay. It is not exposed as an authenticated API. The conditional scale source is arranged as an Arduino IDE sketch at [esp32_scale.ino](firmware/esp32-scale/esp32_scale/esp32_scale.ino); the owner performs any compile, upload, and operation manually after confirming hardware. Phase 01-R2 physical work is deferred by the software-first direction. No local dataset or detector weights are present, so real dataset auditing/export, inference, training, accuracy measurement, and camera qualification remain NOT RUN.
 
 The former installation and PlatformIO setup instructions were superseded by the owner's bandwidth policy. Read [AGENTS.md](AGENTS.md) before any future work. Do not install or download dependencies without explicit owner approval; the 500 MB individual and aggregate batch threshold also applies.
 
@@ -25,7 +25,7 @@ The plan targets an ESP32-S3 NanoCam with a GC2145 camera, a separate ESP32-WROO
 - The selected dataset policy uses two public computer-vision datasets by default and no custom camera training dataset.
 - Model and evaluation targets in the plan are aspirations. No training, detector benchmark, physical scale test, or end-to-end acceptance test has been run for this greenfield implementation.
 - Hardware identity, power/wiring, camera focus and field of view, load-cell fit, stable mass, and physical capture remain unverified. The scale sketch is not compiled or flashed.
-- The local host contract validates acquisition observations; it is not a production transport, classifier, fusion engine, or REST API.
+- Acquisition validation and a fixture-tested Python fusion/SQLite domain service are implemented locally. Real sensor fusion, an authenticated REST API, and production classification are not verified.
 - Mobile design exports are references, not production code. Their archive and the instructor rubric are not present in this workspace.
 - No repository license has been selected. Licensing review is required before publishing code, datasets, model artifacts, fonts, or design assets.
 
@@ -39,7 +39,7 @@ The plan targets an ESP32-S3 NanoCam with a GC2145 camera, a separate ESP32-WROO
 - [Phase 01 evidence](docs/evaluation/phase01-evidence.md): host and firmware evidence with physical gates.
 - [Acquisition contract](docs/architecture/acquisition-contract.md): bounded host validation for weight and frame observations.
 - [Hardware bring-up gate](docs/hardware/bring-up.md): missing physical evidence and owner inputs.
-- [Dataset readiness](docs/datasets/dataset-access-readiness.md): access, terms, and provenance status.
+- [Dataset readiness](docs/datasets/dataset-access-readiness.md): access, terms, provenance, and local dependency/cache inventory.
 - [Dataset audit status](docs/datasets/dataset-audit.md): real-data availability and audit gate.
 - [Dataset card](docs/datasets/dataset-card.md): intended source use and known limitations.
 - [Frame processing contract](docs/computer-vision/image-processing-pipeline.md): decode, freshness, ROI, quality, and diagnostics.
@@ -47,7 +47,7 @@ The plan targets an ESP32-S3 NanoCam with a GC2145 camera, a separate ESP32-WROO
 - [Detector status](docs/computer-vision/model-selection.md): locked candidate, missing local runtime/weights, and gates.
 - [Augmentation policy](docs/datasets/augmentation-policy.md): deterministic matched corruptions and limits.
 - [Evaluation contract](docs/evaluation/evaluation-harness.md): matched splits and metric provenance.
-- [Software-first contracts](docs/architecture/software-first-contracts.md): stable CV and future integration boundaries.
+- [Software-first contracts](docs/architecture/software-first-contracts.md): stable CV and local domain/API contracts.
 
 ## Offline commands
 
@@ -76,3 +76,12 @@ Dataset audit/export accepts explicitly supplied local roots. Training and evalu
 For an owner-approved JPEG, run `scripts\diagnose-frame.py --image <local.jpg> --output .\outputs\<new-folder>` to create a bounded original/processed comparison and provenance JSON. This does not use a camera or network; real-image and detector-benefit validation remain pending.
 
 An `origin` remote is already configured. No remote operation, publication, or push is authorized by this recovery.
+
+Run the fixture-only SQLite replay locally without installing dependencies:
+
+```powershell
+& .\venv\Scripts\python.exe -B -m backend.replay --scenario mixed-additions
+& .\venv\Scripts\python.exe -B -m backend.replay --scenario ambiguous
+```
+
+These commands create temporary SQLite files and use synthetic fixture events only. They are not production-data or hardware evidence.
