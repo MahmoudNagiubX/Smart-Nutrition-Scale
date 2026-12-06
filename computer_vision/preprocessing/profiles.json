@@ -1,0 +1,31 @@
+{
+  "version": "preprocessing-profiles-v1-provisional",
+  "threshold_status": "fixture-tested; not camera-qualified",
+  "profiles": {
+    "standard": {
+      "selection": "No severe integrity/quality rejection and no low-light, noise, or blur threshold crossed.",
+      "operation": "Copy decoded BGR pixels; no enhancement."
+    },
+    "low_light": {
+      "selection": "Mean luminance below 70 or dark-pixel fraction at least 0.35.",
+      "operation": "Gamma LUT (0.68) followed by CLAHE on Y in YCrCb."
+    },
+    "noisy": {
+      "selection": "High-pass median-absolute-deviation noise proxy at least 18.",
+      "operation": "3x3 median filter."
+    },
+    "mild_blur": {
+      "selection": "Laplacian variance below 40 after earlier profile checks.",
+      "operation": "Conservative 3x3 unsharp mask with amount 0.25."
+    },
+    "invalid": {
+      "selection": "Near-black, severely clipped, low-contrast, stale, duplicate, malformed, or otherwise unsafe input.",
+      "operation": "Reject with no processed image."
+    }
+  },
+  "notes": [
+    "All thresholds are provisional and depend on image size, texture, illumination, and camera setup.",
+    "Profiles are selective; filters are not stacked by default.",
+    "No detector benefit or physical recovery is implied by image-quality proxy changes."
+  ]
+}

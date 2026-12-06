@@ -42,6 +42,8 @@ The plan targets an ESP32-S3 NanoCam with a GC2145 camera, a separate ESP32-WROO
 - [Dataset readiness](docs/datasets/dataset-access-readiness.md): access, terms, and provenance status.
 - [Dataset audit status](docs/datasets/dataset-audit.md): real-data availability and audit gate.
 - [Dataset card](docs/datasets/dataset-card.md): intended source use and known limitations.
+- [Frame processing contract](docs/computer-vision/image-processing-pipeline.md): decode, freshness, ROI, quality, and diagnostics.
+- [Preprocessing profiles](docs/computer-vision/preprocessing-profiles.md): provisional selective transforms and limitations.
 - [Software-first contracts](docs/architecture/software-first-contracts.md): stable CV and future integration boundaries.
 
 ## Offline commands
@@ -57,5 +59,7 @@ $env:WANDB_DISABLED = 'true'
 ```
 
 The dataset audit/export API accepts explicitly supplied local roots. `python -m training.train --help` and `python -m training.evaluate --help` expose local-only dry-run configuration. They reject absent paths before any model library is imported.
+
+For an owner-approved JPEG, run `scripts\diagnose-frame.py --image <local.jpg> --output .\outputs\<new-folder>` to create a bounded original/processed comparison and provenance JSON. This does not use a camera or network; real-image and detector-benefit validation remain pending.
 
 An `origin` remote is already configured. No remote operation, publication, or push is authorized by this recovery.
