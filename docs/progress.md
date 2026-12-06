@@ -7,19 +7,19 @@ Updated: 2026-12-06
 | Work area | Implementation status | Verification status |
 |---|---|---|
 | Phase 00 workspace and documents | Baseline approved with limitations; original local commit retained. | Master plan hash rechecked unchanged. |
-| Phase 01-R1 workspace recovery | Offline recovery prepared: consolidated the verified environment into `venv`; converted the scale source to Arduino IDE layout; updated persistent bandwidth and manual firmware rules. Removed the old environments at the owner's requests. | `venv` dependency and runtime smokes passed; 19 tests passed after consolidation. No network transfer, package install/upgrade/repair, firmware build, or hardware operation occurred during recovery. |
-| Hardware, detector, backend, and mobile product | Not started. | Hardware not identified; firmware compile/upload and product behavior not verified. |
-| Dataset processing, training, and evaluation | Not started. | No dataset/model payloads, training, or benchmarks. |
+| Phase 01-R1 workspace recovery | Offline recovery prepared: consolidated the verified environment into `venv`; converted the scale source to Arduino IDE layout; updated persistent bandwidth and manual firmware rules. | `venv` dependency and runtime checks passed; 19 tests passed after consolidation. No network transfer, package install/upgrade/repair, firmware build, or hardware operation occurred during recovery. Existing environment/cache state is preserved during this phase. |
+| Phase 02–03 dataset/CV foundation | In progress; fixture-only source adapters, preprocessing, and offline training/evaluation gates are being implemented. | No local dataset or model payloads. Real audit/export, model smoke, and domain metrics remain NOT RUN. |
+| Detector, backend, mobile product | Not started. | No real detector weights, backend, or mobile application. |
 
 ## Phase tracker
 
 | Phase | Status | Next gate |
 |---|---|---|
 | 00 Initialization | Approved with limitations. | Preserve as historical baseline; no migration or cleanup of the former repository. |
-| 01 Hardware bring-up | NOT STARTED. R1 workspace recovery is complete with limitations; it does not pass the physical phase gate. | Owner confirms board and carrier identities, then manually compiles/operates through Arduino IDE and supplies physical evidence. |
-| 02 Dataset engineering | Not started | Confirm access, licensing, labels, and provenance before any approved transfer. |
-| 03 Image processing | Not started | Implement after hardware image conditions are measured; require deterministic checks and matched benchmarks. |
-| 04 Model fine-tuning | Not started | Requires valid datasets, compatible curated dependencies, CUDA requalification, and an approved experiment. |
+| 01 Hardware bring-up / R2 | DEFERRED by software-first direction; R1 recovery is complete with limitations and does not pass the physical gate. | Resume only in an approved hardware batch; identify boards and gather owner-operated Arduino IDE and physical evidence. |
+| 02 Dataset engineering | Active | Fixture contracts are in scope; complete real audit only after data access, licensing, mapping, and provenance gates. |
+| 03 Image processing | Active | Implement deterministic host processing; camera thresholds and benefit require later physical/matched evaluation. |
+| 04 Model fine-tuning | Blocked pending data, rights, local checkpoint, compatible dependencies, and separate experiment approval. | Estimate and approve any transfer before requesting it; no dependency or payload retrieval in this batch. |
 | 05 Temporal fusion | Not started | Require fresh-frame consensus, stable physical measurements, conservation, and recovery checks. |
 | 06 Backend | Not started | Define secure API and persistence contracts, then verify ownership, idempotency, and reconnect behavior. |
 | 07 Mobile | Not started | Obtain/review design handoff and licensing; connect UI only to real backend state. |
@@ -28,6 +28,6 @@ Updated: 2026-12-06
 
 ## Next gate
 
-This recovery batch ends here. The next Phase 01 work depends on the owner identifying the actual boards and wiring, then manually compiling and operating the scale sketch in Arduino IDE. Firmware build, upload, physical readings, camera source, and camera behavior remain pending. Any future transfer or install requires explicit owner approval under [AGENTS.md](../AGENTS.md); do not resume the superseded setup procedure.
+Phase 01-R2 hardware work is deferred; do not treat it as passed or failed. This software-first batch continues with fixture-testable dataset and image-processing foundations. Real dataset access, transfer rights, model weights, and any missing package remain gated by [AGENTS.md](../AGENTS.md). No hardware operation or dependency transfer occurs here.
 
 Detailed environment evidence is in [phase01-environment.md](environment/phase01-environment.md) and [phase01-evidence.md](evaluation/phase01-evidence.md). The authoritative requirements and acceptance gates remain in [MASTER_PLAN.md](../MASTER_PLAN.md).
