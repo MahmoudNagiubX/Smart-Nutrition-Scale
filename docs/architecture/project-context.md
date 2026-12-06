@@ -4,9 +4,13 @@ The source of truth is [MASTER_PLAN.md](../../MASTER_PLAN.md), SmartNutri V2.1 d
 
 ## Authority and baseline
 
-The owner selected this folder for a greenfield implementation. That supersedes the earlier migration, Phase 00A recovery, and Phase 00B cleanup route. It does not change the remaining technical decisions in the plan. The former repository and its research artifacts, worktrees, datasets, and models remain untouched. No historical result is evidence for this new implementation.
+The owner selected this folder for a greenfield implementation. That supersedes the earlier migration, Phase 00A recovery, and Phase 00B cleanup route. It does not change the remaining technical decisions in the plan. The former repository and its research artifacts, worktrees, datasets, and models remain untouched. No historical result is evidence for this new implementation. The Phase 00 Main Brain review approved proceeding to Phase 01 with limitations. The original `.venv` was preserved in that phase and removed later at the owner's R1 cleanup request.
 
-The current workspace initially contained only MASTER_PLAN.md and .venv/. No hardware, detector, backend, mobile application, dataset, research PDF, design archive, or checkpoint was inspected or implemented here. The master plan states that some hardware is available, but this initialization did not physically inspect it. The design archive and instructor rubric/paper are deferred inputs. Phase 00 remains pending independent Main Brain review.
+The current workspace initially contained only MASTER_PLAN.md and .venv/. No hardware, detector, backend, mobile application, dataset, research PDF, design archive, or checkpoint was inspected or implemented here. The master plan states that some hardware is available, but the initial audit did not physically inspect it. The design archive and instructor rubric/paper are deferred inputs. Phase 00 was reviewed and approved with limitations; the Phase 01 physical gate remains open.
+
+## Phase 01 recovery boundary
+
+Phase 01-R1 verified the existing `.venv-v2` offline, then moved it to the consolidated `venv` folder at the owner's request. The original `.venv` was removed earlier; `.venv-tools` was removed after confirming it contained only the same pip version. All package caches and interrupted transfer files were retained. The scale source is arranged for the owner's manual Arduino IDE workflow at `firmware/esp32-scale/esp32_scale/`; the exact board, core, wiring and settings remain unverified. No firmware was compiled or flashed. No camera firmware source existed, so none was created. The host acquisition validators and fixtures are software-only. Dataset pages and terms are readiness evidence only; no dataset/model payloads or training. See [acquisition contract](acquisition-contract.md), [hardware bring-up](../hardware/bring-up.md), [environment status](../environment/phase01-environment.md), and [dataset readiness](../datasets/dataset-access-readiness.md).
 
 ## Section map
 
@@ -44,12 +48,12 @@ The current workspace initially contained only MASTER_PLAN.md and .venv/. No har
 
 ## Proposed repository shape
 
-Section 17 is a logical target, not an implemented tree. Hardware, firmware, computer_vision, training, models, backend, mobile, tests, and scripts are proposed future areas. This baseline creates only the requested documentation and audit files; it creates no placeholder implementation directories or services.
+Section 17 remains a broader logical target, not a claim that the full product tree exists. The current offline recovery contains acquisition validators, the Arduino IDE scale sketch, focused host tests, and phase documentation. Training, models, backend, mobile and services remain unimplemented.
 
 ## Deferred inputs and review gates
 
 - The design archive, instructor rubric/paper, and research PDFs are absent from this workspace. They were not opened or extracted.
 - Exact camera board revision, sensor configuration, optics, lighting, wiring, load-cell dimensions, bracket, and physical performance require hardware-phase evidence.
 - Dataset access, licensing, attribution, class coverage, label mapping, split integrity, and nutrient mapping require a Phase 02 audit.
-- The Python environment works for the smoke checks recorded in the [environment audit](../environment/initial-environment-audit.md), but its venv metadata points to an earlier SmartNutri workspace and future dependencies remain incomplete.
+- The selected Python environment passed the current smoke checks recorded in the [environment audit](../environment/initial-environment-audit.md), although its venv creation metadata points to an earlier SmartNutri workspace. No repair was needed. Future dependencies remain incomplete and are gated by the owner's bandwidth policy in root `AGENTS.md`.
 - Current hardware, detector, backend, mobile product, dataset pipeline, training, and acceptance verification status is NOT STARTED.

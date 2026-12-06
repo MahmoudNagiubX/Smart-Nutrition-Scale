@@ -1,12 +1,16 @@
 # SmartNutri V2.1
 
-SmartNutri is a planned computer vision and smart-scale project for recognizing food categories, measuring sequential additions with a load cell, and tracking nutrition in a mobile application.
+SmartNutri is a planned computer-vision and smart-scale project for recognizing food categories, measuring sequential additions with a load cell, and tracking nutrition in a mobile application.
 
 ## Current status
 
-This is a new greenfield workspace. Phase 00 initialization has been prepared for independent review. No hardware, detector, backend, or mobile product has been implemented or verified here. The local environment audit is documented in [docs/environment/initial-environment-audit.md](docs/environment/initial-environment-audit.md).
+Phase 00 was approved with limitations. Phase 01-R1 recovery verified `.venv-v2` offline, then moved it to the consolidated `venv` folder at the owner's request. The original `.venv` was removed earlier; `.venv-tools` was removed after confirming it contained only the same pip version. Downloaded wheels, caches, and interrupted transfer files are retained. No dependency was installed, upgraded, or repaired during consolidation. See [environment status](docs/environment/phase01-environment.md) and the external recovery report in the owner's Downloads folder.
 
-The owner selected this workspace as the new implementation root. The former repository migration and recovery route is superseded; historical artifacts and results remain separate from this project. The authoritative engineering specification is [MASTER_PLAN.md](MASTER_PLAN.md).
+The host acquisition contracts and tests are present. The conditional scale source is arranged as an Arduino IDE sketch at [esp32_scale.ino](firmware/esp32-scale/esp32_scale/esp32_scale.ino); the owner performs any compile, upload, and operation manually after confirming hardware. No camera firmware source was present, and none was fabricated. Hardware identity, firmware compilation, upload, camera capture, calibration, backend, mobile product, dataset processing, and model training remain unverified or unstarted.
+
+The former installation and PlatformIO setup instructions were superseded by the owner's bandwidth policy. Read [AGENTS.md](AGENTS.md) before any future work. Do not install or download dependencies without explicit owner approval; the 500 MB individual and aggregate batch threshold also applies.
+
+The owner selected this workspace as the new implementation root. The former repository migration and recovery route is superseded; historical artifacts and results remain separate from this project. The authoritative engineering specification is [MASTER_PLAN.md](MASTER_PLAN.md), which recovery preserved byte-for-byte.
 
 ## Project objective
 
@@ -14,14 +18,14 @@ The research objective is to study whether adaptive image processing, fine-tuned
 
 ## Target architecture
 
-The plan targets an ESP32-S3 NanoCam with a GC2145 camera, a separate ESP32-WROOM-32 weight controller with an HX711 and 5 kg load cell, and a laptop that runs local computer vision and a FastAPI service. A Flutter application communicates with the local service over REST and WebSocket; SQLite stores user, meal, and nutrition records.
-
-These are plan decisions and design targets. Exact device revisions, camera coverage, focus, load-cell mounting, and physical performance remain to be verified. The proposed vision pipeline uses public MyFoodRepo v2.1 and FoodSeg103 data, with pretrained YOLO26s fine-tuning as the primary detector candidate. It uses event-based frames and adaptive image processing. The default workflow adds one food category at a time and assigns mass from stable signed scale changes. The application uses the Crimson Editorial design system and animated food vectors, with real backend state.
+The plan targets an ESP32-S3 NanoCam with a GC2145 camera, a separate ESP32-WROOM-32 weight controller with an HX711 and 5 kg load cell, and a laptop that runs local computer vision and a FastAPI service. A Flutter application communicates with the local service over REST and WebSocket; SQLite stores user, meal, and nutrition records. These are plan decisions, not verified hardware or software behavior.
 
 ## Scope and evidence
 
 - The selected dataset policy uses two public computer-vision datasets by default and no custom camera training dataset.
 - Model and evaluation targets in the plan are aspirations. No training, detector benchmark, physical scale test, or end-to-end acceptance test has been run for this greenfield implementation.
+- Hardware identity, power/wiring, camera focus and field of view, load-cell fit, stable mass, and physical capture remain unverified. The scale sketch is not compiled or flashed.
+- The local host contract validates acquisition observations; it is not a production transport, classifier, fusion engine, or REST API.
 - Mobile design exports are references, not production code. Their archive and the instructor rubric are not present in this workspace.
 - No repository license has been selected. Licensing review is required before publishing code, datasets, model artifacts, fonts, or design assets.
 
@@ -30,6 +34,11 @@ These are plan decisions and design targets. Exact device revisions, camera cove
 - [Master plan](MASTER_PLAN.md): authoritative requirements, decision locks, and phase gates.
 - [Project context](docs/architecture/project-context.md): plan traceability, target structure, and unresolved inputs.
 - [Progress tracker](docs/progress.md): current phase status and next review gate.
-- [Environment audit](docs/environment/initial-environment-audit.md): verified local tool and runtime evidence.
+- [Initial environment audit](docs/environment/initial-environment-audit.md): Phase 00 observation plus R1 revalidation.
+- [Offline environment status](docs/environment/phase01-environment.md): selected interpreter, retained environments, and local checks.
+- [Phase 01 evidence](docs/evaluation/phase01-evidence.md): host and firmware evidence with physical gates.
+- [Acquisition contract](docs/architecture/acquisition-contract.md): bounded host validation for weight and frame observations.
+- [Hardware bring-up gate](docs/hardware/bring-up.md): missing physical evidence and owner inputs.
+- [Dataset readiness](docs/datasets/dataset-access-readiness.md): access, terms, and provenance status.
 
-The workspace is a local baseline. No GitHub remote or publication is configured.
+An `origin` remote is already configured. No remote operation, publication, or push is authorized by this recovery.

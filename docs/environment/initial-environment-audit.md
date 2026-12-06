@@ -62,7 +62,7 @@ Only the opencv-python distribution was present among the common OpenCV wheel va
 | Dart | 3.13.2 stable | dart --version returned exit 0. |
 | Android Studio | Present | Bundled OpenJDK 25.0.3 detected. |
 | Android SDK | Present | Platforms 34, 35, 36, and 37.0; Build Tools 36.0.0; command-line tools revision 23.0; platform-tools adb 37.0.1; CMake 3.22.1; NDK 28.2.13676358; emulator executable and SDK license directory present. Android licenses were not reviewed or accepted in this batch. |
-| PlatformIO Core / Arduino CLI | Not found on PATH | No tool was installed. Select a supported ESP32 build environment during hardware bring-up. |
+| Embedded toolchain | Not found on PATH in the initial audit | No tool was installed. The owner-selected workflow is manual Arduino IDE; Codex does not install embedded tools. |
 | System Java / Gradle | Not found on PATH | Android Studio's bundled Java was available; no Gradle build was attempted. |
 
 The Flutter Android setup is not fully qualified. Required SDK components are discoverable, but Flutter's doctor/build checks, accepted-license state, emulator/device availability, and Android Gradle compatibility were not tested.
@@ -71,7 +71,7 @@ The Flutter Android setup is not fully qualified. Required SDK components are di
 
 | Phase | Present and observed | Missing or unverified | Readiness and next resolution |
 |---|---|---|---|
-| 01 Hardware bring-up | Git and Android toolchain present; official camera-driver documentation lists GC2145 support. | Exact board revision, hardware measurements, and ESP32 PlatformIO/Arduino/ESP-IDF build tools. | Planning can proceed. Verify the actual board and choose the supported toolchain before firmware work. |
+| 01 Hardware bring-up | Git and Android toolchain present; existing Python/CUDA baseline now revalidated under R1. | Exact board revision and physical measurements; owner Arduino IDE compile and operation. | Use the manually operated Arduino IDE workflow after identifying the board. Do not install embedded tools automatically. |
 | 02 Dataset engineering | Python 3.12; pandas and Hugging Face datasets metadata present. | Dataset files, licenses, provenance, label audit, and split manifests. | Do not treat installed libraries as dataset evidence. Perform access and license audit before processing. |
 | 03 Image processing | NumPy and OpenCV import/synthetic conversion pass; Pillow metadata present. | Full pipeline, frame inputs, deterministic project tests, matched detector benchmark. | Environment basics are available; qualify real image operations against the actual camera later. |
 | 04 Model fine-tuning | Matched PyTorch 2.11 / Torchvision 0.26 CUDA 12.8 build pair; GPU smoke passed. | Ultralytics, Albumentations, datasets/checkpoints, VRAM training configuration, and model/license review. | Do not install or train in Phase 00. Recheck the curated stack and GPU at Phase 04 entry. |
@@ -93,8 +93,13 @@ Accessed 2026-12-06. These references support dependency planning; they do not e
 - OpenCV Python wheels: https://github.com/opencv/opencv-python . The project guidance says to use one wheel variant; only opencv-python was installed.
 - Espressif camera driver: https://github.com/espressif/esp32-camera . Its table lists GC2145 up to 1600x1200 with RGB565; actual board configuration and stable capture remain unverified.
 - Flutter Android setup: https://docs.flutter.dev/platform-integration/android/setup . Current guidance specifies Android API 36 and Android Build Tools, command-line tools, emulator, platform-tools, CMake, and NDK; these components were found locally, while doctor/build/license validation remains pending.
-- PlatformIO Core installation: https://docs.platformio.org/en/latest/core/installation/ . PlatformIO Core was not found on PATH and was not installed.
 
 ## Command and scope notes
 
 Read-only commands included exact-path Python interpreter and pip probes, pip list/check, nvidia-smi queries, package imports and synthetic/in-memory smoke operations, Git/tool version or availability checks, and local Android SDK metadata inspection. The first inline Python probe had a PowerShell native-argument quoting error (exit 1); it was repeated through stdin and passed. All later recorded smoke commands exited 0. No dependency installation, environment repair, file deletion, model training, dataset download, hardware access, firmware flashing, GitHub configuration, or publication occurred.
+
+## Phase 01-R1 revalidation of the original `.venv`
+
+On 2026-12-06, the original `.venv\Scripts\python.exe` was rechecked before the environment decision. It ran Python 3.12.10 x64, resolved `sys.prefix` to this workspace, and passed `python -B -m pip check` with exit 0 (`No broken requirements found.`). `python -m pip --version` also succeeded. The separate `.venv\Scripts\pip.exe` launcher returned exit 1 without output; no repair was attempted because the interpreter module path worked. It passed the core CUDA, Torchvision CPU NMS, OpenCV, and SQLite probes.
+
+The owner later requested removal of that original environment. Before removal, its 78 installed distributions were compared with `.venv-v2`; 60 were unique to `.venv`. The replacement `.venv-v2` passed all 6 environment checks and the 19-test suite. The owner then requested consolidation: `.venv-v2` was moved to `venv`, and `.venv-tools` was removed after confirming it contained only the same pip version. `venv` passed the verifier and test suite again after the move. The R1 report records the unique old distribution list and environment sizes. No package was installed or copied and no download occurred during recovery. See [Phase 01 environment status](phase01-environment.md) and [Phase 01 evidence](../evaluation/phase01-evidence.md).

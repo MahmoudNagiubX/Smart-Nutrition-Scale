@@ -6,19 +6,19 @@ Updated: 2026-12-06
 
 | Work area | Implementation status | Verification status |
 |---|---|---|
-| Phase 00 workspace and documents | Baseline instructions and project documents created; local initial commit recorded in the Phase 00 report. | Root and plan hash confirmed; Git, ignore rules, environment evidence, and staged files checked. Independent Main Brain review pending. |
-| Python and GPU environment | Existing .venv left unchanged. | Python and pip run from the workspace; pip check and small CUDA, torchvision NMS, OpenCV, and SQLite smoke checks passed. The venv creation metadata points to an earlier SmartNutri workspace; see the audit. |
-| Hardware, detector, backend, and mobile product | Not started. | Not verified. |
-| Dataset processing, training, and evaluation | Not started. | Not verified. |
+| Phase 00 workspace and documents | Baseline approved with limitations; original local commit retained. | Master plan hash rechecked unchanged. |
+| Phase 01-R1 workspace recovery | Offline recovery prepared: consolidated the verified environment into `venv`; converted the scale source to Arduino IDE layout; updated persistent bandwidth and manual firmware rules. Removed the old environments at the owner's requests. | `venv` dependency and runtime smokes passed; 19 tests passed after consolidation. No network transfer, package install/upgrade/repair, firmware build, or hardware operation occurred during recovery. |
+| Hardware, detector, backend, and mobile product | Not started. | Hardware not identified; firmware compile/upload and product behavior not verified. |
+| Dataset processing, training, and evaluation | Not started. | No dataset/model payloads, training, or benchmarks. |
 
 ## Phase tracker
 
 | Phase | Status | Next gate |
 |---|---|---|
-| 00 Initialization | Prepared; pending independent Main Brain review. Legacy migration superseded, not passed. | Review the external initialization report and confirm the next execution batch. |
-| 01 Hardware bring-up | Not started | Verify exact boards, optics, camera modes, load-cell fit/wiring, and stable calibrated mass. |
-| 02 Dataset engineering | Not started | Confirm source access/licensing, audit labels/classes, deduplicate, and create reproducible splits. |
-| 03 Image processing | Not started | Implement only after hardware image conditions are measured; require deterministic tests and matched benchmarks. |
+| 00 Initialization | Approved with limitations. | Preserve as historical baseline; no migration or cleanup of the former repository. |
+| 01 Hardware bring-up | NOT STARTED. R1 workspace recovery is complete with limitations; it does not pass the physical phase gate. | Owner confirms board and carrier identities, then manually compiles/operates through Arduino IDE and supplies physical evidence. |
+| 02 Dataset engineering | Not started | Confirm access, licensing, labels, and provenance before any approved transfer. |
+| 03 Image processing | Not started | Implement after hardware image conditions are measured; require deterministic checks and matched benchmarks. |
 | 04 Model fine-tuning | Not started | Requires valid datasets, compatible curated dependencies, CUDA requalification, and an approved experiment. |
 | 05 Temporal fusion | Not started | Require fresh-frame consensus, stable physical measurements, conservation, and recovery checks. |
 | 06 Backend | Not started | Define secure API and persistence contracts, then verify ownership, idempotency, and reconnect behavior. |
@@ -26,8 +26,8 @@ Updated: 2026-12-06
 | 08 Integration and QA | Not started | Requires physical prototype and measured end-to-end acceptance evidence. |
 | 09 Academic delivery | Not started | Requires verified results, sources, reproducible artifacts, and genuine submission evidence. |
 
-## Next recommended batch
+## Next gate
 
-After independent review, plan hardware/toolchain readiness together with dataset access and provenance. Verify physical hardware and exact board support, identify the required ESP32 toolchain, and gather dataset/license inputs. Keep detector training gated on valid data, optical feasibility, curated dependencies, and a fresh CUDA/runtime check. This batch has not started.
+This recovery batch ends here. The next Phase 01 work depends on the owner identifying the actual boards and wiring, then manually compiling and operating the scale sketch in Arduino IDE. Firmware build, upload, physical readings, camera source, and camera behavior remain pending. Any future transfer or install requires explicit owner approval under [AGENTS.md](../AGENTS.md); do not resume the superseded setup procedure.
 
-Detailed environment and dependency evidence is in [initial-environment-audit.md](environment/initial-environment-audit.md). The authoritative phase deliverables and acceptance gates remain in [MASTER_PLAN.md](../MASTER_PLAN.md).
+Detailed environment evidence is in [phase01-environment.md](environment/phase01-environment.md) and [phase01-evidence.md](evaluation/phase01-evidence.md). The authoritative requirements and acceptance gates remain in [MASTER_PLAN.md](../MASTER_PLAN.md).
