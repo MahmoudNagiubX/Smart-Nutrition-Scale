@@ -8,7 +8,7 @@ Updated: 2026-12-06
 |---|---|---|
 | Phase 00 workspace and documents | Baseline approved with limitations; original local commit retained. | Master plan hash rechecked unchanged. |
 | Phase 01-R1 workspace recovery | Offline recovery prepared: consolidated the verified environment into `venv`; converted the scale source to Arduino IDE layout; updated persistent bandwidth and manual firmware rules. | `venv` dependency and runtime checks passed; 19 tests passed after consolidation. No network transfer, package install/upgrade/repair, firmware build, or hardware operation occurred during recovery. Existing environment/cache state is preserved during this phase. |
-| Phase 02–03 dataset/CV foundation | In progress; fixture-only source adapters, preprocessing, and offline training/evaluation gates are being implemented. | No local dataset or model payloads. Real audit/export, model smoke, and domain metrics remain NOT RUN. |
+| Phase 02–03 dataset/CV foundation | Dataset adapters/audit/export, bounded adaptive preprocessing, local detector adapter, corruption benchmark, training/evaluation gates, and software handoff contracts are implemented. | Offline suite: 61 passed; environment verifier: 6/6; `pip check` passed. Fixture-only tests and dry-run paths; no local dataset or model payloads. Real audit/export, inference, training, accuracy, and camera qualification remain NOT RUN. |
 | Detector, backend, mobile product | Not started. | No real detector weights, backend, or mobile application. |
 
 ## Phase tracker
@@ -17,9 +17,9 @@ Updated: 2026-12-06
 |---|---|---|
 | 00 Initialization | Approved with limitations. | Preserve as historical baseline; no migration or cleanup of the former repository. |
 | 01 Hardware bring-up / R2 | DEFERRED by software-first direction; R1 recovery is complete with limitations and does not pass the physical gate. | Resume only in an approved hardware batch; identify boards and gather owner-operated Arduino IDE and physical evidence. |
-| 02 Dataset engineering | Active | Fixture contracts are in scope; complete real audit only after data access, licensing, mapping, and provenance gates. |
-| 03 Image processing | Active | Implement deterministic host processing; camera thresholds and benefit require later physical/matched evaluation. |
-| 04 Model fine-tuning | Blocked pending data, rights, local checkpoint, compatible dependencies, and separate experiment approval. | Estimate and approve any transfer before requesting it; no dependency or payload retrieval in this batch. |
+| 02 Dataset engineering | Software foundation implemented; real-data audit pending | Owner must provide exact local roots and confirm source access, image rights, attribution, release identity, taxonomy and mapping review. |
+| 03 Image processing | Host pipeline implemented and fixture-tested; physical qualification pending | Verify actual camera mode, focus, field of view, lighting and freshness; then measure matched detector benefit. |
+| 04 Model fine-tuning | Harness implemented; real experiment blocked | Requires audited licensed local data, trusted local checkpoint, compatible already-installed runtime, exact version/license review, CUDA smoke evidence, and separate experiment approval. No transfer or dependency change is authorized. |
 | 05 Temporal fusion | Not started | Require fresh-frame consensus, stable physical measurements, conservation, and recovery checks. |
 | 06 Backend | Not started | Define secure API and persistence contracts, then verify ownership, idempotency, and reconnect behavior. |
 | 07 Mobile | Not started | Obtain/review design handoff and licensing; connect UI only to real backend state. |
@@ -28,6 +28,6 @@ Updated: 2026-12-06
 
 ## Next gate
 
-Phase 01-R2 hardware work is deferred; do not treat it as passed or failed. This software-first batch continues with fixture-testable dataset and image-processing foundations. Real dataset access, transfer rights, model weights, and any missing package remain gated by [AGENTS.md](../AGENTS.md). No hardware operation or dependency transfer occurs here.
+Phase 01-R2 hardware work is deferred; do not treat it as passed or failed. Phase 02–03 software foundations are implemented and fixture-verified, but this does not finish data-dependent audit, model, or physical gates. Real dataset access, transfer rights, model weights, and any missing package remain gated by [AGENTS.md](../AGENTS.md). No hardware operation or dependency transfer occurred in this batch.
 
 Detailed environment evidence is in [phase01-environment.md](environment/phase01-environment.md) and [phase01-evidence.md](evaluation/phase01-evidence.md). The authoritative requirements and acceptance gates remain in [MASTER_PLAN.md](../MASTER_PLAN.md).

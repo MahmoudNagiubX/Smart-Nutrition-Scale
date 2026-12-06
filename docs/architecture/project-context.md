@@ -48,7 +48,7 @@ Phase 01-R1 verified the existing `.venv-v2` offline, then consolidated it as `v
 
 ## Proposed repository shape
 
-Section 17 remains a broader logical target, not a claim that the full product tree exists. The current offline recovery contains acquisition validators, the Arduino IDE scale sketch, focused host tests, and phase documentation. Training, models, backend, mobile and services remain unimplemented.
+Section 17 remains a broader logical target, not a claim that the full product tree exists. The workspace now contains acquisition validators, an Arduino IDE scale sketch, canonical dataset adapters and audit/export tools, frame preprocessing, a local detector interface, deterministic corruption tooling, gated training/evaluation entry points, focused host tests, and phase documentation. The `models` folder contains manifests/examples only. No model weights, raw datasets, backend, mobile app, or production nutrition service are present. See the [software-first integration contracts](software-first-contracts.md) for stable interfaces and remaining gates.
 
 ## Deferred inputs and review gates
 
@@ -56,4 +56,4 @@ Section 17 remains a broader logical target, not a claim that the full product t
 - Exact camera board revision, sensor configuration, optics, lighting, wiring, load-cell dimensions, bracket, and physical performance require hardware-phase evidence.
 - Dataset access, licensing, attribution, class coverage, label mapping, split integrity, and nutrient mapping require a Phase 02 audit.
 - The selected Python environment passed the current smoke checks recorded in the [environment audit](../environment/initial-environment-audit.md), although its venv creation metadata points to an earlier SmartNutri workspace. No repair was needed. Future dependencies remain incomplete and are gated by the owner's bandwidth policy in root `AGENTS.md`.
-- Hardware Phase 01-R2 is DEFERRED. Dataset/CV foundation is under implementation with fixture-only verification; real data audit/export and detector training remain NOT RUN. Backend and mobile product are NOT STARTED.
+- Hardware Phase 01-R2 is DEFERRED. Dataset/CV software foundations are implemented and fixture-verified; real-data audit/export, detector inference/training, accuracy, and camera qualification remain NOT RUN. Backend and mobile product are NOT STARTED. See [progress](../progress.md) and [software-first integration contracts](software-first-contracts.md) for owner inputs and next batches.

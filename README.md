@@ -6,7 +6,7 @@ SmartNutri is a planned computer-vision and smart-scale project for recognizing 
 
 Phase 00 was approved with limitations. Phase 01-R1 recovery verified `.venv-v2` offline, then moved it to the consolidated `venv` folder at the owner's request. The original `.venv` was removed earlier; `.venv-tools` was removed after confirming it contained only the same pip version. Downloaded wheels, caches, and interrupted transfer files are retained. No dependency was installed, upgraded, or repaired during consolidation. See [environment status](docs/environment/phase01-environment.md) and the external recovery report in the owner's Downloads folder.
 
-The host acquisition contracts and tests are present. The conditional scale source is arranged as an Arduino IDE sketch at [esp32_scale.ino](firmware/esp32-scale/esp32_scale/esp32_scale.ino); the owner performs any compile, upload, and operation manually after confirming hardware. Phase 01-R2 physical work is deferred by the software-first direction. Phase 02–03 provides offline, fixture-tested data and computer-vision foundations; real dataset auditing and model training remain gated on source rights, local files, and approved model/dependency availability. No hardware, real-data, or detector accuracy result is claimed.
+The host acquisition contracts and tests are present. Phase 02–03 now includes fixture-tested dataset audit/export contracts, bounded frame preprocessing, a local detector interface, deterministic corruptions, and local-only training/evaluation dry-run gates. The conditional scale source is arranged as an Arduino IDE sketch at [esp32_scale.ino](firmware/esp32-scale/esp32_scale/esp32_scale.ino); the owner performs any compile, upload, and operation manually after confirming hardware. Phase 01-R2 physical work is deferred by the software-first direction. No local dataset or detector weights are present, so real dataset auditing/export, inference, training, accuracy measurement, and camera qualification remain NOT RUN.
 
 The former installation and PlatformIO setup instructions were superseded by the owner's bandwidth policy. Read [AGENTS.md](AGENTS.md) before any future work. Do not install or download dependencies without explicit owner approval; the 500 MB individual and aggregate batch threshold also applies.
 
@@ -44,6 +44,9 @@ The plan targets an ESP32-S3 NanoCam with a GC2145 camera, a separate ESP32-WROO
 - [Dataset card](docs/datasets/dataset-card.md): intended source use and known limitations.
 - [Frame processing contract](docs/computer-vision/image-processing-pipeline.md): decode, freshness, ROI, quality, and diagnostics.
 - [Preprocessing profiles](docs/computer-vision/preprocessing-profiles.md): provisional selective transforms and limitations.
+- [Detector status](docs/computer-vision/model-selection.md): locked candidate, missing local runtime/weights, and gates.
+- [Augmentation policy](docs/datasets/augmentation-policy.md): deterministic matched corruptions and limits.
+- [Evaluation contract](docs/evaluation/evaluation-harness.md): matched splits and metric provenance.
 - [Software-first contracts](docs/architecture/software-first-contracts.md): stable CV and future integration boundaries.
 
 ## Offline commands
@@ -58,7 +61,17 @@ $env:WANDB_DISABLED = 'true'
 & .\venv\Scripts\python.exe -B -m pytest -q -p no:cacheprovider
 ```
 
-The dataset audit/export API accepts explicitly supplied local roots. `python -m training.train --help` and `python -m training.evaluate --help` expose local-only dry-run configuration. They reject absent paths before any model library is imported.
+The offline CLI entry points can be inspected without dataset/model payloads:
+
+```powershell
+& .\venv\Scripts\python.exe -B -m training.dataset_preparation.cli --help
+& .\venv\Scripts\python.exe -B scripts\diagnose-frame.py --help
+& .\venv\Scripts\python.exe -B -m training.train --help
+& .\venv\Scripts\python.exe -B -m training.evaluate --help
+& .\venv\Scripts\python.exe -B -m training.augmentation.benchmark --help
+```
+
+Dataset audit/export accepts explicitly supplied local roots. Training and evaluation dry runs require JSON configs pinned to existing local files; they validate hashes, taxonomies, manifests, storage and execution gates without importing Ultralytics. The example configs are templates, not runnable data or weights.
 
 For an owner-approved JPEG, run `scripts\diagnose-frame.py --image <local.jpg> --output .\outputs\<new-folder>` to create a bounded original/processed comparison and provenance JSON. This does not use a camera or network; real-image and detector-benefit validation remain pending.
 
