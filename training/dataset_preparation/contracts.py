@@ -58,6 +58,10 @@ class Annotation:
     provenance: Literal["source_bbox", "semantic_component_candidate"] = "source_bbox"
     reviewed: bool = True
 
+    def __post_init__(self) -> None:
+        if not isinstance(self.reviewed, bool):
+            raise DatasetContractError("annotation reviewed must be boolean")
+
 
 @dataclass(frozen=True, slots=True)
 class SampleRecord:
@@ -93,6 +97,8 @@ class SampleRecord:
             raise DatasetContractError("positive image dimensions and split are required")
         if self.annotation_completeness not in {"complete", "partial", "unknown"}:
             raise DatasetContractError("invalid annotation completeness state")
+        if not isinstance(self.verified_negative, bool):
+            raise DatasetContractError("verified_negative must be boolean")
         if self.verified_negative and (self.annotation_completeness != "complete" or self.annotations):
             raise DatasetContractError("verified negatives require complete empty annotations")
         if len(self.sha256) != 64 or self.sha256 != self.sha256.lower() or any(c not in "0123456789abcdef" for c in self.sha256):

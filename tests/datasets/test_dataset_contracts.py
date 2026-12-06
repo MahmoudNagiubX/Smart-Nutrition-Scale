@@ -84,6 +84,17 @@ def test_bbox_rejects_nonfinite_zero_area_and_out_of_image_coordinates() -> None
         BBox(-1, 0, 3, 4).validate_for(16, 12)
 
 
+def test_sample_rejects_nonboolean_negative_and_review_flags() -> None:
+    with pytest.raises(DatasetContractError, match="verified_negative must be boolean"):
+        SampleRecord(
+            source="fixture", source_version="1", sample_id="negative", relative_image_path="negative.jpg",
+            width=16, height=12, split="train", sha256="b" * 64, group_id=None, annotations=(),
+            annotation_completeness="complete", verified_negative=1,
+        )
+    with pytest.raises(DatasetContractError, match="reviewed must be boolean"):
+        Annotation(source_class_id=1, canonical_food_id="apple", bbox=BBox(1, 1, 4, 4), reviewed=1)
+
+
 def test_taxonomy_rejects_duplicate_source_mapping_and_unknown_target() -> None:
     base = {
         "version": "v1",
