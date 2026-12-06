@@ -135,6 +135,7 @@ class ProcessingResult:
     transform: FrameTransform | None
     frame_id: str
     event_id: str
+    captured_at: datetime
     config_sha256: str
     duration_ms: float
 
@@ -278,6 +279,7 @@ def process_frame(
             transform=None,
             frame_id=packet.frame_id,
             event_id=packet.event_id,
+            captured_at=packet.captured_at,
             config_sha256=config_hash,
             duration_ms=(time.perf_counter_ns() - started_ns) / 1_000_000,
         )
@@ -327,6 +329,7 @@ def process_frame(
         transform=transform,
         frame_id=packet.frame_id,
         event_id=packet.event_id,
+        captured_at=packet.captured_at,
         config_sha256=config_hash,
         duration_ms=(time.perf_counter_ns() - started_ns) / 1_000_000,
     )

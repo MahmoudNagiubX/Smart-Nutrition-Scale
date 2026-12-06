@@ -1,0 +1,57 @@
+{
+  "model": {
+    "model_family": "yolo26s",
+    "checkpoint_path": "C:/REPLACE_WITH_APPROVED_LOCAL/yolo26s-finetuned.pt",
+    "checkpoint_sha256": "REPLACE_WITH_64_LOWERCASE_HEX_CHARACTERS",
+    "trusted_checkpoint": false,
+    "data_yaml": "C:/REPLACE_WITH_APPROVED_LOCAL/dataset/data.yaml",
+    "data_yaml_sha256": "REPLACE_WITH_64_LOWERCASE_HEX_CHARACTERS",
+    "manifest_path": "C:/REPLACE_WITH_APPROVED_LOCAL/dataset/manifest.jsonl",
+    "manifest_sha256": "REPLACE_WITH_64_LOWERCASE_HEX_CHARACTERS",
+    "taxonomy_path": "C:/REPLACE_WITH_APPROVED_LOCAL/dataset/taxonomy.json",
+    "taxonomy_sha256": "REPLACE_WITH_64_LOWERCASE_HEX_CHARACTERS",
+    "taxonomy_version": "REPLACE_WITH_APPROVED_VERSION",
+    "output_dir": "C:/REPLACE_WITH_APPROVED_LOCAL/runs/eval-001",
+    "disk_budget_bytes": 1000000000,
+    "seed": 17,
+    "image_size": 640,
+    "epochs": 1,
+    "patience": 1,
+    "batch": "auto",
+    "amp": true,
+    "dataset_rights_reviewed": false,
+    "model_rights_reviewed": false,
+    "accelerator_smoke_verified": false,
+    "verify_image_hashes": true,
+    "expected_ultralytics_version": null
+  },
+  "split": "val",
+  "confidence_threshold": 0.25,
+  "iou_threshold": 0.5,
+  "conditions": [
+    {
+      "name": "clean_standard",
+      "data_yaml": "C:/REPLACE_WITH_APPROVED_LOCAL/clean/data.yaml",
+      "manifest_path": "C:/REPLACE_WITH_APPROVED_LOCAL/clean/manifest.jsonl",
+      "manifest_sha256": "REPLACE_WITH_64_LOWERCASE_HEX_CHARACTERS"
+    },
+    {
+      "name": "corrupted_standard",
+      "data_yaml": "C:/REPLACE_WITH_APPROVED_LOCAL/corrupted/data.yaml",
+      "manifest_path": "C:/REPLACE_WITH_APPROVED_LOCAL/corrupted/manifest.jsonl",
+      "manifest_sha256": "REPLACE_WITH_64_LOWERCASE_HEX_CHARACTERS"
+    },
+    {
+      "name": "clean_adaptive",
+      "data_yaml": "C:/REPLACE_WITH_APPROVED_LOCAL/adaptive/data.yaml",
+      "manifest_path": "C:/REPLACE_WITH_APPROVED_LOCAL/adaptive/manifest.jsonl",
+      "manifest_sha256": "REPLACE_WITH_64_LOWERCASE_HEX_CHARACTERS"
+    },
+    {
+      "name": "corrupted_adaptive",
+      "data_yaml": "C:/REPLACE_WITH_APPROVED_LOCAL/adaptive-corrupted/data.yaml",
+      "manifest_path": "C:/REPLACE_WITH_APPROVED_LOCAL/adaptive-corrupted/manifest.jsonl",
+      "manifest_sha256": "REPLACE_WITH_64_LOWERCASE_HEX_CHARACTERS"
+    }
+  ]
+}

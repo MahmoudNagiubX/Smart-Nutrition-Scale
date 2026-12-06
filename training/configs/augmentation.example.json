@@ -1,0 +1,14 @@
+{
+  "algorithm_version": "opencv-numpy-corruptions-v1",
+  "split": "val",
+  "max_samples": 32,
+  "seed": 17,
+  "disk_budget_bytes": 500000000,
+  "variants": [
+    {"name": "resize-s2", "operation": "resize_loss", "severity": 2},
+    {"name": "blur-s2", "operation": "gaussian_blur", "severity": 2},
+    {"name": "noise-s2", "operation": "gaussian_noise", "severity": 2},
+    {"name": "rgb565-s2", "operation": "rgb565", "severity": 2},
+    {"name": "jpeg-s2", "operation": "jpeg", "severity": 2}
+  ]
+}

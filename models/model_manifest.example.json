@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "status": "not_acquired",
+  "candidate": "YOLO26s",
+  "model_family": "yolo26s",
+  "official_documentation": "https://docs.ultralytics.com/models/yolo26/",
+  "weight_artifact_url": "https://github.com/ultralytics/assets/releases/download/v8.4.0/yolo26s.pt",
+  "weight_file_size_bytes": 20422725,
+  "weight_sha256": null,
+  "local_checkpoint": null,
+  "downloaded": false,
+  "code_license": "AGPL-3.0 (Ultralytics source; deployment obligations require review)",
+  "weight_license_status": "unresolved; review exact asset terms before acquisition or redistribution",
+  "ultralytics_distribution": null,
+  "ultralytics_version": null,
+  "dependency_transfer_estimate_bytes": null,
+  "notes": [
+    "Published HTTP metadata size only; no weight payload or checksum was downloaded.",
+    "Local inference requires an absolute existing checkpoint, matching SHA-256, trusted-checkpoint review, taxonomy class-name match, and a pinned local package version.",
+    "YOLO26s is the locked candidate; no fallback detector is selected."
+  ]
+}

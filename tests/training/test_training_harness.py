@@ -1,0 +1,607 @@
+from __future__ import annotations
+
+from datetime import datetime, timezone
+import hashlib
+import json
+from pathlib import Path
+from importlib import metadata
+from types import SimpleNamespace
+
+import cv2
+import numpy as np
+import pytest
+import torch
+
+from training import config as config_module
+from training.augmentation import benchmark as benchmark_module
+from computer_vision.detection.contracts import ModelUnavailableError
+from computer_vision.detection.yolo_adapter import LocalYoloDetector
+from computer_vision.preprocessing.pipeline import FrameTransform, ProcessingResult
+from training.augmentation.benchmark import CorruptionVariant, generate_corruption_benchmark
+from training.config import (
+    ConfigurationError,
+    EvaluationCondition,
+    EvaluationConfig,
+    TrainingConfig,
+    validate_evaluation_config,
+    validate_training_config,
+)
+from training.evaluate import summarize_validation_result
+from training.augmentation.corruptions import corrupt_image
+import training.train as train_module
+import training.evaluate as evaluate_module
+
+
+def sha256(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def create_taxonomy(path: Path) -> str:
+    value = {
+        "version": "fixture-taxonomy-v1",
+        "status": "ready",
+        "canonical_classes": [{"food_id": "apple", "display_name": "Apple"}],
+        "source_mappings": [{"source": "fixture", "source_class_id": 1, "canonical_food_id": "apple"}],
+    }
+    path.write_text(json.dumps(value), encoding="utf-8")
+    return sha256(path)
+
+
+def write_manifest(root: Path, *, split: str, sample_id: str, image_bytes: bytes, label_text: str) -> tuple[Path, str]:
+    image_path = root / "images" / split / f"{sample_id}.jpg"
+    label_path = root / "labels" / split / f"{sample_id}.txt"
+    image_path.parent.mkdir(parents=True, exist_ok=True)
+    label_path.parent.mkdir(parents=True, exist_ok=True)
+    image_path.write_bytes(image_bytes)
+    label_path.write_text(label_text, encoding="utf-8")
+    row = {
+        "source": "fixture",
+        "source_version": "1",
+        "sample_id": sample_id,
+        "source_relative_image_path": f"{sample_id}.jpg",
+        "source_split": split,
+        "group_id": None,
+        "annotation_completeness": "complete",
+        "verified_negative": False,
+        "annotations_reviewed": True,
+        "annotation_provenance": ["source_bbox"],
+        "image": image_path.relative_to(root).as_posix(),
+        "split": split,
+        "sha256": hashlib.sha256(image_bytes).hexdigest(),
+        "taxonomy_version": "fixture-taxonomy-v1",
+        "label_file": label_path.relative_to(root).as_posix(),
+        "annotation_sha256": sha256(label_path),
+    }
+    manifest_path = root / "manifest.jsonl"
+    manifest_path.parent.mkdir(parents=True, exist_ok=True)
+    with manifest_path.open("a", encoding="utf-8", newline="\n") as stream:
+        stream.write(json.dumps(row, sort_keys=True, separators=(",", ":")) + "\n")
+    return manifest_path, sha256(manifest_path)
+
+
+def make_training_assets(tmp_path: Path) -> tuple[TrainingConfig, dict[str, Path]]:
+    dataset_root = tmp_path / "dataset"
+    dataset_root.mkdir()
+    taxonomy_path = tmp_path / "taxonomy.json"
+    taxonomy_digest = create_taxonomy(taxonomy_path)
+    labels = "0 0.5 0.5 0.25 0.25\n"
+    manifest_path, _ = write_manifest(dataset_root, split="train", sample_id="train-1", image_bytes=b"fixture-train", label_text=labels)
+    write_manifest(dataset_root, split="val", sample_id="val-1", image_bytes=b"fixture-val", label_text=labels)
+    manifest_digest = sha256(manifest_path)
+    data_yaml = dataset_root / "data.yaml"
+    data_yaml.write_text(f"path: {json.dumps(str(dataset_root))}\ntrain: images/train\nval: images/val\nnc: 1\nnames: [\"Apple\"]\n", encoding="utf-8")
+    checkpoint = tmp_path / "yolo26s.pt"
+    checkpoint.write_bytes(b"trusted fixture checkpoint placeholder")
+    output_parent = tmp_path / "runs"
+    output_parent.mkdir()
+    config = TrainingConfig(
+        model_family="yolo26s",
+        checkpoint_path=checkpoint,
+        checkpoint_sha256=sha256(checkpoint),
+        trusted_checkpoint=True,
+        data_yaml=data_yaml,
+        data_yaml_sha256=sha256(data_yaml),
+        manifest_path=manifest_path,
+        manifest_sha256=manifest_digest,
+        taxonomy_path=taxonomy_path,
+        taxonomy_sha256=taxonomy_digest,
+        taxonomy_version="fixture-taxonomy-v1",
+        output_dir=output_parent / "train-1",
+        disk_budget_bytes=10_000,
+        seed=17,
+        image_size=640,
+        epochs=10,
+        patience=3,
+        batch="auto",
+        amp=True,
+        dataset_rights_reviewed=True,
+        model_rights_reviewed=True,
+        accelerator_smoke_verified=True,
+        verify_image_hashes=True,
+        expected_ultralytics_version="8.4.0",
+    )
+    return config, {"dataset": dataset_root, "taxonomy": taxonomy_path, "checkpoint": checkpoint, "output_parent": output_parent}
+
+
+def test_training_dry_run_validates_local_inputs_without_ultralytics_import(tmp_path: Path) -> None:
+    config, _ = make_training_assets(tmp_path)
+    plan = validate_training_config(config)
+    assert plan.manifest_sha256 == config.manifest_sha256
+    assert plan.taxonomy_version == "fixture-taxonomy-v1"
+    assert plan.sample_count == 2
+    assert isinstance(plan.run_gates, tuple)
+    assert not config.output_dir.exists()
+    assert plan.ultralytics_version is None
+    assert any("ultralytics is not installed" in gate for gate in plan.run_gates)
+
+
+def test_training_cli_dry_run_never_imports_ultralytics(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
+    config, _ = make_training_assets(tmp_path)
+    config_path = tmp_path / "training.json"
+    config_path.write_text(json.dumps(config.to_dict()), encoding="utf-8")
+    monkeypatch.setattr(train_module.importlib, "import_module", lambda _name: pytest.fail("dry-run attempted framework import"))
+    assert train_module.main(["--config", str(config_path), "--dry-run"]) == 0
+    report = json.loads(capsys.readouterr().out)
+    assert report["mode"] == "DRY_RUN"
+    assert report["execution_ready"] is False
+
+
+def test_direct_training_runner_requires_explicit_environment_gate(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    config, _ = make_training_assets(tmp_path)
+    monkeypatch.delenv("SMARTNUTRI_ALLOW_TRAINING", raising=False)
+    monkeypatch.setattr(train_module.importlib, "import_module", lambda _name: pytest.fail("training imported Ultralytics before permission gate"))
+    with pytest.raises(ConfigurationError, match="SMARTNUTRI_ALLOW_TRAINING=1"):
+        train_module.run_training(config)
+
+
+def test_training_config_rejects_hash_mismatch_missing_paths_and_model_names(tmp_path: Path) -> None:
+    config, _ = make_training_assets(tmp_path)
+    with pytest.raises(ConfigurationError, match="manifest SHA-256"):
+        validate_training_config(TrainingConfig(**{**config.__dict__, "manifest_sha256": "0" * 64}))
+    with pytest.raises(ConfigurationError, match="checkpoint"):
+        validate_training_config(TrainingConfig(**{**config.__dict__, "checkpoint_path": tmp_path / "missing.pt"}))
+    with pytest.raises(ConfigurationError, match="absolute"):
+        validate_training_config(TrainingConfig(**{**config.__dict__, "checkpoint_path": Path("yolo26s.pt")}))
+
+
+def test_training_preflight_detects_dataset_image_hash_drift(tmp_path: Path) -> None:
+    config, paths = make_training_assets(tmp_path)
+    (paths["dataset"] / "images" / "train" / "train-1.jpg").write_bytes(b"changed after export")
+    with pytest.raises(ConfigurationError, match="image SHA-256 mismatch"):
+        validate_training_config(config)
+
+
+def test_training_preflight_rejects_nonboolean_negative_metadata(tmp_path: Path) -> None:
+    config, paths = make_training_assets(tmp_path)
+    manifest = paths["dataset"] / "manifest.jsonl"
+    rows = [json.loads(line) for line in manifest.read_text(encoding="utf-8").splitlines()]
+    rows[0]["verified_negative"] = 0
+    manifest.write_text("\n".join(json.dumps(row, sort_keys=True, separators=(",", ":")) for row in rows) + "\n", encoding="utf-8")
+    config.manifest_sha256 = sha256(manifest)
+    with pytest.raises(ConfigurationError, match="negative-annotation status must be boolean"):
+        validate_training_config(config)
+
+
+def test_training_preflight_rejects_remote_optional_yaml_split(tmp_path: Path) -> None:
+    config, paths = make_training_assets(tmp_path)
+    data_yaml = paths["dataset"] / "data.yaml"
+    data_yaml.write_text(data_yaml.read_text(encoding="utf-8") + "test: https://example.invalid/data\n", encoding="utf-8")
+    config.data_yaml_sha256 = sha256(data_yaml)
+    with pytest.raises(ConfigurationError, match="data YAML test path must be the local images/test directory"):
+        validate_training_config(config)
+
+
+def test_training_preflight_rejects_unmanifested_images_and_checks_output_parent(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    config, paths = make_training_assets(tmp_path)
+    extra_image = paths["dataset"] / "images" / "train" / "unlisted.jpg"
+    extra_image.write_bytes(b"extra")
+    with pytest.raises(ConfigurationError, match="unmanifested"):
+        validate_training_config(config)
+
+    output_parent = tmp_path / "new-output-parent"
+    output_parent.mkdir()
+    checked: list[Path] = []
+    monkeypatch.setattr(config_module, "_no_reparse_points", lambda path: checked.append(Path(path).absolute()))
+    config_module._output_path(output_parent / "new-run", paths["dataset"])
+    assert checked == [output_parent.absolute()]
+
+
+def test_missing_or_untrusted_model_checkpoint_fails_before_framework_loading(tmp_path: Path) -> None:
+    with pytest.raises(ModelUnavailableError, match="absolute local"):
+        LocalYoloDetector(Path("yolo26s.pt"), {0: "apple"}, class_names={0: "Apple"}, taxonomy_version="v1", checkpoint_sha256="0" * 64, trusted_checkpoint=True, expected_ultralytics_version="8.4.0")
+    with pytest.raises(ModelUnavailableError, match="does not exist"):
+        LocalYoloDetector((tmp_path / "missing.pt").resolve(), {0: "apple"}, class_names={0: "Apple"}, taxonomy_version="v1", checkpoint_sha256="0" * 64, trusted_checkpoint=True, expected_ultralytics_version="8.4.0")
+    checkpoint = tmp_path / "local.pt"
+    checkpoint.write_bytes(b"fixture")
+    detector = LocalYoloDetector(checkpoint.resolve(), {0: "apple"}, class_names={0: "Apple"}, taxonomy_version="v1", checkpoint_sha256=sha256(checkpoint), trusted_checkpoint=False, expected_ultralytics_version="8.4.0")
+    processed = ProcessingResult(
+        valid=True,
+        reason=None,
+        profile="standard",
+        image_bgr=np.zeros((8, 8, 3), dtype=np.uint8),
+        before=None,
+        after=None,
+        transform=FrameTransform(8, 8, 0, 0, 8, 8),
+        frame_id="f1",
+        event_id="e1",
+        config_sha256="f" * 64,
+        duration_ms=0.0,
+        captured_at=datetime(2026, 12, 6, tzinfo=timezone.utc),
+    )
+    with pytest.raises(ModelUnavailableError, match="trusted"):
+        detector.detect(processed)
+
+
+def test_trusted_detector_reports_missing_runtime_without_network_fallback(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    checkpoint = tmp_path / "local.pt"
+    checkpoint.write_bytes(b"fixture")
+    detector = LocalYoloDetector(
+        checkpoint.resolve(),
+        {0: "apple"},
+        class_names={0: "Apple"},
+        taxonomy_version="v1",
+        checkpoint_sha256=sha256(checkpoint),
+        trusted_checkpoint=True,
+        expected_ultralytics_version="8.4.0",
+    )
+    processed = ProcessingResult(
+        valid=True, reason=None, profile="standard", image_bgr=np.zeros((8, 8, 3), dtype=np.uint8),
+        before=None, after=None, transform=FrameTransform(8, 8, 0, 0, 8, 8), frame_id="f1", event_id="e1",
+        config_sha256="f" * 64, duration_ms=0.0, captured_at=datetime(2026, 12, 6, tzinfo=timezone.utc),
+    )
+
+    def missing_package(_name: str) -> str:
+        raise metadata.PackageNotFoundError
+
+    monkeypatch.setattr("computer_vision.detection.yolo_adapter.metadata.version", missing_package)
+    with pytest.raises(ModelUnavailableError, match="not installed"):
+        detector.detect(processed)
+
+
+def test_detector_adapter_maps_local_predictions_back_through_roi(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    checkpoint = tmp_path / "local.pt"
+    checkpoint.write_bytes(b"fixture")
+    detector = LocalYoloDetector(
+        checkpoint.resolve(),
+        {0: "apple"},
+        class_names={0: "Apple"},
+        taxonomy_version="fixture-taxonomy-v1",
+        checkpoint_sha256=sha256(checkpoint),
+        trusted_checkpoint=True,
+        expected_ultralytics_version="8.4.0",
+    )
+
+    class FakeModel:
+        names = {0: "Apple"}
+
+        def predict(self, *, source: np.ndarray, **_kwargs: object) -> list[object]:
+            assert source.flags.writeable
+            source[0, 0] = 255
+            boxes = SimpleNamespace(
+                xyxy=np.asarray([[1.0, 2.0, 10.0, 8.0]], dtype=np.float32),
+                cls=np.asarray([0], dtype=np.float32),
+                conf=np.asarray([0.9], dtype=np.float32),
+            )
+            return [SimpleNamespace(boxes=boxes)]
+
+    monkeypatch.setattr("computer_vision.detection.yolo_adapter.metadata.version", lambda _name: "8.4.0")
+    monkeypatch.setattr("computer_vision.detection.yolo_adapter.importlib.import_module", lambda _name: SimpleNamespace(YOLO=lambda _path: FakeModel()))
+    source_image = np.zeros((40, 50, 3), dtype=np.uint8)
+    processed = ProcessingResult(
+        valid=True, reason=None, profile="standard", image_bgr=source_image,
+        before=None, after=None, transform=FrameTransform(100, 80, 10, 20, 50, 40),
+        frame_id="frame-7", event_id="event-2", config_sha256="f" * 64, duration_ms=0.0,
+        captured_at=datetime(2026, 12, 6, tzinfo=timezone.utc),
+    )
+    detections = detector.detect(processed)
+    assert len(detections) == 1
+    assert detections[0].canonical_food_id == "apple"
+    assert detections[0].bbox_xyxy == (11.0, 22.0, 20.0, 28.0)
+    assert detections[0].score == pytest.approx(0.9)
+    assert detections[0].captured_at == processed.captured_at
+    assert source_image[0, 0].tolist() == [0, 0, 0]
+
+
+def test_deterministic_corruptions_preserve_geometry_and_original_pixels() -> None:
+    y, x = np.indices((24, 32))
+    source = np.stack(((x * 7) % 255, (y * 9) % 255, ((x + y) * 5) % 255), axis=-1).astype(np.uint8)
+    baseline = source.copy()
+    result_a = corrupt_image(source, "gaussian_noise", severity=3, seed=42)
+    result_b = corrupt_image(source, "gaussian_noise", severity=3, seed=42)
+    assert result_a.image.shape == source.shape
+    assert result_a.image.dtype == np.uint8
+    assert np.array_equal(result_a.image, result_b.image)
+    assert result_a.config_sha256 == result_b.config_sha256
+    assert np.array_equal(source, baseline)
+    assert result_a.image is not source
+
+
+def test_corruption_rejects_unbounded_severity_and_unknown_operation() -> None:
+    source = np.zeros((8, 8, 3), dtype=np.uint8)
+    with pytest.raises(ValueError, match="severity"):
+        corrupt_image(source, "gaussian_noise", severity=9, seed=1)
+    with pytest.raises(ValueError, match="operation"):
+        corrupt_image(source, "unknown", severity=1, seed=1)
+
+
+def test_evaluation_requires_identical_sample_ids_and_annotation_hashes(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    training_config, _ = make_training_assets(tmp_path)
+    condition_roots = [tmp_path / "clean", tmp_path / "corrupted"]
+    condition_values = []
+    for name, root, image_bytes in (
+        ("clean_standard", condition_roots[0], b"clean-image"),
+        ("corrupted_standard", condition_roots[1], b"corrupted-image"),
+    ):
+        manifest, digest = write_manifest(root, split="test", sample_id="test-1", image_bytes=image_bytes, label_text="0 0.5 0.5 0.25 0.25\n")
+        data_yaml = root / "data.yaml"
+        data_yaml.write_text(f"path: {json.dumps(str(root))}\ntest: images/test\nnc: 1\nnames: [\"Apple\"]\n", encoding="utf-8")
+        condition_values.append({"name": name, "data_yaml": str(data_yaml), "manifest_path": str(manifest), "manifest_sha256": digest})
+    evaluation_document = {
+        "model": training_config.to_dict(),
+        "split": "test",
+        "confidence_threshold": 0.25,
+        "iou_threshold": 0.5,
+        "conditions": condition_values,
+    }
+    config = EvaluationConfig.from_dict(evaluation_document)
+    plan = validate_evaluation_config(config)
+    assert plan.matched_sample_count == 1
+    assert len(plan.conditions) == 2
+    assert not config.model.output_dir.exists()
+    eval_path = tmp_path / "evaluation.json"
+    eval_path.write_text(json.dumps(evaluation_document), encoding="utf-8")
+    monkeypatch.setattr(evaluate_module.importlib, "import_module", lambda _name: pytest.fail("evaluation dry-run attempted framework import"))
+    assert evaluate_module.main(["--config", str(eval_path), "--dry-run"]) == 0
+    assert json.loads(capsys.readouterr().out)["matched_sample_count"] == 1
+
+    bad_root = condition_roots[1]
+    (bad_root / "labels" / "test" / "test-1.txt").write_text("0 0.4 0.5 0.25 0.25\n", encoding="utf-8")
+    # Updating the declared manifest hash keeps file identity valid while changing label provenance.
+    rows = [json.loads(line) for line in (bad_root / "manifest.jsonl").read_text(encoding="utf-8").splitlines()]
+    rows[0]["annotation_sha256"] = sha256(bad_root / "labels" / "test" / "test-1.txt")
+    (bad_root / "manifest.jsonl").write_text(json.dumps(rows[0], sort_keys=True, separators=(",", ":")) + "\n", encoding="utf-8")
+    condition_values[1]["manifest_sha256"] = sha256(bad_root / "manifest.jsonl")
+    bad_config = EvaluationConfig.from_dict(
+        {
+            "model": training_config.to_dict(),
+            "split": "test",
+            "confidence_threshold": 0.25,
+            "iou_threshold": 0.5,
+            "conditions": condition_values,
+        }
+    )
+    with pytest.raises(ConfigurationError, match="annotation hashes"):
+        validate_evaluation_config(bad_config)
+
+
+def test_evaluation_output_must_be_outside_every_condition_dataset(tmp_path: Path) -> None:
+    training_config, _ = make_training_assets(tmp_path)
+    condition_roots = [tmp_path / "condition-a", tmp_path / "condition-b"]
+    conditions = []
+    for name, root in (("condition-a", condition_roots[0]), ("condition-b", condition_roots[1])):
+        manifest, digest = write_manifest(root, split="test", sample_id="test-1", image_bytes=b"same", label_text="0 0.5 0.5 0.25 0.25\n")
+        data_yaml = root / "data.yaml"
+        data_yaml.write_text(f"path: {json.dumps(str(root))}\ntest: images/test\nnc: 1\nnames: [\"Apple\"]\n", encoding="utf-8")
+        conditions.append(EvaluationCondition(name, data_yaml, manifest, digest))
+    training_config.output_dir = condition_roots[0] / "evaluation-output"
+    config = EvaluationConfig(training_config, "test", 0.25, 0.5, tuple(conditions))
+    with pytest.raises(ConfigurationError, match="outside every evaluation dataset"):
+        validate_evaluation_config(config)
+
+
+def test_evaluation_metric_summary_handles_list_names_and_missing_arrays() -> None:
+    valid = SimpleNamespace(
+        results_dict={"metrics/mAP50(B)": np.float32(0.75), "invalid": float("nan")},
+        names=["Apple", "Pear"],
+        box=SimpleNamespace(
+            ap_class_index=np.asarray([1]),
+            p=np.asarray([0.8]),
+            r=np.asarray([0.7]),
+            f1=np.asarray([0.7467]),
+            ap50=np.asarray([0.72]),
+            ap=np.asarray([0.55]),
+        ),
+        speed={"inference": np.float32(4.2)},
+    )
+    summary = summarize_validation_result(valid)
+    assert summary["metrics"]["metrics/mAP50(B)"] == pytest.approx(0.75)
+    assert summary["per_class_metrics"][0]["class_name"] == "Pear"
+    assert summary["per_class_metrics_status"]["status"] == "AVAILABLE"
+
+    incomplete = SimpleNamespace(
+        results_dict={},
+        names={0: "Apple"},
+        box=SimpleNamespace(ap_class_index=[0], p=[], r=[], f1=[], ap50=[], ap=[]),
+        speed=None,
+    )
+    missing_summary = summarize_validation_result(incomplete)
+    assert missing_summary["per_class_metrics"] == []
+    assert missing_summary["per_class_metrics_status"]["status"] == "UNAVAILABLE"
+    with pytest.raises(ConfigurationError, match="checkpoint class names"):
+        evaluate_module._verify_model_class_names(SimpleNamespace(names={0: "Pear"}), {0: {"food_id": "apple", "display_name": "Apple"}})
+
+
+def test_evaluation_runner_records_matched_predictions_class_map_and_error_counts(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    training_config, _ = make_training_assets(tmp_path)
+    image = np.zeros((24, 32, 3), dtype=np.uint8)
+    ok, encoded = cv2.imencode(".jpg", image)
+    assert ok
+    conditions = []
+    for name in ("clean_standard", "clean_adaptive"):
+        root = tmp_path / name
+        manifest, digest = write_manifest(
+            root,
+            split="test",
+            sample_id="test-1",
+            image_bytes=encoded.tobytes(),
+            label_text="0 0.5 0.5 0.25 0.25\n",
+        )
+        data_yaml = root / "data.yaml"
+        data_yaml.write_text(f"path: {json.dumps(str(root))}\ntest: images/test\nnc: 1\nnames: [\"Apple\"]\n", encoding="utf-8")
+        conditions.append(EvaluationCondition(name, data_yaml, manifest, digest))
+    config = EvaluationConfig(training_config, "test", 0.25, 0.5, tuple(conditions))
+    monkeypatch.setattr(config_module.importlib.metadata, "version", lambda _name: "8.4.0")
+    plan = validate_evaluation_config(config)
+    assert plan.execution_ready
+    monkeypatch.delenv("SMARTNUTRI_ALLOW_EVALUATION", raising=False)
+    with pytest.raises(ConfigurationError, match="SMARTNUTRI_ALLOW_EVALUATION=1"):
+        evaluate_module.run_evaluation(plan)
+    assert not training_config.output_dir.exists()
+    monkeypatch.setenv("SMARTNUTRI_ALLOW_EVALUATION", "1")
+
+    class FakeModel:
+        names = {0: "Apple"}
+
+        def val(self, **_kwargs: object) -> object:
+            return SimpleNamespace(
+                results_dict={"metrics/mAP50(B)": 0.5},
+                names=self.names,
+                box=SimpleNamespace(
+                    ap_class_index=np.asarray([0]), p=np.asarray([0.8]), r=np.asarray([0.7]),
+                    f1=np.asarray([0.7467]), ap50=np.asarray([0.72]), ap=np.asarray([0.55]),
+                ),
+                speed={"inference": 3.5},
+            )
+
+        def predict(self, *, source: list[str], **_kwargs: object) -> object:
+            for path in source:
+                yield SimpleNamespace(
+                    path=path,
+                    orig_shape=(24, 32),
+                    boxes=SimpleNamespace(
+                        xyxy=torch.tensor([[12.0, 9.0, 20.0, 15.0]]),
+                        cls=torch.tensor([0]),
+                        conf=torch.tensor([0.9]),
+                    ),
+                )
+
+    monkeypatch.setattr(
+        evaluate_module.importlib,
+        "import_module",
+        lambda _name: SimpleNamespace(YOLO=lambda _path: FakeModel()),
+    )
+    output = evaluate_module.run_evaluation(plan)
+    summary = json.loads((output / "evaluation-summary.json").read_text(encoding="utf-8"))
+    assert summary["class_map"]["0"]["food_id"] == "apple"
+    assert summary["latency_method"]["units"] == "milliseconds per image"
+    assert summary["conditions"][0]["metrics"]["metrics/mAP50(B)"] == pytest.approx(0.5)
+    assert summary["conditions"][0]["error_categories"]["counts"]["true_positive"] == 1
+    assert summary["conditions"][0]["error_categories"]["denominators"] == {"ground_truth": 1, "predictions": 1}
+    assert summary["conditions"][0]["known_acceptance"]["denominator"] is None
+    records = (output / "predictions" / "clean_standard.jsonl").read_text(encoding="utf-8").splitlines()
+    prediction_record = json.loads(records[0])
+    assert prediction_record["sample_id"] == "test-1"
+    assert prediction_record["predictions"][0]["canonical_food_id"] == "apple"
+    assert prediction_record["error_categories"]["counts"]["true_positive"] == 1
+
+
+def test_corruption_benchmark_is_bounded_matched_and_repeatable(tmp_path: Path) -> None:
+    y, x = np.indices((24, 32))
+    image = np.stack(((x * 7) % 255, (y * 9) % 255, ((x + y) * 5) % 255), axis=-1).astype(np.uint8)
+    ok, encoded = cv2.imencode(".jpg", image)
+    assert ok
+    source = tmp_path / "source"
+    source.mkdir()
+    taxonomy_path = tmp_path / "taxonomy.json"
+    create_taxonomy(taxonomy_path)
+    manifest, _ = write_manifest(source, split="val", sample_id="val-1", image_bytes=encoded.tobytes(), label_text="0 0.5 0.5 0.25 0.25\n")
+    variants = [
+        CorruptionVariant("noise-s2", "gaussian_noise", 2),
+        CorruptionVariant("rgb565-s2", "rgb565", 2),
+    ]
+    first = generate_corruption_benchmark(
+        manifest,
+        taxonomy_path,
+        tmp_path / "benchmark-a",
+        variants,
+        split="val",
+        max_samples=1,
+        seed=31,
+        disk_budget_bytes=1_000_000,
+    )
+    second = generate_corruption_benchmark(
+        manifest,
+        taxonomy_path,
+        tmp_path / "benchmark-b",
+        variants,
+        split="val",
+        max_samples=1,
+        seed=31,
+        disk_budget_bytes=1_000_000,
+    )
+    assert first.sample_count == second.sample_count == 1
+    assert (first.output_dir / "noise-s2" / "manifest.jsonl").read_bytes() == (second.output_dir / "noise-s2" / "manifest.jsonl").read_bytes()
+    records = [
+        json.loads((first.output_dir / variant / "manifest.jsonl").read_text(encoding="utf-8").splitlines()[0])
+        for variant in ("noise-s2", "rgb565-s2")
+    ]
+    repeated_noise = json.loads((second.output_dir / "noise-s2" / "manifest.jsonl").read_text(encoding="utf-8").splitlines()[0])
+    assert records[0]["sample_id"] == records[1]["sample_id"] == "val-1"
+    assert records[0]["annotation_sha256"] == records[1]["annotation_sha256"]
+    assert records[0]["corruption"]["seed"] == repeated_noise["corruption"]["seed"]
+    with pytest.raises(ConfigurationError, match="disk budget"):
+        generate_corruption_benchmark(
+            manifest,
+            taxonomy_path,
+            tmp_path / "benchmark-too-small",
+            variants,
+            split="val",
+            max_samples=1,
+            seed=31,
+            disk_budget_bytes=1,
+        )
+
+
+def test_corruption_benchmark_requires_ready_taxonomy(tmp_path: Path) -> None:
+    image = np.zeros((12, 16, 3), dtype=np.uint8)
+    ok, encoded = cv2.imencode(".jpg", image)
+    assert ok
+    source = tmp_path / "source"
+    source.mkdir()
+    taxonomy_path = tmp_path / "taxonomy.json"
+    create_taxonomy(taxonomy_path)
+    taxonomy = json.loads(taxonomy_path.read_text(encoding="utf-8"))
+    taxonomy["status"] = "pending"
+    taxonomy_path.write_text(json.dumps(taxonomy), encoding="utf-8")
+    manifest, _ = write_manifest(source, split="val", sample_id="val-1", image_bytes=encoded.tobytes(), label_text="0 0.5 0.5 0.25 0.25\n")
+    with pytest.raises(ConfigurationError, match="ready taxonomy"):
+        generate_corruption_benchmark(
+            manifest,
+            taxonomy_path,
+            tmp_path / "benchmark",
+            [CorruptionVariant("noise", "gaussian_noise", 1)],
+            max_samples=1,
+            seed=1,
+            disk_budget_bytes=1_000_000,
+        )
+
+
+def test_corruption_benchmark_rejects_oversized_image_before_output(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    image = np.zeros((5, 5, 3), dtype=np.uint8)
+    ok, encoded = cv2.imencode(".jpg", image)
+    assert ok
+    source = tmp_path / "source"
+    source.mkdir()
+    taxonomy_path = tmp_path / "taxonomy.json"
+    create_taxonomy(taxonomy_path)
+    manifest, _ = write_manifest(source, split="val", sample_id="val-1", image_bytes=encoded.tobytes(), label_text="0 0.5 0.5 0.25 0.25\n")
+    output = tmp_path / "benchmark"
+    monkeypatch.setattr(benchmark_module, "MAX_BENCHMARK_PIXELS", 24)
+    with pytest.raises(ConfigurationError, match="pixel limit"):
+        generate_corruption_benchmark(
+            manifest,
+            taxonomy_path,
+            output,
+            [CorruptionVariant("noise", "gaussian_noise", 1)],
+            max_samples=1,
+            seed=1,
+            disk_budget_bytes=1_000_000,
+        )
+    assert not output.exists()
