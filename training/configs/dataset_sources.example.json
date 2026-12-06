@@ -1,0 +1,22 @@
+{
+  "sources": [
+    {
+      "source": "myfoodrepo-v2.1",
+      "source_version": "2.1",
+      "annotation_format": "expected COCO-style annotations; confirm exact release format",
+      "local_image_root": null,
+      "local_annotation_file": null,
+      "access_status": "owner review required",
+      "license_status": "release-specific review required"
+    },
+    {
+      "source": "foodseg103",
+      "source_version": "release pending",
+      "annotation_format": "paired semantic image/mask files",
+      "local_image_root": null,
+      "local_annotation_file": null,
+      "access_status": "no local archive; bounded metadata review only",
+      "license_status": "upstream image rights unresolved"
+    }
+  ]
+}

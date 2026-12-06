@@ -16,7 +16,7 @@ Preserve one row per source asset with: source and release, original image ID, o
 
 ## Current workspace and transfer inventory
 
-The workspace and designated `.cache` contain no discovered dataset images, annotation archives, or model checkpoints. The active interpreter is the existing `venv`; it and the package/download caches were left unchanged. The local environment audit found no `ultralytics`, Albumentations distribution, PyArrow, or fastparquet. Existing PyTorch/CUDA, NumPy, OpenCV, Pillow, and pytest remain usable. No resolver, installer, training command, or package-cache cleanup was run.
+The workspace and designated `.cache` contain no discovered dataset images, annotation archives, or model checkpoints. The active interpreter is the existing `venv`; it and the package/download caches were left unchanged. The local environment audit found no `ultralytics`, Albumentations distribution, PyArrow, or fastparquet. Existing PyTorch/CUDA, NumPy, OpenCV, Pillow, and pytest remain usable. The current FoodSeg adapter accepts an explicitly supplied image/mask pair; the upstream archive's actual layout is unverified and any unsupported Parquet/table reader is deferred. No resolver, installer, training command, or package-cache cleanup was run.
 
 | Item | Official/local size evidence | Remaining transfer | Rights/access and decision |
 |---|---|---:|---|
