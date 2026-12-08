@@ -9,6 +9,7 @@ import sys
 from .audit import audit_dataset
 from .contracts import DatasetContractError
 from .export_yolo import estimate_yolo_export_bytes, export_yolo
+from .foodseg_parquet import estimate_foodseg103_candidate_export_bytes, export_foodseg103_candidate_data
 from .myfoodrepo import read_coco
 from .taxonomy import Taxonomy
 
@@ -30,12 +31,70 @@ def _parser() -> argparse.ArgumentParser:
             child.add_argument("--output", type=Path, required=True)
             child.add_argument("--disk-budget-bytes", type=int, required=True)
             child.add_argument("--dry-run", action="store_true", help="validate and estimate without writing output")
+    foodseg = subparsers.add_parser(
+        "foodseg-parquet-candidates",
+        help="extract local FoodSeg103 Parquet data and write unreviewed mask-derived box candidates",
+    )
+    foodseg.add_argument("--source-root", type=Path, required=True, help="local FoodSeg103 root containing data/ and id2label.json")
+    foodseg.add_argument("--output", type=Path, required=True, help="new local candidate output directory")
+    foodseg.add_argument("--disk-budget-bytes", type=int, required=True)
+    foodseg.add_argument("--dry-run", action="store_true", help="estimate output storage without extracting data")
     return parser
 
 
 def main(argv: list[str] | None = None) -> int:
     args = _parser().parse_args(argv)
     try:
+        if args.command == "foodseg-parquet-candidates":
+            estimated_bytes = estimate_foodseg103_candidate_export_bytes(args.source_root)
+            if args.disk_budget_bytes <= 0:
+                raise DatasetContractError("disk budget must be a positive byte count")
+            if estimated_bytes > args.disk_budget_bytes:
+                raise DatasetContractError(f"disk budget too small: need approximately {estimated_bytes} bytes")
+            if args.dry_run:
+                print(
+                    json.dumps(
+                        {
+                            "source": "foodseg103",
+                            "source_root": str(args.source_root),
+                            "output": str(args.output),
+                            "estimated_output_bytes": estimated_bytes,
+                            "disk_budget_bytes": args.disk_budget_bytes,
+                            "status": "DRY_RUN",
+                            "payload_downloaded": False,
+                        },
+                        sort_keys=True,
+                        indent=2,
+                    )
+                )
+                return 0
+            summary = export_foodseg103_candidate_data(
+                args.source_root,
+                args.output,
+                disk_budget_bytes=args.disk_budget_bytes,
+            )
+            print(
+                json.dumps(
+                    {
+                        "source": "foodseg103",
+                        "output": str(summary.output_dir),
+                        "train_samples": summary.train_samples,
+                        "validation_samples": summary.validation_samples,
+                        "estimated_output_bytes": summary.estimated_bytes,
+                        "actual_output_bytes": summary.output_bytes,
+                        "candidate_annotations": summary.candidate_annotations,
+                        "exif_normalized_images": summary.exif_normalized_images,
+                        "cross_split_exact_duplicates": summary.cross_split_exact_duplicates,
+                        "candidate_manifest_sha256": summary.manifest_sha256,
+                        "taxonomy_candidate_sha256": summary.taxonomy_sha256,
+                        "status": "CANDIDATE_ONLY_NOT_TRAINING_READY",
+                        "payload_downloaded": False,
+                    },
+                    sort_keys=True,
+                    indent=2,
+                )
+            )
+            return 0
         taxonomy_value = json.loads(args.taxonomy.read_text(encoding="utf-8"))
         taxonomy = Taxonomy.from_dict(taxonomy_value)
         split_map = json.loads(args.split_map_file.read_text(encoding="utf-8")) if args.split_map_file else None

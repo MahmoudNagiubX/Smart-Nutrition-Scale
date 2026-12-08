@@ -1,12 +1,21 @@
 # Dataset access and provenance readiness
 
-Audit date: 2026-12-07. No dataset account was created; no dataset or model weights were downloaded; no dataset payloads under the workspace or its designated `.cache` were found; no source images were copied or processed. Sibling `Datasets` locations and prior repositories were not inspected. Published counts below are publisher statements, not local file audits.
+Updated: 2026-12-09. The historical wheel/cache inventory below was measured on 2026-12-07; current local data/model state is summarized first and supersedes conflicting historical status rows.
+
+## Current readiness
+
+- FoodSeg103 is present at the owner-provided sibling path and has been fully audited. The candidate export is local and ignored; semantic-mask-derived boxes remain partial and unreviewed, so it is not usable for YOLO training. See [dataset audit](dataset-audit.md).
+- MyFoodRepo v2.1 is absent at the proposed path. The AIcrowd listing is account-gated and archive size remains unknown; no download was started.
+- `models/pretrained/yolo26s.pt` is present at 20,422,725 bytes and matches SHA-256 `646f8bc3fe0a656803d95c294f7852321748cb29d13466a1af8862e2db384a1b`. It came from the pinned revision `4558807`; the publisher lists AGPL-3.0. The archive CRC passed, but no PyTorch deserialization or inference was run.
+- The existing `venv` remains on PyTorch 2.11.0+cu128 and torchvision 0.26.0+cu128; CUDA and RTX 4050 are available. PyArrow 26.0.1 is installed offline for Parquet inspection. Ultralytics is not installed.
+- An interrupted pip resolver attempt preserved 23 Ultralytics-related wheels (68,263,735 bytes) and 24 metadata files (491,999 bytes). Nothing was installed. The individual wheel sizes and repeat-download evidence are in the [download ledger](download-ledger.md).
+- Dependency installation and model training remain blocked until the runtime package action is specifically approved and complete reviewed detection labels are available. Preserve all caches and local model/data files.
 
 ## Proposed Phase 02 manifest
 
 Preserve one row per source asset with: source and release, original image ID, original split, content SHA-256, annotation and label provenance/version, class mapping version, image/mask file hashes, license and attribution record, source-image rights status, conversion version, deduplication group, and inclusion/exclusion reason. Keep original splits immutable. Before training, audit exact duplicates and near-duplicates across splits, verify mask/image pairing and label mappings, and document why semantic masks are not automatically equivalent to object boxes. Do not invent final class taxonomy or local counts.
 
-## Source readiness
+## Historical source-readiness baseline (2026-12-07)
 
 | Source | Published source evidence | Access / rights limits | Current state |
 |---|---|---|---|
@@ -14,7 +23,7 @@ Preserve one row per source asset with: source and release, original image ID, o
 | FoodSeg103 | Author repository README reports 7,118 images and 104 ingredient classes; the project page also describes an extended FoodSeg154 set and combined counts. These published descriptions need reconciliation against release files and label IDs. | Repository code is Apache-2.0, which does not establish rights to upstream Recipe1M/Recipe1M+ images. No archive size/hash was verified; a bounded HEAD request timed out without downloading a body. | **Not local. Image rights, exact taxonomy/release, source provenance and size unresolved.** |
 | Nutrition5k | Google Research repository describes a nutrition dataset and methodology. | Methodological reference only in this phase; not selected as another default vision dataset. Its access, use and source terms would require review if later proposed. | **No data access or download.** |
 
-## Current workspace and transfer inventory
+## Historical workspace and transfer inventory (2026-12-07)
 
 The workspace and designated `.cache` contain no discovered dataset images, annotation archives, or model checkpoints. The active interpreter is the existing `venv`; it and the package/download caches were left unchanged. The active environment has no FastAPI, Pydantic, HTTPX, Ultralytics, or `tzdata` distribution. Uvicorn and Starlette wheels exist only in the tools cache and are not installed in `venv`. Albumentations, PyArrow, and fastparquet are also absent. Existing PyTorch/CUDA, NumPy, OpenCV, Pillow, and pytest remain usable. The current FoodSeg adapter accepts an explicitly supplied image/mask pair; the upstream archive's actual layout is unverified and any unsupported Parquet/table reader is deferred. No resolver, installer, training command, or package-cache cleanup was run.
 
@@ -85,7 +94,7 @@ The 39 unique package/version artifacts are the complete wheel bodies observed i
 
 The current Ultralytics repository and YOLO26 documentation identify AGPL-3.0 and an Enterprise option; exact code, model-weight terms, intended deployment and project license compatibility need review before installation or model acquisition. The project's current license is not selected. Albumentations' official license guide distinguishes archived `albumentations==2.0.8` under MIT from maintained `albumentationsx>=2.3.2`, under AGPL-3.0-only or commercial terms. Do not select a package based only on its import name; pin and review the exact distribution and notices. No YOLO or augmentation dependency was installed.
 
-Once data rights and optical feasibility are established, first measure manifest completeness and split leakage, then make a small loader/annotation smoke check, acquire only an approved model artifact, and record CUDA/VRAM before an authorized bounded experiment. Current Phase 02–03 implementation uses only synthetic fixtures. No real data audit/export, model download, training or benchmark is claimed.
+Once data rights and optical feasibility are established, first measure manifest completeness and split leakage, then make a small loader/annotation smoke check, acquire only an approved model artifact, and record CUDA/VRAM before an authorized bounded experiment. FoodSeg103 has now been audited and exported to review-only candidates, and the pinned YOLO26s checkpoint was downloaded. No model load, training, or benchmark is claimed.
 
 ## Official sources
 

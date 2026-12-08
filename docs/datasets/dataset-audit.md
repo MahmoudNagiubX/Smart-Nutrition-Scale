@@ -1,16 +1,20 @@
 # Dataset audit status
 
-Audit date: 2026-12-06. Scope was the Smart Scale workspace and its designated `.cache`; no sibling data folder or former repository was traversed. No real dataset, annotation archive, image corpus, or checkpoint is present in the inspected scope. No payload was downloaded or copied.
+Audit date: 2026-12-09. The user-authorized FoodSeg103 source was inspected in place at `C:\Users\mahmo\Documents\Computer Vision Project\Datasets\FoodSeg103`. Raw shards remain untouched. Candidate output is ignored local data under `training/data/foodseg103-candidates`.
 
-## Status
+## Local audit
 
-| Source | Published facts | Local audit | Gate |
-|---|---|---|---|
-| MyFoodRepo v2.1 | AIcrowd Round 2 post: 54,392 images, 100,256 annotations, 323 classes. Challenge rules contain a different 498-class figure. | NOT RUN: data files are login-gated and absent locally. No observed class counts, split counts, duplicates, or annotation completeness. | Access, exact release, image rights, and owner-supplied local root required. |
-| FoodSeg103 | Author README: 7,118 images and 104 ingredient classes; project page describes an extension/combined set. | NOT RUN: no data files locally; archive HEAD timed out. No observed masks, label IDs, class frequencies, or pairs. | Reconcile release taxonomy and upstream image rights; owner-supplied local root required. |
+| Source | Observed result | Gate |
+|---|---|---|
+| FoodSeg103 | Four Parquet shards contain 7,118 rows: 4,983 train and 2,135 validation. All images and masks decoded; image/mask dimensions and `classes_on_image` matched after EXIF orientation; 103 food IDs occurred in both splits; no corrupt rows, unknown IDs, or exact image hashes crossing splits. Four images required EXIF normalization. | Benchmark/mirror declares Apache-2.0; upstream image rights remain unverified. Semantic masks do not define complete object instances. |
+| MyFoodRepo v2.1 | No local folder or archive found at the proposed path. Published release is 54,392 images, 100,256 annotations, 323 classes. | AIcrowd file listing requires account access; exact archive size remains unknown. No transfer started. |
 
-## Reproducible audit contract
+FoodSeg103 extraction produced 4,983 train and 2,135 validation image/mask pairs, 40,508 connected-component box candidates, four EXIF-normalized images, zero cross-split exact duplicates, and 1,267,311,640 output bytes. Every box is marked `reviewed=false`; every sample has `annotation_completeness=partial`. The candidate taxonomy has 103 one-to-one mappings and status `pending_cross_dataset_review`. The export contains no `data.yaml` or YOLO label directory and fails the training audit by design.
 
-The local adapter in `training/dataset_preparation/` records source/version, stable source ID, safe relative path, actual dimensions, SHA-256, original and normalized split, related-group ID, normalized boxes, completeness, and provenance. `python -m training.dataset_preparation.cli audit --help` shows the explicit local COCO audit inputs. An audit excludes partial or unmapped labels, unreviewed semantic-mask candidate boxes, exact duplicate content, and groups crossing splits. It reports explicit issue codes and class/split counts. A bounded dHash candidate check is available for manual review and never merges samples. Fixture records are synthetic software tests only; they are not a substitute for source manifests or a real dataset audit.
+Candidate manifest SHA-256: `957a50e90e9bee287485a1a422508db7f84f4137b7b059b62fcee67df979655`.
 
-No real export was run. `python -m training.dataset_preparation.cli export --help` describes the dry-run and export arguments. YOLO export requires reviewed complete boxes, a nonempty taxonomy, an explicit disk budget, and a new output directory outside the raw root. Output copying is deliberate and capacity checked. See [dataset access readiness](dataset-access-readiness.md) for transfer and rights gates.
+## Reproducible audit path
+
+`training/dataset_preparation/foodseg_parquet.py` streams local Parquet shards, verifies embedded image/mask pairing and split counts, normalizes EXIF orientation, calculates hashes, and writes review-only box candidates under an explicit disk budget. The CLI entry point is `foodseg-parquet-candidates`. Do not convert these candidates into training labels until manual box review, source-image rights review, final taxonomy approval, and complete-supervision checks pass.
+
+The YOLO26s pretrained checkpoint is separately recorded in `models/pretrained/yolo26s.manifest.json`. No inference or training used this dataset or checkpoint.

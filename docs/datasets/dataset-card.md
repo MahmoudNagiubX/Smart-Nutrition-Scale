@@ -1,6 +1,6 @@
 # Dataset card: planned computer-vision sources
 
-**Status:** Source candidates only; no dataset payloads are present or locally audited. Published counts below are external statements, not this project's measurements.
+**Status:** FoodSeg103 has been audited locally and exported to review-only candidates; MyFoodRepo v2.1 remains absent. No training-ready detection dataset is available.
 
 ## Intended use
 
@@ -8,9 +8,9 @@ The plan selects MyFoodRepo v2.1 for public food-object annotations and FoodSeg1
 
 ## Source statements and unresolved points
 
-- AIcrowd's Round 2 launch post reports 54,392 images, 100,256 instance-segmentation annotations, and 323 classes for MyFoodRepo-v2.1. AIcrowd challenge rules also state 498 classes. The dataset-files URL redirects to sign-in. Exact artifact IDs, split files, transfer bytes, checksums, attribution and third-party image restrictions remain unknown.
-- The FoodSeg103 author README reports 7,118 images and 104 ingredient classes. The project page describes a FoodSeg154 extension and combined data, so the exact subset/class-count conventions must be verified against source files. The code repository's Apache-2.0 license does not grant rights to every source image; upstream Recipe1M/Recipe1M+ terms need review. Archive size and checksum are unknown.
-- The YOLO26s candidate weight file is not a dataset. Official v8.4.0 asset metadata reported 20,422,725 bytes. No local weights/checkpoint or checksum was found. Weight and Ultralytics licensing/deployment implications remain under review.
+- AIcrowd's Round 2 launch post reports 54,392 images, 100,256 annotations, and 323 classes for MyFoodRepo v2.1. The dataset-files page is account-gated; the local folder is absent and the archive size is unknown. Release-specific split, image rights, attribution, and third-party source restrictions remain unresolved.
+- The local FoodSeg103 Parquet release contains 7,118 rows: 4,983 train and 2,135 validation. Image/mask pairs, class IDs, and split counts passed local integrity checks. The benchmark/mirror declares Apache-2.0, but that does not grant rights to each upstream image. Four EXIF-oriented images were normalized in the candidate export. Its 40,508 semantic-component boxes are explicitly partial and unreviewed.
+- The YOLO26s pretrained checkpoint is local from pinned revision `4558807`, 20,422,725 bytes, SHA-256 `646f8bc3fe0a656803d95c294f7852321748cb29d13466a1af8862e2db384a1b`. No model load, inference, or fine-tuning has run. Ultralytics is not installed.
 
 ## Data processing and limitations
 

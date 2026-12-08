@@ -55,36 +55,13 @@ def semantic_mask_candidates(
         raise DatasetContractError("mask must be a single-channel integer label map matching the image")
     if background_id == ignore_id:
         raise DatasetContractError("background and ignore IDs must differ")
-    foreground_ids = set(int(value) for value in np.unique(mask)) - {background_id}
-    if ignore_id is not None:
-        foreground_ids.discard(ignore_id)
-    if not foreground_ids:
-        raise DatasetContractError("mask contains no mapped foreground components")
-    unknown = foreground_ids - set(label_map)
-    if unknown:
-        raise DatasetContractError(f"unmapped mask labels: {sorted(unknown)}")
-
-    candidates: list[Annotation] = []
-    for source_label in sorted(foreground_ids):
-        canonical = label_map[source_label]
-        if canonical not in taxonomy.canonical_classes:
-            raise DatasetContractError(f"unknown canonical target: {canonical}")
-        component_count, _labels, stats, _centroids = cv2.connectedComponentsWithStats(
-            (mask == source_label).astype(np.uint8), connectivity=8
-        )
-        for component_index in range(1, component_count):
-            x, y, box_width, box_height, area = (int(value) for value in stats[component_index])
-            if area <= 0:
-                continue
-            candidates.append(
-                Annotation(
-                    source_class_id=source_label,
-                    canonical_food_id=canonical,
-                    bbox=BBox(x, y, x + box_width, y + box_height),
-                    provenance="semantic_component_candidate",
-                    reviewed=False,
-                )
-            )
+    candidates = semantic_mask_candidate_annotations(
+        mask,
+        taxonomy=taxonomy,
+        label_map=label_map,
+        background_id=background_id,
+        ignore_id=ignore_id,
+    )
     if not candidates:
         raise DatasetContractError("mask produced no candidate boxes")
     return SampleRecord(
@@ -101,3 +78,50 @@ def semantic_mask_candidates(
         annotation_completeness="partial",
         source_split=split,
     )
+
+
+def semantic_mask_candidate_annotations(
+    mask: np.ndarray,
+    *,
+    taxonomy: Taxonomy,
+    label_map: dict[int, str],
+    background_id: int,
+    ignore_id: int | None,
+) -> tuple[Annotation, ...]:
+    """Build unreviewed connected-component box candidates from a label array."""
+    if mask.ndim != 2 or not np.issubdtype(mask.dtype, np.integer):
+        raise DatasetContractError("mask must be a single-channel integer label map")
+    if background_id == ignore_id:
+        raise DatasetContractError("background and ignore IDs must differ")
+    foreground_ids = set(int(value) for value in np.unique(mask)) - {background_id}
+    if ignore_id is not None:
+        foreground_ids.discard(ignore_id)
+    unknown = foreground_ids - set(label_map)
+    if unknown:
+        raise DatasetContractError(f"unmapped mask labels: {sorted(unknown)}")
+
+    candidates: list[Annotation] = []
+    for source_label in sorted(foreground_ids):
+        canonical = label_map[source_label]
+        if canonical not in taxonomy.canonical_classes:
+            raise DatasetContractError(f"unknown canonical target: {canonical}")
+        try:
+            component_count, _labels, stats, _centroids = cv2.connectedComponentsWithStats(
+                (mask == source_label).astype(np.uint8), connectivity=8
+            )
+        except cv2.error as exc:
+            raise DatasetContractError("cannot identify semantic mask components") from exc
+        for component_index in range(1, component_count):
+            x, y, box_width, box_height, area = (int(value) for value in stats[component_index])
+            if area <= 0:
+                continue
+            candidates.append(
+                Annotation(
+                    source_class_id=source_label,
+                    canonical_food_id=canonical,
+                    bbox=BBox(x, y, x + box_width, y + box_height),
+                    provenance="semantic_component_candidate",
+                    reviewed=False,
+                )
+            )
+    return tuple(candidates)

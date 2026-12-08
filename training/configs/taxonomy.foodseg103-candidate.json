@@ -1,0 +1,935 @@
+{
+  "canonical_classes": [
+    {
+      "display_name": "almond",
+      "food_id": "almond"
+    },
+    {
+      "display_name": "apple",
+      "food_id": "apple"
+    },
+    {
+      "display_name": "apricot",
+      "food_id": "apricot"
+    },
+    {
+      "display_name": "asparagus",
+      "food_id": "asparagus"
+    },
+    {
+      "display_name": "avocado",
+      "food_id": "avocado"
+    },
+    {
+      "display_name": "bamboo shoots",
+      "food_id": "bamboo_shoots"
+    },
+    {
+      "display_name": "banana",
+      "food_id": "banana"
+    },
+    {
+      "display_name": "bean sprouts",
+      "food_id": "bean_sprouts"
+    },
+    {
+      "display_name": "biscuit",
+      "food_id": "biscuit"
+    },
+    {
+      "display_name": "blueberry",
+      "food_id": "blueberry"
+    },
+    {
+      "display_name": "bread",
+      "food_id": "bread"
+    },
+    {
+      "display_name": "broccoli",
+      "food_id": "broccoli"
+    },
+    {
+      "display_name": "cabbage",
+      "food_id": "cabbage"
+    },
+    {
+      "display_name": "cake",
+      "food_id": "cake"
+    },
+    {
+      "display_name": "candy",
+      "food_id": "candy"
+    },
+    {
+      "display_name": "carrot",
+      "food_id": "carrot"
+    },
+    {
+      "display_name": "cashew",
+      "food_id": "cashew"
+    },
+    {
+      "display_name": "cauliflower",
+      "food_id": "cauliflower"
+    },
+    {
+      "display_name": "celery stick",
+      "food_id": "celery_stick"
+    },
+    {
+      "display_name": "cheese butter",
+      "food_id": "cheese_butter"
+    },
+    {
+      "display_name": "cherry",
+      "food_id": "cherry"
+    },
+    {
+      "display_name": "chicken duck",
+      "food_id": "chicken_duck"
+    },
+    {
+      "display_name": "chocolate",
+      "food_id": "chocolate"
+    },
+    {
+      "display_name": "cilantro mint",
+      "food_id": "cilantro_mint"
+    },
+    {
+      "display_name": "coffee",
+      "food_id": "coffee"
+    },
+    {
+      "display_name": "corn",
+      "food_id": "corn"
+    },
+    {
+      "display_name": "crab",
+      "food_id": "crab"
+    },
+    {
+      "display_name": "cucumber",
+      "food_id": "cucumber"
+    },
+    {
+      "display_name": "date",
+      "food_id": "date"
+    },
+    {
+      "display_name": "dried cranberries",
+      "food_id": "dried_cranberries"
+    },
+    {
+      "display_name": "egg",
+      "food_id": "egg"
+    },
+    {
+      "display_name": "egg tart",
+      "food_id": "egg_tart"
+    },
+    {
+      "display_name": "eggplant",
+      "food_id": "eggplant"
+    },
+    {
+      "display_name": "enoki mushroom",
+      "food_id": "enoki_mushroom"
+    },
+    {
+      "display_name": "fig",
+      "food_id": "fig"
+    },
+    {
+      "display_name": "fish",
+      "food_id": "fish"
+    },
+    {
+      "display_name": "French beans",
+      "food_id": "french_beans"
+    },
+    {
+      "display_name": "french fries",
+      "food_id": "french_fries"
+    },
+    {
+      "display_name": "fried meat",
+      "food_id": "fried_meat"
+    },
+    {
+      "display_name": "garlic",
+      "food_id": "garlic"
+    },
+    {
+      "display_name": "ginger",
+      "food_id": "ginger"
+    },
+    {
+      "display_name": "grape",
+      "food_id": "grape"
+    },
+    {
+      "display_name": "green beans",
+      "food_id": "green_beans"
+    },
+    {
+      "display_name": "hamburg",
+      "food_id": "hamburg"
+    },
+    {
+      "display_name": "hanamaki baozi",
+      "food_id": "hanamaki_baozi"
+    },
+    {
+      "display_name": "ice cream",
+      "food_id": "ice_cream"
+    },
+    {
+      "display_name": "juice",
+      "food_id": "juice"
+    },
+    {
+      "display_name": "kelp",
+      "food_id": "kelp"
+    },
+    {
+      "display_name": "king oyster mushroom",
+      "food_id": "king_oyster_mushroom"
+    },
+    {
+      "display_name": "kiwi",
+      "food_id": "kiwi"
+    },
+    {
+      "display_name": "lamb",
+      "food_id": "lamb"
+    },
+    {
+      "display_name": "lemon",
+      "food_id": "lemon"
+    },
+    {
+      "display_name": "lettuce",
+      "food_id": "lettuce"
+    },
+    {
+      "display_name": "mango",
+      "food_id": "mango"
+    },
+    {
+      "display_name": "melon",
+      "food_id": "melon"
+    },
+    {
+      "display_name": "milk",
+      "food_id": "milk"
+    },
+    {
+      "display_name": "milkshake",
+      "food_id": "milkshake"
+    },
+    {
+      "display_name": "noodles",
+      "food_id": "noodles"
+    },
+    {
+      "display_name": "okra",
+      "food_id": "okra"
+    },
+    {
+      "display_name": "olives",
+      "food_id": "olives"
+    },
+    {
+      "display_name": "onion",
+      "food_id": "onion"
+    },
+    {
+      "display_name": "orange",
+      "food_id": "orange"
+    },
+    {
+      "display_name": "other ingredients",
+      "food_id": "other_ingredients"
+    },
+    {
+      "display_name": "oyster mushroom",
+      "food_id": "oyster_mushroom"
+    },
+    {
+      "display_name": "pasta",
+      "food_id": "pasta"
+    },
+    {
+      "display_name": "peach",
+      "food_id": "peach"
+    },
+    {
+      "display_name": "peanut",
+      "food_id": "peanut"
+    },
+    {
+      "display_name": "pear",
+      "food_id": "pear"
+    },
+    {
+      "display_name": "pepper",
+      "food_id": "pepper"
+    },
+    {
+      "display_name": "pie",
+      "food_id": "pie"
+    },
+    {
+      "display_name": "pineapple",
+      "food_id": "pineapple"
+    },
+    {
+      "display_name": "pizza",
+      "food_id": "pizza"
+    },
+    {
+      "display_name": "popcorn",
+      "food_id": "popcorn"
+    },
+    {
+      "display_name": "pork",
+      "food_id": "pork"
+    },
+    {
+      "display_name": "potato",
+      "food_id": "potato"
+    },
+    {
+      "display_name": "pudding",
+      "food_id": "pudding"
+    },
+    {
+      "display_name": "pumpkin",
+      "food_id": "pumpkin"
+    },
+    {
+      "display_name": "rape",
+      "food_id": "rape"
+    },
+    {
+      "display_name": "raspberry",
+      "food_id": "raspberry"
+    },
+    {
+      "display_name": "red beans",
+      "food_id": "red_beans"
+    },
+    {
+      "display_name": "rice",
+      "food_id": "rice"
+    },
+    {
+      "display_name": "salad",
+      "food_id": "salad"
+    },
+    {
+      "display_name": "sauce",
+      "food_id": "sauce"
+    },
+    {
+      "display_name": "sausage",
+      "food_id": "sausage"
+    },
+    {
+      "display_name": "seaweed",
+      "food_id": "seaweed"
+    },
+    {
+      "display_name": "shellfish",
+      "food_id": "shellfish"
+    },
+    {
+      "display_name": "shiitake",
+      "food_id": "shiitake"
+    },
+    {
+      "display_name": "shrimp",
+      "food_id": "shrimp"
+    },
+    {
+      "display_name": "snow peas",
+      "food_id": "snow_peas"
+    },
+    {
+      "display_name": "soup",
+      "food_id": "soup"
+    },
+    {
+      "display_name": "soy",
+      "food_id": "soy"
+    },
+    {
+      "display_name": "spring onion",
+      "food_id": "spring_onion"
+    },
+    {
+      "display_name": "steak",
+      "food_id": "steak"
+    },
+    {
+      "display_name": "strawberry",
+      "food_id": "strawberry"
+    },
+    {
+      "display_name": "tea",
+      "food_id": "tea"
+    },
+    {
+      "display_name": "tofu",
+      "food_id": "tofu"
+    },
+    {
+      "display_name": "tomato",
+      "food_id": "tomato"
+    },
+    {
+      "display_name": "walnut",
+      "food_id": "walnut"
+    },
+    {
+      "display_name": "watermelon",
+      "food_id": "watermelon"
+    },
+    {
+      "display_name": "white button mushroom",
+      "food_id": "white_button_mushroom"
+    },
+    {
+      "display_name": "white radish",
+      "food_id": "white_radish"
+    },
+    {
+      "display_name": "wine",
+      "food_id": "wine"
+    },
+    {
+      "display_name": "wonton dumplings",
+      "food_id": "wonton_dumplings"
+    }
+  ],
+  "source_mappings": [
+    {
+      "canonical_food_id": "candy",
+      "source": "foodseg103",
+      "source_class_id": "1"
+    },
+    {
+      "canonical_food_id": "cake",
+      "source": "foodseg103",
+      "source_class_id": "10"
+    },
+    {
+      "canonical_food_id": "oyster_mushroom",
+      "source": "foodseg103",
+      "source_class_id": "100"
+    },
+    {
+      "canonical_food_id": "white_button_mushroom",
+      "source": "foodseg103",
+      "source_class_id": "101"
+    },
+    {
+      "canonical_food_id": "salad",
+      "source": "foodseg103",
+      "source_class_id": "102"
+    },
+    {
+      "canonical_food_id": "other_ingredients",
+      "source": "foodseg103",
+      "source_class_id": "103"
+    },
+    {
+      "canonical_food_id": "wine",
+      "source": "foodseg103",
+      "source_class_id": "11"
+    },
+    {
+      "canonical_food_id": "milkshake",
+      "source": "foodseg103",
+      "source_class_id": "12"
+    },
+    {
+      "canonical_food_id": "coffee",
+      "source": "foodseg103",
+      "source_class_id": "13"
+    },
+    {
+      "canonical_food_id": "juice",
+      "source": "foodseg103",
+      "source_class_id": "14"
+    },
+    {
+      "canonical_food_id": "milk",
+      "source": "foodseg103",
+      "source_class_id": "15"
+    },
+    {
+      "canonical_food_id": "tea",
+      "source": "foodseg103",
+      "source_class_id": "16"
+    },
+    {
+      "canonical_food_id": "almond",
+      "source": "foodseg103",
+      "source_class_id": "17"
+    },
+    {
+      "canonical_food_id": "red_beans",
+      "source": "foodseg103",
+      "source_class_id": "18"
+    },
+    {
+      "canonical_food_id": "cashew",
+      "source": "foodseg103",
+      "source_class_id": "19"
+    },
+    {
+      "canonical_food_id": "egg_tart",
+      "source": "foodseg103",
+      "source_class_id": "2"
+    },
+    {
+      "canonical_food_id": "dried_cranberries",
+      "source": "foodseg103",
+      "source_class_id": "20"
+    },
+    {
+      "canonical_food_id": "soy",
+      "source": "foodseg103",
+      "source_class_id": "21"
+    },
+    {
+      "canonical_food_id": "walnut",
+      "source": "foodseg103",
+      "source_class_id": "22"
+    },
+    {
+      "canonical_food_id": "peanut",
+      "source": "foodseg103",
+      "source_class_id": "23"
+    },
+    {
+      "canonical_food_id": "egg",
+      "source": "foodseg103",
+      "source_class_id": "24"
+    },
+    {
+      "canonical_food_id": "apple",
+      "source": "foodseg103",
+      "source_class_id": "25"
+    },
+    {
+      "canonical_food_id": "date",
+      "source": "foodseg103",
+      "source_class_id": "26"
+    },
+    {
+      "canonical_food_id": "apricot",
+      "source": "foodseg103",
+      "source_class_id": "27"
+    },
+    {
+      "canonical_food_id": "avocado",
+      "source": "foodseg103",
+      "source_class_id": "28"
+    },
+    {
+      "canonical_food_id": "banana",
+      "source": "foodseg103",
+      "source_class_id": "29"
+    },
+    {
+      "canonical_food_id": "french_fries",
+      "source": "foodseg103",
+      "source_class_id": "3"
+    },
+    {
+      "canonical_food_id": "strawberry",
+      "source": "foodseg103",
+      "source_class_id": "30"
+    },
+    {
+      "canonical_food_id": "cherry",
+      "source": "foodseg103",
+      "source_class_id": "31"
+    },
+    {
+      "canonical_food_id": "blueberry",
+      "source": "foodseg103",
+      "source_class_id": "32"
+    },
+    {
+      "canonical_food_id": "raspberry",
+      "source": "foodseg103",
+      "source_class_id": "33"
+    },
+    {
+      "canonical_food_id": "mango",
+      "source": "foodseg103",
+      "source_class_id": "34"
+    },
+    {
+      "canonical_food_id": "olives",
+      "source": "foodseg103",
+      "source_class_id": "35"
+    },
+    {
+      "canonical_food_id": "peach",
+      "source": "foodseg103",
+      "source_class_id": "36"
+    },
+    {
+      "canonical_food_id": "lemon",
+      "source": "foodseg103",
+      "source_class_id": "37"
+    },
+    {
+      "canonical_food_id": "pear",
+      "source": "foodseg103",
+      "source_class_id": "38"
+    },
+    {
+      "canonical_food_id": "fig",
+      "source": "foodseg103",
+      "source_class_id": "39"
+    },
+    {
+      "canonical_food_id": "chocolate",
+      "source": "foodseg103",
+      "source_class_id": "4"
+    },
+    {
+      "canonical_food_id": "pineapple",
+      "source": "foodseg103",
+      "source_class_id": "40"
+    },
+    {
+      "canonical_food_id": "grape",
+      "source": "foodseg103",
+      "source_class_id": "41"
+    },
+    {
+      "canonical_food_id": "kiwi",
+      "source": "foodseg103",
+      "source_class_id": "42"
+    },
+    {
+      "canonical_food_id": "melon",
+      "source": "foodseg103",
+      "source_class_id": "43"
+    },
+    {
+      "canonical_food_id": "orange",
+      "source": "foodseg103",
+      "source_class_id": "44"
+    },
+    {
+      "canonical_food_id": "watermelon",
+      "source": "foodseg103",
+      "source_class_id": "45"
+    },
+    {
+      "canonical_food_id": "steak",
+      "source": "foodseg103",
+      "source_class_id": "46"
+    },
+    {
+      "canonical_food_id": "pork",
+      "source": "foodseg103",
+      "source_class_id": "47"
+    },
+    {
+      "canonical_food_id": "chicken_duck",
+      "source": "foodseg103",
+      "source_class_id": "48"
+    },
+    {
+      "canonical_food_id": "sausage",
+      "source": "foodseg103",
+      "source_class_id": "49"
+    },
+    {
+      "canonical_food_id": "biscuit",
+      "source": "foodseg103",
+      "source_class_id": "5"
+    },
+    {
+      "canonical_food_id": "fried_meat",
+      "source": "foodseg103",
+      "source_class_id": "50"
+    },
+    {
+      "canonical_food_id": "lamb",
+      "source": "foodseg103",
+      "source_class_id": "51"
+    },
+    {
+      "canonical_food_id": "sauce",
+      "source": "foodseg103",
+      "source_class_id": "52"
+    },
+    {
+      "canonical_food_id": "crab",
+      "source": "foodseg103",
+      "source_class_id": "53"
+    },
+    {
+      "canonical_food_id": "fish",
+      "source": "foodseg103",
+      "source_class_id": "54"
+    },
+    {
+      "canonical_food_id": "shellfish",
+      "source": "foodseg103",
+      "source_class_id": "55"
+    },
+    {
+      "canonical_food_id": "shrimp",
+      "source": "foodseg103",
+      "source_class_id": "56"
+    },
+    {
+      "canonical_food_id": "soup",
+      "source": "foodseg103",
+      "source_class_id": "57"
+    },
+    {
+      "canonical_food_id": "bread",
+      "source": "foodseg103",
+      "source_class_id": "58"
+    },
+    {
+      "canonical_food_id": "corn",
+      "source": "foodseg103",
+      "source_class_id": "59"
+    },
+    {
+      "canonical_food_id": "popcorn",
+      "source": "foodseg103",
+      "source_class_id": "6"
+    },
+    {
+      "canonical_food_id": "hamburg",
+      "source": "foodseg103",
+      "source_class_id": "60"
+    },
+    {
+      "canonical_food_id": "pizza",
+      "source": "foodseg103",
+      "source_class_id": "61"
+    },
+    {
+      "canonical_food_id": "hanamaki_baozi",
+      "source": "foodseg103",
+      "source_class_id": "62"
+    },
+    {
+      "canonical_food_id": "wonton_dumplings",
+      "source": "foodseg103",
+      "source_class_id": "63"
+    },
+    {
+      "canonical_food_id": "pasta",
+      "source": "foodseg103",
+      "source_class_id": "64"
+    },
+    {
+      "canonical_food_id": "noodles",
+      "source": "foodseg103",
+      "source_class_id": "65"
+    },
+    {
+      "canonical_food_id": "rice",
+      "source": "foodseg103",
+      "source_class_id": "66"
+    },
+    {
+      "canonical_food_id": "pie",
+      "source": "foodseg103",
+      "source_class_id": "67"
+    },
+    {
+      "canonical_food_id": "tofu",
+      "source": "foodseg103",
+      "source_class_id": "68"
+    },
+    {
+      "canonical_food_id": "eggplant",
+      "source": "foodseg103",
+      "source_class_id": "69"
+    },
+    {
+      "canonical_food_id": "pudding",
+      "source": "foodseg103",
+      "source_class_id": "7"
+    },
+    {
+      "canonical_food_id": "potato",
+      "source": "foodseg103",
+      "source_class_id": "70"
+    },
+    {
+      "canonical_food_id": "garlic",
+      "source": "foodseg103",
+      "source_class_id": "71"
+    },
+    {
+      "canonical_food_id": "cauliflower",
+      "source": "foodseg103",
+      "source_class_id": "72"
+    },
+    {
+      "canonical_food_id": "tomato",
+      "source": "foodseg103",
+      "source_class_id": "73"
+    },
+    {
+      "canonical_food_id": "kelp",
+      "source": "foodseg103",
+      "source_class_id": "74"
+    },
+    {
+      "canonical_food_id": "seaweed",
+      "source": "foodseg103",
+      "source_class_id": "75"
+    },
+    {
+      "canonical_food_id": "spring_onion",
+      "source": "foodseg103",
+      "source_class_id": "76"
+    },
+    {
+      "canonical_food_id": "rape",
+      "source": "foodseg103",
+      "source_class_id": "77"
+    },
+    {
+      "canonical_food_id": "ginger",
+      "source": "foodseg103",
+      "source_class_id": "78"
+    },
+    {
+      "canonical_food_id": "okra",
+      "source": "foodseg103",
+      "source_class_id": "79"
+    },
+    {
+      "canonical_food_id": "ice_cream",
+      "source": "foodseg103",
+      "source_class_id": "8"
+    },
+    {
+      "canonical_food_id": "lettuce",
+      "source": "foodseg103",
+      "source_class_id": "80"
+    },
+    {
+      "canonical_food_id": "pumpkin",
+      "source": "foodseg103",
+      "source_class_id": "81"
+    },
+    {
+      "canonical_food_id": "cucumber",
+      "source": "foodseg103",
+      "source_class_id": "82"
+    },
+    {
+      "canonical_food_id": "white_radish",
+      "source": "foodseg103",
+      "source_class_id": "83"
+    },
+    {
+      "canonical_food_id": "carrot",
+      "source": "foodseg103",
+      "source_class_id": "84"
+    },
+    {
+      "canonical_food_id": "asparagus",
+      "source": "foodseg103",
+      "source_class_id": "85"
+    },
+    {
+      "canonical_food_id": "bamboo_shoots",
+      "source": "foodseg103",
+      "source_class_id": "86"
+    },
+    {
+      "canonical_food_id": "broccoli",
+      "source": "foodseg103",
+      "source_class_id": "87"
+    },
+    {
+      "canonical_food_id": "celery_stick",
+      "source": "foodseg103",
+      "source_class_id": "88"
+    },
+    {
+      "canonical_food_id": "cilantro_mint",
+      "source": "foodseg103",
+      "source_class_id": "89"
+    },
+    {
+      "canonical_food_id": "cheese_butter",
+      "source": "foodseg103",
+      "source_class_id": "9"
+    },
+    {
+      "canonical_food_id": "snow_peas",
+      "source": "foodseg103",
+      "source_class_id": "90"
+    },
+    {
+      "canonical_food_id": "cabbage",
+      "source": "foodseg103",
+      "source_class_id": "91"
+    },
+    {
+      "canonical_food_id": "bean_sprouts",
+      "source": "foodseg103",
+      "source_class_id": "92"
+    },
+    {
+      "canonical_food_id": "onion",
+      "source": "foodseg103",
+      "source_class_id": "93"
+    },
+    {
+      "canonical_food_id": "pepper",
+      "source": "foodseg103",
+      "source_class_id": "94"
+    },
+    {
+      "canonical_food_id": "green_beans",
+      "source": "foodseg103",
+      "source_class_id": "95"
+    },
+    {
+      "canonical_food_id": "french_beans",
+      "source": "foodseg103",
+      "source_class_id": "96"
+    },
+    {
+      "canonical_food_id": "king_oyster_mushroom",
+      "source": "foodseg103",
+      "source_class_id": "97"
+    },
+    {
+      "canonical_food_id": "shiitake",
+      "source": "foodseg103",
+      "source_class_id": "98"
+    },
+    {
+      "canonical_food_id": "enoki_mushroom",
+      "source": "foodseg103",
+      "source_class_id": "99"
+    }
+  ],
+  "status": "pending_cross_dataset_review",
+  "version": "foodseg103-v1-candidate"
+}

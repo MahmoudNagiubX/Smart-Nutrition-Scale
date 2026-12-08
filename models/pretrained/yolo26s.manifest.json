@@ -1,0 +1,20 @@
+{
+  "schema_version": 1,
+  "status": "pretrained_checkpoint_verified",
+  "model": "YOLO26s",
+  "task": "object_detection",
+  "source_url": "https://huggingface.co/Ultralytics/YOLO26/resolve/4558807/yolo26s.pt",
+  "source_revision": "4558807",
+  "artifact": "yolo26s.pt",
+  "size_bytes": 20422725,
+  "sha256": "646f8bc3fe0a656803d95c294f7852321748cb29d13466a1af8862e2db384a1b",
+  "publisher_declared_license": "AGPL-3.0",
+  "custom_fine_tuned": false,
+  "model_load_smoke_test": "not_run",
+  "training_status": "blocked_until_reviewed_detection_data_and_runtime_approval",
+  "notes": [
+    "The checkpoint was downloaded from the pinned source and its file size, SHA-256, and ZIP CRC were verified.",
+    "No Ultralytics package was installed and no model deserialization or inference was run.",
+    "FoodSeg103 component boxes remain partial and unreviewed; they are not valid YOLO training labels."
+  ]
+}
