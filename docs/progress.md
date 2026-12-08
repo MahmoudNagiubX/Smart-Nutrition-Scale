@@ -2,6 +2,8 @@
 
 Updated: 2026-12-07
 
+> This page preserves the earlier Phase 00–04R baseline. The current continuation tracker is [PROJECT_PROGRESS.md](../PROJECT_PROGRESS.md); use it for current status, blockers, and next actions.
+
 ## Current baseline
 
 | Work area | Implementation status | Verification status |

@@ -14,3 +14,7 @@ Proceed with offline, fixture-testable dataset contracts, frame processing, augm
 ## Consequences
 
 Software interfaces can progress without pretending to have real data or device evidence. Connected-components from semantic masks remain unreviewed candidates. No accuracy, camera robustness, nutrition, or physical performance claim can be made until the corresponding real-data and hardware gates pass.
+
+## Follow-up — 2026-12-09
+
+The owner supplied a local FoodSeg103 root and authorized the pinned YOLO26s checkpoint transfer after size reporting. FoodSeg103 was audited and exported only to partial, unreviewed box candidates; YOLO26s was downloaded and hash-verified. These inputs allow further local preparation but do not pass the detection-training gate. MyFoodRepo v2.1 remains absent with an unknown account-gated archive size; Ultralytics remains uninstalled. The original software-first decision and hardware deferral remain in force.

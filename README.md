@@ -1,14 +1,14 @@
 # SmartNutri V2.1
 
-SmartNutri is a planned computer-vision and smart-scale project for recognizing food categories, measuring sequential additions with a load cell, and tracking nutrition in a mobile application.
+SmartNutri is a computer-vision and smart-scale project for recognizing food categories, measuring sequential additions with a load cell, and tracking nutrition in a mobile application. Local acquisition, preprocessing, training gates, and the meal-domain foundation are implemented; real model training and device integration are still in progress.
 
 ## Current status
 
 Phase 00 was approved with limitations. Phase 01-R1 recovery verified `.venv-v2` offline, then moved it to the consolidated `venv` folder at the owner's request. The original `.venv` was removed earlier; `.venv-tools` was removed after confirming it contained only the same pip version. Downloaded wheels, caches, and interrupted transfer files are retained. No dependency was installed, upgraded, or repaired during consolidation. See [environment status](docs/environment/phase01-environment.md) and the external recovery report in the owner's Downloads folder.
 
-The host acquisition contracts and tests are present. Phase 02–03 includes fixture-tested dataset audit/export contracts, bounded frame preprocessing, a local detector interface, deterministic corruptions, and local-only training/evaluation dry-run gates. A fixture-tested Python meal-fusion and SQLite domain service now covers signed measured deltas, IoU track consensus, unresolved mass, provenance-aware nutrition, ownership, idempotency, revisions, local-day totals, and replay. It is not exposed as an authenticated API. The conditional scale source is arranged as an Arduino IDE sketch at [esp32_scale.ino](firmware/esp32-scale/esp32_scale/esp32_scale.ino); the owner performs any compile, upload, and operation manually after confirming hardware. Phase 01-R2 physical work is deferred by the software-first direction. No local dataset or detector weights are present, so real dataset auditing/export, inference, training, accuracy measurement, and camera qualification remain NOT RUN.
+The host acquisition contracts and tests are present. Phase 02–03 includes fixture-tested dataset audit/export contracts, bounded frame preprocessing, a local detector interface, deterministic corruptions, and local-only training/evaluation dry-run gates. A fixture-tested Python meal-fusion and SQLite domain service now covers signed measured deltas, IoU track consensus, unresolved mass, provenance-aware nutrition, ownership, idempotency, revisions, local-day totals, and replay. It is not exposed as an authenticated API. The conditional scale source is arranged as an Arduino IDE sketch at [esp32_scale.ino](firmware/esp32-scale/esp32_scale/esp32_scale.ino); the owner performs any compile, upload, and operation manually after confirming hardware. Phase 01-R2 physical work is deferred by the software-first direction. FoodSeg103 has been audited locally and exported as review-only semantic-mask box candidates; incomplete and unreviewed annotations are not training-ready. The pinned YOLO26s pretrained checkpoint is local and hash-verified, but Ultralytics is not installed and no inference or training has run. A Flutter four-tab fixture preview is implemented with manual, in-memory values; live API, camera, scale, and nutrition states are not connected.
 
-The former installation and PlatformIO setup instructions were superseded by the owner's bandwidth policy. Read [AGENTS.md](AGENTS.md) before any future work. Do not install or download dependencies without explicit owner approval; the 500 MB individual and aggregate batch threshold also applies.
+The former installation and PlatformIO setup instructions were superseded by the owner's bandwidth policy. Read [AGENTS.md](AGENTS.md) before any future work. Dependency installation requires specific approval. Identified downloads up to 500 MB are authorized only after the full batch size and cached bytes are reported; larger or unknown transfers require explicit approval.
 
 The owner selected this workspace as the new implementation root. The former repository migration and recovery route is superseded; historical artifacts and results remain separate from this project. The authoritative engineering specification is [MASTER_PLAN.md](MASTER_PLAN.md), which recovery preserved byte-for-byte.
 
@@ -33,7 +33,10 @@ The plan targets an ESP32-S3 NanoCam with a GC2145 camera, a separate ESP32-WROO
 
 - [Master plan](MASTER_PLAN.md): authoritative requirements, decision locks, and phase gates.
 - [Project context](docs/architecture/project-context.md): plan traceability, target structure, and unresolved inputs.
-- [Progress tracker](docs/progress.md): current phase status and next review gate.
+- [Progress tracker](docs/progress.md): earlier phase baseline.
+- [Current execution tracker](PROJECT_PROGRESS.md): verified Phase 03R–09 status, evidence, blockers, and next actions.
+- [Download ledger](docs/datasets/download-ledger.md): exact known package/checkpoint payload sizes, cache evidence, and transfer limits.
+- [Phase execution report](docs/evaluation/phase03r-to-09-software-execution.md): files changed, commands, test results, limitations, and approval gates.
 - [Initial environment audit](docs/environment/initial-environment-audit.md): Phase 00 observation plus R1 revalidation.
 - [Offline environment status](docs/environment/phase01-environment.md): selected interpreter, retained environments, and local checks.
 - [Phase 01 evidence](docs/evaluation/phase01-evidence.md): host and firmware evidence with physical gates.
@@ -45,7 +48,7 @@ The plan targets an ESP32-S3 NanoCam with a GC2145 camera, a separate ESP32-WROO
 - [Dataset card](docs/datasets/dataset-card.md): intended source use and known limitations.
 - [Frame processing contract](docs/computer-vision/image-processing-pipeline.md): decode, freshness, ROI, quality, and diagnostics.
 - [Preprocessing profiles](docs/computer-vision/preprocessing-profiles.md): provisional selective transforms and limitations.
-- [Detector status](docs/computer-vision/model-selection.md): locked candidate, missing local runtime/weights, and gates.
+- [Detector status](docs/computer-vision/model-selection.md): locked candidate, verified pretrained weights, missing runtime, and gates.
 - [Augmentation policy](docs/datasets/augmentation-policy.md): deterministic matched corruptions and limits.
 - [Evaluation contract](docs/evaluation/evaluation-harness.md): matched splits and metric provenance.
 - [Software-first contracts](docs/architecture/software-first-contracts.md): stable CV and local domain/API contracts.
