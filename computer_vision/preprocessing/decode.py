@@ -23,7 +23,7 @@ class FramePacket:
     sequence: int
     captured_at: datetime
     received_monotonic_ns: int
-    encoding: Literal["jpeg", "rgb565_le", "rgb565_be"]
+    encoding: Literal["jpeg", "png", "rgb24", "bgr24", "rgb565_le", "rgb565_be"]
     payload: bytes
     expected_width: int | None
     expected_height: int | None
@@ -37,7 +37,7 @@ class FramePacket:
             raise ValueError("receiver monotonic timestamp must be a nonnegative integer")
         if not isinstance(self.captured_at, datetime) or self.captured_at.tzinfo is None or self.captured_at.utcoffset() is None:
             raise ValueError("capture timestamp must include a timezone")
-        if self.encoding not in {"jpeg", "rgb565_le", "rgb565_be"}:
+        if self.encoding not in {"jpeg", "png", "rgb24", "bgr24", "rgb565_le", "rgb565_be"}:
             raise ValueError("unsupported frame encoding")
         if not isinstance(self.payload, bytes):
             raise ValueError("frame payload must be immutable bytes")
@@ -72,25 +72,40 @@ def _validate_dimensions(width: int, height: int, limits: FrameLimits) -> None:
         raise FrameDecodeError("decoded dimensions exceed configured limits")
 
 
-def _decode_jpeg(packet: FramePacket, limits: FrameLimits) -> np.ndarray:
+def _decode_compressed(packet: FramePacket, limits: FrameLimits) -> np.ndarray:
+    expected_format = "JPEG" if packet.encoding == "jpeg" else "PNG"
     try:
         with Image.open(BytesIO(packet.payload)) as header:
             width, height = header.size
-            if header.format != "JPEG":
-                raise FrameDecodeError("payload is not JPEG")
+            if header.format != expected_format:
+                raise FrameDecodeError(f"payload is not {expected_format}")
     except FrameDecodeError:
         raise
     except (OSError, ValueError, UnidentifiedImageError, Image.DecompressionBombError) as exc:
-        raise FrameDecodeError("corrupt JPEG payload") from exc
+        raise FrameDecodeError(f"corrupt {expected_format} payload") from exc
     _validate_dimensions(width, height, limits)
     if packet.expected_width is not None and packet.expected_width != width:
-        raise FrameDecodeError("JPEG width does not match expected dimension")
+        raise FrameDecodeError("compressed image width does not match expected dimension")
     if packet.expected_height is not None and packet.expected_height != height:
-        raise FrameDecodeError("JPEG height does not match expected dimension")
+        raise FrameDecodeError("compressed image height does not match expected dimension")
     decoded = cv2.imdecode(np.frombuffer(packet.payload, dtype=np.uint8), cv2.IMREAD_COLOR)
     if decoded is None or decoded.ndim != 3 or decoded.shape[2] != 3 or decoded.dtype != np.uint8:
-        raise FrameDecodeError("corrupt JPEG payload")
+        raise FrameDecodeError(f"corrupt {expected_format} payload")
     return decoded
+
+
+def _decode_rgb24(packet: FramePacket, limits: FrameLimits, *, is_rgb: bool) -> np.ndarray:
+    width, height = packet.expected_width, packet.expected_height
+    if width is None or height is None:
+        raise FrameDecodeError(f"{packet.encoding} requires explicit dimensions")
+    _validate_dimensions(width, height, limits)
+    expected_bytes = width * height * 3
+    if len(packet.payload) != expected_bytes:
+        raise FrameDecodeError(f"{packet.encoding} payload length does not match dimensions")
+    pixels = np.frombuffer(packet.payload, dtype=np.uint8).reshape(height, width, 3)
+    if is_rgb:
+        return cv2.cvtColor(pixels, cv2.COLOR_RGB2BGR)
+    return np.ascontiguousarray(pixels)
 
 
 def _decode_rgb565(packet: FramePacket, limits: FrameLimits) -> np.ndarray:
@@ -118,7 +133,14 @@ def decode_frame(packet: FramePacket, limits: FrameLimits | None = None) -> Deco
         raise FrameDecodeError("empty frame payload")
     if len(packet.payload) > limits.max_payload_bytes:
         raise FrameDecodeError("frame payload exceeds configured byte limit")
-    image = _decode_jpeg(packet, limits) if packet.encoding == "jpeg" else _decode_rgb565(packet, limits)
+    if packet.encoding in {"jpeg", "png"}:
+        image = _decode_compressed(packet, limits)
+    elif packet.encoding == "rgb24":
+        image = _decode_rgb24(packet, limits, is_rgb=True)
+    elif packet.encoding == "bgr24":
+        image = _decode_rgb24(packet, limits, is_rgb=False)
+    else:
+        image = _decode_rgb565(packet, limits)
     height, width = image.shape[:2]
     _validate_dimensions(width, height, limits)
     return DecodedFrame(np.ascontiguousarray(image.copy()), width, height, packet.encoding)

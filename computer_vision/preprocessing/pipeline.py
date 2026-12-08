@@ -47,6 +47,7 @@ class ROI:
 class QualityMetrics:
     luminance_mean: float
     luminance_std: float
+    luminance_histogram_16: tuple[int, ...]
     laplacian_variance: float
     dark_fraction: float
     clipped_fraction: float
@@ -206,6 +207,9 @@ def measure_quality(image_bgr: np.ndarray, roi_bounds: tuple[int, int, int, int]
     return QualityMetrics(
         luminance_mean=float(gray_float.mean()),
         luminance_std=float(gray_float.std()),
+        luminance_histogram_16=tuple(
+            int(count) for count in np.bincount(gray.reshape(-1) // 16, minlength=16)
+        ),
         laplacian_variance=float(laplacian.var()),
         dark_fraction=float(np.mean(gray < 40)),
         clipped_fraction=float(np.mean(gray > 250)),

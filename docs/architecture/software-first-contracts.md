@@ -12,7 +12,7 @@ Each exported manifest row pins image and annotation hashes, split, taxonomy ver
 
 ## Frame and detection
 
-The host decoder accepts a bounded `FramePacket` containing frame/device/session/event IDs, monotonic sequence, timezone-aware `captured_at`, receiver monotonic time, explicit encoding and dimensions, and immutable payload bytes. It returns a BGR `uint8` image after byte and dimension checks. `FreshnessGuard` rejects duplicate, out-of-order, and stale frames within bounded per-stream state.
+The host decoder accepts a bounded `FramePacket` containing frame/device/session/event IDs, monotonic sequence, timezone-aware `captured_at`, receiver monotonic time, explicit encoding and dimensions, and immutable payload bytes. JPEG/PNG, RGB24/BGR24, and explicitly ordered RGB565 encodings decode to BGR `uint8` after byte and dimension checks. `FreshnessGuard` rejects duplicate, out-of-order, and stale frames within bounded per-stream state. `FrameSource` and `ScaleSource` protocols expose explicit open/read/close/health operations; the file-camera and fixture-scale sources are deterministic, and the optional USB camera is not opened unless explicitly configured and opened. The scale serial adapter remains deferred.
 
 `ProcessingResult` carries validity/rejection reason, selected provisional profile, before/after image-quality proxies, a source-coordinate transform, frame/event IDs, capture time, configuration SHA-256, and host processing duration. Processing crops only the configured ROI and does not resize the image. Quality thresholds and host timing do not establish camera latency, optical suitability, or improved detector accuracy.
 

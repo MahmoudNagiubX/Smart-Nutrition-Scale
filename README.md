@@ -38,6 +38,7 @@ The plan targets an ESP32-S3 NanoCam with a GC2145 camera, a separate ESP32-WROO
 - [Offline environment status](docs/environment/phase01-environment.md): selected interpreter, retained environments, and local checks.
 - [Phase 01 evidence](docs/evaluation/phase01-evidence.md): host and firmware evidence with physical gates.
 - [Acquisition contract](docs/architecture/acquisition-contract.md): bounded host validation for weight and frame observations.
+- [Scale protocol](docs/hardware/scale-protocol.md): current uncalibrated serial record shape and the future adapter/reconnect requirements.
 - [Hardware bring-up gate](docs/hardware/bring-up.md): missing physical evidence and owner inputs.
 - [Dataset readiness](docs/datasets/dataset-access-readiness.md): access, terms, provenance, and local dependency/cache inventory.
 - [Dataset audit status](docs/datasets/dataset-audit.md): real-data availability and audit gate.

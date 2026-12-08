@@ -28,6 +28,8 @@ Successful JSON contains exactly these fields:
 
 Successful metadata JSON has exactly these fields: `schema_version`, `device_id`, `boot_id`, `sequence`, `capture_id`, `request_id`, `device_monotonic_ms`, `host_received_at`, `width`, `height`, `encoding`, `byte_length`, `status`, and `error`. The JPEG bytes travel as a separate bounded payload, not base64 inside JSON.
 
+`FrameSourceConfig` names the supported source modes: deterministic local `file`, explicitly indexed `usb_webcam`, and `mobile_upload` ingress. The mobile mode reuses this metadata contract but requires authenticated API ownership and request correlation before accepting a frame; no mobile camera plugin or HTTP route is implemented yet.
+
 `capture_id` must equal `boot_id:sequence`. `request_id` must match a currently outstanding request. Payloads must contain 1 byte to 6 MiB, use JPEG encoding, decode completely, and agree exactly with declared dimensions. The validator caps frames at 1600 x 1200, reflecting the published GC2145 driver maximum; it does not claim that this project board can capture that mode. A stale response to an older request is rejected.
 
 ## Host implementation and reset behavior

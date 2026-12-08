@@ -7,6 +7,13 @@
 - The owner selected a greenfield implementation in this workspace. This supersedes the former repository migration, Phase 00A recovery, and Phase 00B cleanup route. Keep the former repository, its worktrees, datasets, models, and research artifacts untouched. Historical results are not results of this implementation.
 - Do not change the agreed architecture or expand scope without approval. Do not implement a product feature in an initialization or audit batch.
 
+## Camera source decision — 2026-12-08
+
+- Camera hardware remains undecided. Do not buy or select the NanoCam/GC2145, a USB webcam, or a phone-camera workflow without the owner's decision.
+- Continue with the transport-independent frame contract and deterministic local file fixtures. An optional USB webcam source may be prepared because the installed OpenCV build includes DirectShow and Media Foundation, but it must require an explicit device index and an explicit `open()` call; never auto-detect or auto-open a camera.
+- Do not add a Flutter camera plugin or phone-as-camera implementation until the owner selects that source. Do not claim optical quality, camera latency, or physical capture validation from file fixtures or SDK support.
+- For the ESP32 scale, prepare source contracts and protocol documentation only. The owner remains responsible for hardware assembly, calibration, Arduino IDE compilation, upload, and operation.
+
 ## Work and evidence
 
 - Work through ordered packages with explicit, measurable checkpoints. Preserve existing user files and inspect the exact target before editing.
