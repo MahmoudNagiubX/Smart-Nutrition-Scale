@@ -80,9 +80,9 @@ The execution brief labels its academic submission package Phase 08R, while `MAS
 
 ## Skills and next action
 
-Applied the locally installed `computer-vision` and `camera-vision` skills. A FastAPI skill is available but was not applied because no API runtime or implementation was started. No Flutter-specific skill appeared in the provided skill catalog. No skill was installed or copied into the workspace.
+Applied the locally installed `computer-vision`, `camera-vision`, `fastapi`, `security-and-hardening`, `pytorch-training`, `ml-evaluation`, `frontend-design`, and `anti-ui-slop` skills. No skill was installed or copied into the workspace.
 
-Next: continue with fixture integration that stays within current contracts; real data/model/API/mobile work remains gated by the owner inputs and explicit dependency approval listed in [PROJECT_PROGRESS.md](../../PROJECT_PROGRESS.md).
+Next: continue offline backend work, size the missing FastAPI dependency closure before any install request, and keep the Flutter fixture walkthrough isolated until authenticated routes are verified. Real detector training remains gated by reviewed detection labels, upstream image rights, taxonomy approval, and runtime authorization.
 
 ## Follow-on implementation — 2026-12-09
 
@@ -96,3 +96,13 @@ Local inputs changed after the original Dec 08 baseline. The owner supplied the 
 - A subsequent no-index dry run reused `h11==0.16.0` from the preserved pip HTTP cache and resolved all 24 runtime wheels locally: 68,301,250 compressed bytes and 218,051,208 expanded bytes. Existing Torch/CUDA, NumPy, OpenCV, Pillow, and packaging satisfy their constraints. No environment change or network transfer occurred during this dry run.
 
 Current gates: MyFoodRepo archive size is still account-gated and unknown; request specific approval before any unknown-size transfer. Ultralytics remains absent from `venv`; do not install the preserved wheels until the owner approves that specific offline environment change. FoodSeg candidate boxes are not training-ready. No model inference or fine-tuning, Android build, authenticated API, or physical test was run.
+
+## Follow-on authentication foundation — 2026-12-09
+
+- Added production-only `AuthService` using the existing SQLite store. Registration normalizes email identities, enforces a 12-character minimum password, stores salted scrypt hashes, and creates random bearer tokens whose SHA-256 digests are stored with expiry and revocation state.
+- Added SQLite schema version 2 with additive account/session tables. The migration preserves existing users and rejects opening fixture databases through the production auth service.
+- OWASP-listed scrypt profile `N=2^14, r=8, p=5` is used; unsupported or tampered stored parameters are rejected before hashing. Passwords and access tokens are not logged or persisted in plaintext.
+- Eight authentication/migration tests pass; the complete Python suite now passes **108 tests**. No Python dependency, model, or dataset payload was downloaded or installed for this backend batch.
+- FastAPI, Pydantic, HTTPX, Uvicorn, and Starlette remain absent from `venv`. There are no authenticated HTTP routes, request-size limits, login throttling, secure transport setup, password recovery, or mobile token storage yet. Do not expose the domain service over a network until those controls and API tests are implemented.
+
+Current dataset/model gates remain unchanged: MyFoodRepo archive size is account-gated and unknown, FoodSeg103 boxes are partial/unreviewed, and no detector inference or fine-tuning has run.

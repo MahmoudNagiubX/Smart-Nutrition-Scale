@@ -1,6 +1,6 @@
 # Software-first integration contracts
 
-Status: Version 1 internal contracts are implemented for dataset records, frame preprocessing, detections, acquisition observations, fixture-tested meal fusion, and SQLite persistence. The Phase 05/06A service boundary below is the local domain implementation; fixture behavior remains isolated from production-mode databases. Authenticated HTTP and mobile clients are not implemented.
+Status: Version 1 internal contracts are implemented for dataset records, frame preprocessing, detections, acquisition observations, fixture-tested meal fusion, SQLite persistence, and a production-only password/session domain. Fixture behavior remains isolated from production-mode databases. Authenticated HTTP routes and live mobile integration are not implemented.
 
 ## Dataset sample and taxonomy
 
@@ -28,9 +28,9 @@ Nutrition records are source-backed values per 100 g, with a source record ID/ve
 
 Synthetic signed scale readings are allowed only in tests or explicitly labeled demos. Keep fixture adapters outside production paths; never write fixture events to a real diary or count them in acceptance metrics.
 
-## Phase 05/06A meal and SQLite service boundary
+## Phase 05/06A meal, auth and SQLite service boundary
 
-This is a local domain contract, not an HTTP API. `MealService` opens one database in exactly one `source_mode` (`fixture` or `production`); a database opened in the other mode is rejected. Fixture databases, principals, events, and saved meals cannot be read through a production service. The service uses trusted user/device IDs only; password authentication is outside this work package.
+This is a local domain contract, not an HTTP API. `MealService` opens one database in exactly one `source_mode` (`fixture` or `production`); a database opened in the other mode is rejected. Fixture databases, principals, events, and saved meals cannot be read through a production service. `AuthService` opens production-mode databases only, normalizes email identities, stores salted scrypt password hashes, and persists only SHA-256 digests of short-lived opaque bearer tokens. Its current scrypt profile is `N=2^14, r=8, p=5`, one of the configurations listed by the [OWASP Password Storage Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html). Fixture databases are rejected. HTTP routes, login rate limiting, secure transport and client token storage are not implemented; do not expose this service directly on a network.
 
 The typed input records reuse `computer_vision.acquisition.contracts.WeightObservation` (calibrated grams, stable/calibration/tare status, device boot and sequence, timezone-aware host time) and `computer_vision.detection.contracts.Detection` (canonical food ID, source-coordinate box, score, frame ID and capture time). `DetectionFrame` groups detections from one camera frame and adds camera/boot/sequence, dimensions, quality status, and explicit source mode. `MealObservation` carries the user, scale device, session, event and idempotency IDs, expected revision, mode, before weight, the stable readings captured during the pending scan, after weight, and before/after detection frames. All records in a request must agree on IDs, mode, calibration, ordering, and fresh sequences. At least two independent accepted frames per side and two stable capture readings are required. Same-class spatial tracks use IoU consensus; box count alone never decides attribution.
 
@@ -99,12 +99,12 @@ Fixture event example (values are illustrative and are not device or food eviden
 }
 ```
 
-No FastAPI/OpenAPI contract or Flutter client is implemented. The active `venv` lacks FastAPI, Pydantic, HTTPX, Uvicorn, and Starlette; no app or dependency restore was attempted. The following is a proposed mapping for review only, not a generated OpenAPI schema or running server. The adapter must take `user_id` from an authenticated principal and ignore any caller-supplied owner ID; the domain service itself currently accepts trusted test/principal IDs.
+No FastAPI/OpenAPI contract or authenticated Flutter client is implemented. The active `venv` lacks FastAPI, Pydantic, HTTPX, Uvicorn, and Starlette; the fixture shell uses the existing local Flutter SDK and cache. The following is a proposed mapping for review only, not a generated OpenAPI schema or running server. The adapter must take `user_id` from an authenticated principal and ignore any caller-supplied owner ID; the domain service itself accepts trusted principal IDs.
 
 | HTTP operation | Request shape | Domain/status |
 |---|---|---|
 | `GET /api/v1/health` | No body; response reports host, scale, camera and `mode` independently. Device values may be `unknown` or `not_configured`. | Adapter only; no fabricated hardware state. |
-| `POST /api/v1/auth/register`, `POST /api/v1/auth/login`, `GET /api/v1/auth/me`, `POST /api/v1/auth/logout` | Registration/login accept credentials; login returns an opaque expiring token. | Authentication/token storage is not implemented or selected. |
+| `POST /api/v1/auth/register`, `POST /api/v1/auth/login`, `GET /api/v1/auth/me`, `POST /api/v1/auth/logout` | Registration/login accept credentials; login returns an opaque expiring token. | The account/session domain is implemented. HTTP routes, login throttling, secure transport, and client token storage remain unimplemented. |
 | `POST /api/v1/sessions` | `{device_id, source_mode, taxonomy_version, started_at, idempotency_key}` | Maps to `start_session`; owner comes from the authenticated principal. |
 | `GET /api/v1/sessions/current` | No body. | Adapter selects the principal's active session and calls `snapshot`; active-session lookup is not yet exposed by the domain API. |
 | `POST /api/v1/sessions/{session_id}/tare` | `{event_id, idempotency_key, expected_revision, weight, empty_plate_verified, tare_acknowledged}` | Maps to `acknowledge_tare`; returns the authoritative `MealSnapshot`. |
@@ -117,21 +117,21 @@ No FastAPI/OpenAPI contract or Flutter client is implemented. The active `venv` 
 | `DELETE /api/v1/meals/{meal_id}` | `{deletion_id, idempotency_key, expected_revision, deleted_at}` | Maps to `delete_meal`; owner derived from authentication. |
 | `WS /api/v1/ws/sessions/{session_id}` | Authenticated connection; on reconnect sends the latest snapshot/revision before ordered updates. | WebSocket transport, authentication and reconnect handling are not implemented. |
 
-Proposed error bodies are `{code, message, current_revision?}`: validation errors map to 422, idempotency/revision conflicts to 409, authentication to 401, and cross-owner resources to 404. A fixture server, if later built, must use an explicitly configured fixture database and persistent demo label; it cannot open a production database. Do not claim OpenAPI output until the adapter imports and its contract tests pass. Flutter remains deferred because the authenticated API contract and licensed design export are unavailable; no `flutter pub get` or package restore was run.
+Proposed error bodies are `{code, message, current_revision?}`: validation errors map to 422, idempotency/revision conflicts to 409, authentication to 401, and cross-owner resources to 404. A fixture server, if later built, must use an explicitly configured fixture database and persistent demo label; it cannot open a production database. Do not claim OpenAPI output until the adapter imports and its contract tests pass. The Flutter fixture shell now exists, but it has no API client, account flow, or persistent diary.
 
 ## Next coherent batches
 
-1. **Data and model baseline:** after owner confirms exact local dataset roots, access and image rights, audit original splits, deduplicate, review taxonomy/labels and export a small reproducible set. Separately confirm a trusted local checkpoint, compatible installed runtime, license terms, storage and CUDA smoke evidence before any approved training/evaluation run. Until then, real-data audit, export, inference, accuracy and training remain NOT RUN.
-2. **Temporal vision, sensor fusion, and local persistence:** the fixture-tested SQLite domain service now enforces fresh-frame IoU consensus, stable signed weight deltas, unresolved-mass conservation, ownership, transactions, idempotency and revisions. Next, qualify a thin authenticated FastAPI adapter only if its runtime is already installed and an auth contract is reviewed; otherwise keep this service local-only.
-3. **Mobile integration:** after an authenticated API contract and the design export/licensing are reviewed, assess Flutter against the already available toolchain without restoring packages. The current workspace has no mobile app and no verified API dependency set. Fixture/demo mode must remain visibly labeled and outside production diary data.
+1. **Data and model baseline:** FoodSeg103 is present and audited; its semantic masks were exported only as partial box candidates. Confirm upstream image rights, manually review boxes and approve the final cross-dataset taxonomy. MyFoodRepo v2.1 remains absent and account-gated with unknown archive size. YOLO26s is present and hash-verified, but its runtime is not installed. No detector inference, accuracy measurement or fine-tuning has run.
+2. **Temporal vision, sensor fusion, and local persistence:** the SQLite domain service enforces fresh-frame IoU consensus, stable signed weight deltas, unresolved-mass conservation, ownership, transactions, idempotency and revisions. The password/session domain is implemented. Next, size the FastAPI dependency closure from local caches, obtain the required install approval, and implement the authenticated adapter with request limits, throttling, secure transport and endpoint tests.
+3. **Mobile integration:** the Flutter shell and manual fixture flow are implemented and tested. After the FastAPI adapter and authentication contract are executable, connect the app only to authoritative API state. Fixture/demo mode must remain visibly labeled and outside production diary data.
 4. **Deferred physical qualification:** identify the actual boards, optics, scale and mount; the owner performs Arduino IDE compile/upload/operation. Validate camera modes, focus, field of view, lighting, capture freshness, scale calibration/repeatability and end-to-end behavior on hardware. Use those measurements for later domain adaptation and qualification.
 
 ## Inputs still required
 
-- Exact local dataset release roots, access approval, release-specific terms, source-image rights, attribution and permitted use; none are present in this workspace.
+- The FoodSeg103 and MyFoodRepo v2.1 roots were supplied. FoodSeg103 upstream image rights and attribution remain unresolved; MyFoodRepo is not local and its account-gated archive size is unknown.
 - A reviewed canonical taxonomy and provenance for each retained class.
-- A trusted local pretrained checkpoint and checksum, a compatible already-installed detector runtime/version, and model/code licensing review. No checkpoint or Ultralytics package is present; no dependency transfer is authorized.
+- YOLO26s is present at the pinned revision with a verified checksum. Ultralytics is not installed; its locally cached 24-wheel closure needs specific approval before installation, and model/code licensing still needs review.
 - Actual camera/controller/load-cell/optics identity and physical evidence. Phase 01-R2 remains DEFERRED.
 - The design export/archive and its license, authoritative USDA/product-label records for later nutrition work, and the instructor rubric/research materials for academic delivery.
 
-The local Python domain/SQLite backend is implemented and fixture-tested, but there is no authenticated API or Flutter project, production nutrient catalog, detector training, firmware operation, physical measurement, or dependency download in this batch.
+The local meal and SQLite domain, production-only account/session service, and Flutter fixture shell are implemented. Authenticated HTTP routes, login throttling and secure transport, live mobile integration, a production nutrient catalog, detector training, firmware operation and physical measurement remain incomplete.

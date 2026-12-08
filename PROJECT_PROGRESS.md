@@ -15,13 +15,13 @@ Updated: 2026-12-09
 | YOLO26s | Pinned revision `4558807` is local at 20,422,725 bytes with the expected SHA-256. Archive CRC passed. | Ultralytics is not installed. No model deserialization, inference, or training has run. |
 | Training runtime | Existing `venv` retains PyTorch 2.11.0+cu128, torchvision 0.26.0+cu128 and working RTX 4050 CUDA. PyArrow 26.0.1 supports the local Parquet audit. A forced no-index dry run resolved all 24 Ultralytics wheels using local caches (68,301,250 compressed; 218,051,208 expanded bytes). | Preserve the environment; request specific approval before the offline install. The dry run made no environment change. |
 | Flutter | Four-tab local app shell and manual in-memory fixture walkthrough are implemented without third-party packages. | Live backend, camera, scale, nutrition, Android build, and persistent diary are not connected. |
-| Backend | Offline meal-domain fusion and SQLite persistence remain implemented from prior commits. | Authenticated FastAPI routes remain blocked on dependency approval and API contract review. |
+| Backend | Existing meal-domain fusion/SQLite service now has a production-only account service: normalized-email registration, salted scrypt hashes, opaque expiring/revocable bearer tokens stored by digest, and a non-destructive v1-to-v2 schema migration. Fixture databases cannot be used for real authentication. | Authenticated FastAPI routes, request limits, login rate limiting, secure transport, and mobile token handling remain unimplemented. FastAPI dependencies are absent and no install occurred. |
 
 The FoodSeg candidate export is 1,267,311,640 bytes and ignored by Git. Its taxonomy has 103 one-to-one candidate mappings with status `pending_cross_dataset_review`. All candidate annotations are marked unreviewed and each record declares partial annotation completeness. It has no YOLO `data.yaml` or labels directory.
 
 ## Verification
 
-- Python suite: **100 passed**.
+- Python suite: **108 passed**, including eight authentication and migration cases.
 - `scripts/verify-environment.py`: **6/6 passed**, including CUDA, torchvision NMS, and AMP backward on the RTX 4050.
 - `python -m pip check`: **No broken requirements found**.
 - Flutter widget tests: **3 passed**; `dart analyze`: **No issues found**.
@@ -43,4 +43,4 @@ The FoodSeg candidate export is 1,267,311,640 bytes and ignored by Git. Its taxo
 2. Complete upstream image-rights review, manually review FoodSeg box candidates, and approve a final cross-dataset taxonomy before producing training labels.
 3. Request approval for the specific offline installation of Ultralytics 8.4.230 plus its 23 transitive wheels. All 24 required wheel bodies are cached; estimated additional network transfer is 0 bytes and extracted size is 218,051,208 bytes. No Torch/CUDA upgrade is planned.
 4. Once data, taxonomy, runtime, and model terms pass review, run the small model-load/inference/training smoke checks before an authorized fine-tuning run.
-5. Continue FastAPI and mobile integration as their dependencies and API contract become available. Keep the current mobile fixture flow isolated and visibly labeled.
+5. Implement the FastAPI adapter after exact dependency closure and installation approval; add login throttling and secure local transport before exposing account routes. Then replace the isolated mobile preview with authenticated backend state.
