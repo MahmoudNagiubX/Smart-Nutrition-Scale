@@ -11,7 +11,7 @@ from typing import Iterator
 from backend.meals.contracts import DatabaseModeError, DomainValidationError, SourceMode
 
 
-_SCHEMA_VERSION = 1
+_SCHEMA_VERSION = 2
 
 
 class SQLiteStore:
@@ -76,6 +76,25 @@ class SQLiteStore:
                 CREATE TABLE IF NOT EXISTS users (
                     user_id TEXT PRIMARY KEY
                 );
+                CREATE TABLE IF NOT EXISTS auth_credentials (
+                    user_id TEXT PRIMARY KEY REFERENCES users(user_id) ON DELETE CASCADE,
+                    email_normalized TEXT NOT NULL UNIQUE,
+                    password_salt BLOB NOT NULL CHECK(length(password_salt) = 16),
+                    password_hash BLOB NOT NULL CHECK(length(password_hash) = 32),
+                    scrypt_n INTEGER NOT NULL CHECK(scrypt_n >= 16384),
+                    scrypt_r INTEGER NOT NULL CHECK(scrypt_r = 8),
+                    scrypt_p INTEGER NOT NULL CHECK(scrypt_p = 5),
+                    created_at TEXT NOT NULL
+                );
+                CREATE TABLE IF NOT EXISTS auth_sessions (
+                    token_hash TEXT PRIMARY KEY CHECK(length(token_hash) = 64),
+                    user_id TEXT NOT NULL REFERENCES auth_credentials(user_id) ON DELETE CASCADE,
+                    created_at TEXT NOT NULL,
+                    expires_at TEXT NOT NULL,
+                    revoked_at TEXT
+                );
+                CREATE INDEX IF NOT EXISTS auth_sessions_user_expiry
+                    ON auth_sessions(user_id, expires_at);
                 CREATE TABLE IF NOT EXISTS devices (
                     device_id TEXT PRIMARY KEY,
                     owner_user_id TEXT NOT NULL REFERENCES users(user_id),
