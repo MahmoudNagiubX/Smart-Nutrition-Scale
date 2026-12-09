@@ -23,7 +23,7 @@
     "model_rights_reviewed": false,
     "accelerator_smoke_verified": false,
     "verify_image_hashes": true,
-    "expected_ultralytics_version": null
+    "expected_ultralytics_version": "8.4.230"
   },
   "split": "val",
   "confidence_threshold": 0.25,

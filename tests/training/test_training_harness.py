@@ -118,7 +118,7 @@ def make_training_assets(tmp_path: Path) -> tuple[TrainingConfig, dict[str, Path
         model_rights_reviewed=True,
         accelerator_smoke_verified=True,
         verify_image_hashes=True,
-        expected_ultralytics_version="8.4.0",
+        expected_ultralytics_version="8.4.230",
     )
     return config, {"dataset": dataset_root, "taxonomy": taxonomy_path, "checkpoint": checkpoint, "output_parent": output_parent}
 
@@ -131,8 +131,9 @@ def test_training_dry_run_validates_local_inputs_without_ultralytics_import(tmp_
     assert plan.sample_count == 2
     assert isinstance(plan.run_gates, tuple)
     assert not config.output_dir.exists()
-    assert plan.ultralytics_version is None
-    assert any("ultralytics is not installed" in gate for gate in plan.run_gates)
+    assert plan.ultralytics_version == "8.4.230"
+    assert not any("ultralytics is not installed" in gate for gate in plan.run_gates)
+    assert not any("does not match expected" in gate for gate in plan.run_gates)
 
 
 def test_training_cli_dry_run_never_imports_ultralytics(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
@@ -143,7 +144,8 @@ def test_training_cli_dry_run_never_imports_ultralytics(tmp_path: Path, monkeypa
     assert train_module.main(["--config", str(config_path), "--dry-run"]) == 0
     report = json.loads(capsys.readouterr().out)
     assert report["mode"] == "DRY_RUN"
-    assert report["execution_ready"] is False
+    assert report["ultralytics_version"] == "8.4.230"
+    assert report["execution_ready"] is True
 
 
 def test_direct_training_runner_requires_explicit_environment_gate(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -208,12 +210,12 @@ def test_training_preflight_rejects_unmanifested_images_and_checks_output_parent
 
 def test_missing_or_untrusted_model_checkpoint_fails_before_framework_loading(tmp_path: Path) -> None:
     with pytest.raises(ModelUnavailableError, match="absolute local"):
-        LocalYoloDetector(Path("yolo26s.pt"), {0: "apple"}, class_names={0: "Apple"}, taxonomy_version="v1", checkpoint_sha256="0" * 64, trusted_checkpoint=True, expected_ultralytics_version="8.4.0")
+        LocalYoloDetector(Path("yolo26s.pt"), {0: "apple"}, class_names={0: "Apple"}, taxonomy_version="v1", checkpoint_sha256="0" * 64, trusted_checkpoint=True, expected_ultralytics_version="8.4.230")
     with pytest.raises(ModelUnavailableError, match="does not exist"):
-        LocalYoloDetector((tmp_path / "missing.pt").resolve(), {0: "apple"}, class_names={0: "Apple"}, taxonomy_version="v1", checkpoint_sha256="0" * 64, trusted_checkpoint=True, expected_ultralytics_version="8.4.0")
+        LocalYoloDetector((tmp_path / "missing.pt").resolve(), {0: "apple"}, class_names={0: "Apple"}, taxonomy_version="v1", checkpoint_sha256="0" * 64, trusted_checkpoint=True, expected_ultralytics_version="8.4.230")
     checkpoint = tmp_path / "local.pt"
     checkpoint.write_bytes(b"fixture")
-    detector = LocalYoloDetector(checkpoint.resolve(), {0: "apple"}, class_names={0: "Apple"}, taxonomy_version="v1", checkpoint_sha256=sha256(checkpoint), trusted_checkpoint=False, expected_ultralytics_version="8.4.0")
+    detector = LocalYoloDetector(checkpoint.resolve(), {0: "apple"}, class_names={0: "Apple"}, taxonomy_version="v1", checkpoint_sha256=sha256(checkpoint), trusted_checkpoint=False, expected_ultralytics_version="8.4.230")
     processed = ProcessingResult(
         valid=True,
         reason=None,
@@ -242,7 +244,7 @@ def test_trusted_detector_reports_missing_runtime_without_network_fallback(tmp_p
         taxonomy_version="v1",
         checkpoint_sha256=sha256(checkpoint),
         trusted_checkpoint=True,
-        expected_ultralytics_version="8.4.0",
+        expected_ultralytics_version="8.4.230",
     )
     processed = ProcessingResult(
         valid=True, reason=None, profile="standard", image_bgr=np.zeros((8, 8, 3), dtype=np.uint8),
@@ -268,7 +270,7 @@ def test_detector_adapter_maps_local_predictions_back_through_roi(tmp_path: Path
         taxonomy_version="fixture-taxonomy-v1",
         checkpoint_sha256=sha256(checkpoint),
         trusted_checkpoint=True,
-        expected_ultralytics_version="8.4.0",
+        expected_ultralytics_version="8.4.230",
     )
 
     class FakeModel:
@@ -284,7 +286,7 @@ def test_detector_adapter_maps_local_predictions_back_through_roi(tmp_path: Path
             )
             return [SimpleNamespace(boxes=boxes)]
 
-    monkeypatch.setattr("computer_vision.detection.yolo_adapter.metadata.version", lambda _name: "8.4.0")
+    monkeypatch.setattr("computer_vision.detection.yolo_adapter.metadata.version", lambda _name: "8.4.230")
     monkeypatch.setattr("computer_vision.detection.yolo_adapter.importlib.import_module", lambda _name: SimpleNamespace(YOLO=lambda _path: FakeModel()))
     source_image = np.zeros((40, 50, 3), dtype=np.uint8)
     processed = ProcessingResult(
@@ -447,7 +449,7 @@ def test_evaluation_runner_records_matched_predictions_class_map_and_error_count
         data_yaml.write_text(f"path: {json.dumps(str(root))}\ntest: images/test\nnc: 1\nnames: [\"Apple\"]\n", encoding="utf-8")
         conditions.append(EvaluationCondition(name, data_yaml, manifest, digest))
     config = EvaluationConfig(training_config, "test", 0.25, 0.5, tuple(conditions))
-    monkeypatch.setattr(config_module.importlib.metadata, "version", lambda _name: "8.4.0")
+    monkeypatch.setattr(config_module.importlib.metadata, "version", lambda _name: "8.4.230")
     plan = validate_evaluation_config(config)
     assert plan.execution_ready
     monkeypatch.delenv("SMARTNUTRI_ALLOW_EVALUATION", raising=False)
