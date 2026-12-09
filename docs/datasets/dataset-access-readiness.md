@@ -6,10 +6,10 @@ Updated: 2026-12-09. The historical wheel/cache inventory below was measured on 
 
 - FoodSeg103 is present at the owner-provided sibling path and has been fully audited. The candidate export is local and ignored; semantic-mask-derived boxes remain partial and unreviewed, so it is not usable for YOLO training. See [dataset audit](dataset-audit.md).
 - MyFoodRepo v2.1 is absent at the proposed path. The AIcrowd listing is account-gated and archive size remains unknown; no download was started.
-- `models/pretrained/yolo26s.pt` is present at 20,422,725 bytes and matches SHA-256 `646f8bc3fe0a656803d95c294f7852321748cb29d13466a1af8862e2db384a1b`. It came from the pinned revision `4558807`; the publisher lists AGPL-3.0. The archive CRC passed, but no PyTorch deserialization or inference was run.
-- The existing `venv` remains on PyTorch 2.11.0+cu128 and torchvision 0.26.0+cu128; CUDA and RTX 4050 are available. PyArrow 26.0.1 is installed offline for Parquet inspection. Ultralytics is not installed.
-- An interrupted pip resolver attempt preserved 23 Ultralytics-related wheels (68,263,735 bytes) and 24 metadata files (491,999 bytes). Nothing was installed. The individual wheel sizes and repeat-download evidence are in the [download ledger](download-ledger.md).
-- Dependency installation and model training remain blocked until the runtime package action is specifically approved and complete reviewed detection labels are available. Preserve all caches and local model/data files.
+- `models/pretrained/yolo26s.pt` is present at 20,422,725 bytes and matches SHA-256 `646f8bc3fe0a656803d95c294f7852321748cb29d13466a1af8862e2db384a1b`. It came from the pinned revision `4558807`; the publisher lists AGPL-3.0. Ultralytics 8.4.230 loaded it and ran one 512×485 local diagnostic image on CPU and CUDA with network connections blocked. The result is COCO-only, not food accuracy.
+- The retained `venv` has 57 distributions and remains on PyTorch 2.11.0+cu128 and torchvision 0.26.0+cu128; CUDA and RTX 4050 are available. PyArrow 26.0.1 is installed offline for Parquet inspection. The approved Ultralytics closure and eleven-wheel FastAPI runtime are installed from local wheels; `pip check` passes. Preserve all caches and local model/data files.
+- The earlier interrupted pip resolver preserved 23 Ultralytics-related wheel bodies (68,263,735 bytes) and 24 metadata files (491,999 bytes). The owner later approved installing the verified 24-wheel closure offline. The API batch added eleven wheel artifacts totaling 3,533,265 bytes. Per-wheel sizes, metadata, cache reuse, and repeat-download uncertainty are in the [download ledger](download-ledger.md).
+- Runtime installation is complete for this batch. Model training remains blocked until source-image rights and complete reviewed detection labels are available; MyFoodRepo v2.1 remains absent and its archive size is unknown.
 
 ## Proposed Phase 02 manifest
 
@@ -92,9 +92,9 @@ The 39 unique package/version artifacts are the complete wheel bodies observed i
 
 ## Phase 02–04 dependency and compute plan
 
-The current Ultralytics repository and YOLO26 documentation identify AGPL-3.0 and an Enterprise option; exact code, model-weight terms, intended deployment and project license compatibility need review before installation or model acquisition. The project's current license is not selected. Albumentations' official license guide distinguishes archived `albumentations==2.0.8` under MIT from maintained `albumentationsx>=2.3.2`, under AGPL-3.0-only or commercial terms. Do not select a package based only on its import name; pin and review the exact distribution and notices. No YOLO or augmentation dependency was installed.
+Ultralytics 8.4.230 and the pinned YOLO26s checkpoint are installed/present for local evaluation under the bounded approvals recorded above. The publisher identifies AGPL-3.0; review exact code and weight terms, intended deployment, and project license compatibility before external distribution. The project's own license is not selected. Albumentations' official license guide distinguishes archived `albumentations==2.0.8` under MIT from maintained `albumentationsx>=2.3.2`, under AGPL-3.0-only or commercial terms. Do not select a package based only on its import name; pin and review the exact distribution and notices.
 
-Once data rights and optical feasibility are established, first measure manifest completeness and split leakage, then make a small loader/annotation smoke check, acquire only an approved model artifact, and record CUDA/VRAM before an authorized bounded experiment. FoodSeg103 has now been audited and exported to review-only candidates, and the pinned YOLO26s checkpoint was downloaded. No model load, training, or benchmark is claimed.
+FoodSeg103 has been audited and exported to review-only candidates, and the pinned YOLO26s checkpoint has passed local CPU/CUDA COCO diagnostic inference (see its manifest). No fine-tuning or food-accuracy benchmark is claimed. Once data rights and reviewed annotation quality are established, qualify the training subset and split, then run a bounded experiment with recorded CUDA/VRAM evidence.
 
 ## Official sources
 

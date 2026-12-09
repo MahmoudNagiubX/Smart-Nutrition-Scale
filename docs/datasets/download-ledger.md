@@ -13,7 +13,32 @@ This ledger records observed local artifacts separately from confirmed network t
 | Resolver package metadata sidecars: 24 files | 491,999 | Preserved with the wheels. These are metadata files, not duplicate package wheels. |
 | YOLO26s checkpoint, revision `4558807` | 20,422,725 | Downloaded from the authorized pinned Hugging Face source with zero retries. Size and SHA-256 verified; archive CRC passed. |
 
-Observed file payload total for these artifacts: **118,257,325 bytes**, excluding the earlier approximately 3 KB PyArrow metadata response and HTTP protocol overhead. This is not an exact network-byte total.
+## 2026-12-09 approved local runtime batches
+
+The Ultralytics 8.4.230 installation used the previously verified 24-wheel local closure: 68,301,250 compressed bytes and 218,051,208 expanded bytes, with **0 new network bytes during install**. It did not replace Torch, torchvision, NumPy, OpenCV, or Pillow. The first online dry-run incident above still records its 23 unique wheel bodies and metadata; its exact wire total cannot be recovered.
+
+The separately approved FastAPI/Uvicorn/Pydantic API batch added these eleven verified Windows CPython 3.12 wheel artifacts (SHA-256 pins are in `backend/runtime/fastapi-api-win-cp312.lock.txt`):
+
+| Package | Version | Wheel bytes |
+|---|---:|---:|
+| `annotated-doc` | 0.0.7 | 5,286 |
+| `annotated-types` | 0.8.0 | 13,427 |
+| `click` | 8.5.1 | 126,163 |
+| `fastapi` | 0.166.0 | 161,541 |
+| `opentelemetry-api` | 1.46.1 | 65,371 |
+| `pydantic` | 2.14.4 | 494,865 |
+| `pydantic-core` | 2.50.5 | 2,269,672 |
+| `starlette` | 1.10.0 | 80,571 |
+| `typing-inspection` | 0.4.5 | 14,874 |
+| `uvicorn` | 0.56.0 | 88,595 |
+| `websockets` | 17.4 | 212,900 |
+| **Total** |  | **3,533,265** |
+
+The reported pre-transfer estimate including one full retry was 7,066,530 bytes; no retry was intentionally issued. Some metadata and the FastAPI wheel were present from earlier resolution attempts. The final wheelhouse has one artifact per package/version, but local cache presence cannot prove whether earlier wire payloads were reused or transferred again. Observed PyPI release metadata bodies totaled at least 18,943,249 bytes including cache hits; initial failed-query metadata is not fully accounted for. Therefore the combined actual wire byte count for this batch is unknown and must not be reported as the wheel-size sum.
+
+The API wheels were installed offline with `--no-index --find-links --no-deps --require-hashes`. `pip check` passed. Environment inventory grew from 46 to 57 distributions; the eleven listed packages are the additions. Existing PyTorch/CUDA versions were unchanged. No `httpx2` wheel was added; the TestClient deprecation warning remains because replacing test tooling was not authorized or needed.
+
+The earlier PyArrow, Ultralytics incident, and YOLO26s artifacts total **118,257,325 observed file bytes**, excluding the earlier approximately 3 KB PyArrow metadata response and HTTP protocol overhead. The API batch adds **3,533,265 wheel-file bytes**, for **121,790,590 observed retained artifact bytes** across these listed items. This is not an exact network-byte total; cache reuse and prior attempts make actual wire traffic unrecoverable.
 
 ### Ultralytics offline wheel closure
 
@@ -32,7 +57,7 @@ Observed file payload total for these artifacts: **118,257,325 bytes**, excludin
 | `nvidia-ml-py==13.615.71` | 58,132 | `ultralytics-thop==2.2.5` | 32,859 |
 | `cycler==0.12.1` | 8,321 | `h11==0.16.0` | 37,515 |
 
-The 23 resolver wheel bodies total 68,263,735 bytes. `h11==0.16.0` (37,515 bytes) was already present as a complete wheel body in the retained `.cache/pip-tools` HTTP cache; a verified copy was made into the offline runtime wheelhouse, and the source body remains untouched. The no-index pip dry run then resolved the full 24-wheel install closure: 68,301,250 compressed bytes and 218,051,208 expanded bytes. Existing Torch, torchvision, NumPy, OpenCV, Pillow and packaging already satisfy their requirements; no upgrade is planned and remaining network transfer is 0 bytes. No package was installed. A specific owner approval is still required before changing `venv`.
+The 23 resolver wheel bodies total 68,263,735 bytes. `h11==0.16.0` (37,515 bytes) was already present as a complete wheel body in the retained `.cache/pip-tools` HTTP cache; a verified copy was made into the offline runtime wheelhouse, and the source body remains untouched. The no-index pip dry run resolved the full 24-wheel install closure: 68,301,250 compressed bytes and 218,051,208 expanded bytes. Following the owner's bounded approval, this closure was installed offline into the retained `venv`; the install made zero network requests.
 
 No package/version is duplicated within the 23 wheels fetched by the incident. Copying preserved bodies into the runtime wheelhouse created local copies, not repeat downloads.
 
@@ -68,7 +93,7 @@ The detailed per-package wheel list and sizes are in [dataset access readiness](
 
 `colorama 0.4.6`, `filelock 4.3.3`, `fsspec 2026.9.0`, `iniconfig 2.3.1`, `Jinja2 3.1.6`, `MarkupSafe 3.0.4`, `mpmath 1.3.0`, `networkx 3.7`, `numpy 2.5.4`, `opencv-python 5.1.0.95`, `packaging 26.4`, `Pillow 13.0.0`, `pip 25.0.1`, `pluggy 1.7.0`, `Pygments 2.21.0`, `pytest 9.2.0`, `setuptools 81.0.0`, `sympy 1.14.0`, `torch 2.11.0+cu128`, `torchvision 0.26.0+cu128`, and `typing_extensions 4.16.0`.
 
-The 2026-12-09 follow-on added PyArrow 26.0.1 offline for the Parquet audit, bringing the environment to 22 distributions. The existing Torch/CUDA versions remained unchanged; environment verification and `pip check` passed.
+The 2026-12-09 follow-on added PyArrow 26.0.1 offline for the Parquet audit (22 distributions), the approved Ultralytics closure (46 distributions), and the approved eleven-wheel API batch (57 distributions). The current inventory fingerprint is recorded in `.cache/pip-runtime`; the post-Ultralytics inventory remains preserved separately. The existing Torch/CUDA versions remained unchanged. The latest environment verifier passed 6/6, and `pip check` reported no broken requirements.
 
 Last recorded cache measurements (2026-12-07; not remeasured in this phase):
 
@@ -77,6 +102,6 @@ Last recorded cache measurements (2026-12-07; not remeasured in this phase):
 - OpenCV partial/resume evidence: a 26,214,400-byte pip partial artifact and a separate transfer sequence with 19,529,728 bytes before resume and a completed 47,965,460-byte wheel. Prior accounting estimated at least 74,179,860 payload bytes across those observed attempts, excluding protocol/retry overhead; exact wire bytes and full historical network traffic are unknown.
 - `.cache`: 326 files, 5,655,379,823 bytes. pip HTTP cache: 1,532 files, 4,186,683,557 bytes. These stores may overlap logically and must not be summed as transferred bytes.
 - Active `venv` tree: 4,781,335,921 bytes. It remains the selected environment with Python 3.12.10, PyTorch 2.11.0+cu128, and torchvision 0.26.0+cu128.
-- Flutter 3.47.2 / Dart 3.13.2 and pub cache: 32,589 files, 486,526,563 bytes in the prior local measurement. The 2026-12-09 app setup used `flutter pub get --offline` and existing local cache/SDK content only.
+- Flutter 3.47.2 / Dart 3.13.2 and pub cache: 32,589 files, 486,526,563 bytes in the prior local measurement. This continuation used the existing local package configuration with `--no-pub`; no package restore or network request was run.
 
 `docs/datasets/dataset-access-readiness.md` records all observed complete wheel rows, tools-only wheels, absent dependencies, cache locations, and the limits of historical transfer reconstruction. The owner's approximately 17 GB report is not reproducible from these local artifacts.
