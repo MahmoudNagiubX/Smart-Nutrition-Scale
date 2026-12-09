@@ -21,7 +21,7 @@ The FoodSeg candidate export is 1,267,311,640 bytes and ignored by Git. Its taxo
 
 ## Verification
 
-- Python suite: **116 passed**, 1 Starlette/httpx deprecation warning, in 95.47 s.
+- Python suite: **116 passed**, 1 Starlette/httpx deprecation warning, in 73.89 s on the final verification pass.
 - `scripts/verify-environment.py`: **6/6 passed**, including CUDA, torchvision NMS, and AMP backward on the RTX 4050.
 - `python -m pip check`: **No broken requirements found**.
 - Flutter tests: **7 passed**; `flutter analyze --no-pub`: **No issues found**.
