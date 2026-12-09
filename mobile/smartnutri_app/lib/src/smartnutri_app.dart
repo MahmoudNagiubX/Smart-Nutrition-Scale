@@ -1,5 +1,9 @@
 import 'package:flutter/material.dart';
 
+import 'api_client.dart';
+import 'connected_screens.dart';
+import 'secure_token_vault.dart';
+
 const _crimson = Color(0xFFC71932);
 const _crimsonPressed = Color(0xFFA80E26);
 const _warmBackground = Color(0xFFFFF9F6);
@@ -134,7 +138,22 @@ class FixtureMeal {
 }
 
 class SmartNutriApp extends StatelessWidget {
-  const SmartNutriApp({super.key});
+  SmartNutriApp({super.key, SmartNutriApi? api, String? defaultApiEndpoint})
+    : api =
+          api ??
+          SmartNutriApiClient(
+            tokenVault: const AndroidSecureTokenVault(),
+            allowInsecureLoopbackTest: const bool.fromEnvironment(
+              'SMARTNUTRI_ALLOW_LOOPBACK_TEST',
+              defaultValue: false,
+            ),
+          ),
+      defaultApiEndpoint =
+          defaultApiEndpoint ??
+          const String.fromEnvironment('SMARTNUTRI_API_URL', defaultValue: '');
+
+  final SmartNutriApi api;
+  final String defaultApiEndpoint;
 
   @override
   Widget build(BuildContext context) {
@@ -142,13 +161,19 @@ class SmartNutriApp extends StatelessWidget {
       title: 'SmartNutri',
       debugShowCheckedModeBanner: false,
       theme: _buildTheme(),
-      home: const SmartNutriShell(),
+      home: SmartNutriLanding(
+        api: api,
+        defaultEndpoint: defaultApiEndpoint,
+        buildFixturePreview: (onExit) => SmartNutriShell(onExitPreview: onExit),
+      ),
     );
   }
 }
 
 class SmartNutriShell extends StatefulWidget {
-  const SmartNutriShell({super.key});
+  const SmartNutriShell({this.onExitPreview, super.key});
+
+  final VoidCallback? onExitPreview;
 
   @override
   State<SmartNutriShell> createState() => _SmartNutriShellState();
@@ -250,6 +275,7 @@ class _SmartNutriShellState extends State<SmartNutriShell> {
         fixtureMode: _fixtureMode,
         onStartFixture: _startFixtureFlow,
         onResetFixtureData: _resetFixtureData,
+        onExitPreview: widget.onExitPreview,
       ),
     ];
 
@@ -794,12 +820,14 @@ class ProfileScreen extends StatelessWidget {
     required this.fixtureMode,
     required this.onStartFixture,
     required this.onResetFixtureData,
+    this.onExitPreview,
     super.key,
   });
 
   final bool fixtureMode;
   final VoidCallback onStartFixture;
   final VoidCallback onResetFixtureData;
+  final VoidCallback? onExitPreview;
 
   @override
   Widget build(BuildContext context) {
@@ -866,6 +894,15 @@ class ProfileScreen extends StatelessWidget {
             icon: const Icon(Icons.restart_alt_rounded),
             label: const Text('Reset fixture preview'),
           ),
+        if (onExitPreview != null) ...[
+          const SizedBox(height: 8),
+          OutlinedButton.icon(
+            key: const ValueKey('return-to-service-setup'),
+            onPressed: onExitPreview,
+            icon: const Icon(Icons.arrow_back_rounded),
+            label: const Text('Return to service setup'),
+          ),
+        ],
       ],
     );
   }

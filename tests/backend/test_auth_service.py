@@ -138,9 +138,9 @@ def test_auth_migration_preserves_existing_production_user_data(tmp_path):
         version = connection.execute("PRAGMA user_version").fetchone()[0]
         users = {row[0] for row in connection.execute("SELECT user_id FROM users")}
         tables = {row[0] for row in connection.execute("SELECT name FROM sqlite_master WHERE type='table'")}
-    assert version == 2
+    assert version == 3
     assert "existing-user" in users
-    assert {"auth_credentials", "auth_sessions"} <= tables
+    assert {"auth_credentials", "auth_sessions", "user_goals"} <= tables
     service.close()
 
 

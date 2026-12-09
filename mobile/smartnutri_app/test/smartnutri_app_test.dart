@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:smartnutri_app/src/smartnutri_app.dart';
+import 'package:smartnutri_app/src/api_client.dart';
+import 'package:smartnutri_app/src/api_models.dart';
 
 Future<void> _tapVisible(WidgetTester tester, Key key) async {
   final target = find.byKey(key);
@@ -20,6 +22,8 @@ void main() {
     'live scan clearly reports that no devices or backend are connected',
     (tester) async {
       await tester.pumpWidget(SmartNutriApp(key: UniqueKey()));
+      expect(find.text('Service connection'), findsOneWidget);
+      await _tapVisible(tester, const ValueKey('open-fixture-preview'));
       expect(find.text('LOCAL PREVIEW'), findsOneWidget);
       expect(find.text('The local service is not connected'), findsOneWidget);
       expect(
@@ -44,6 +48,7 @@ void main() {
     'manual fixture flow saves an isolated diary entry without inventing nutrition',
     (tester) async {
       await tester.pumpWidget(SmartNutriApp(key: UniqueKey()));
+      await _tapVisible(tester, const ValueKey('open-fixture-preview'));
       await _tapVisible(tester, const ValueKey('scan-tab'));
       await _tapVisible(tester, const ValueKey('fixture-preview'));
       expect(
@@ -83,6 +88,7 @@ void main() {
     tester,
   ) async {
     await tester.pumpWidget(SmartNutriApp(key: UniqueKey()));
+    await _tapVisible(tester, const ValueKey('open-fixture-preview'));
     await _tapVisible(tester, const ValueKey('profile-tab'));
     expect(find.text('Not connected by this app build'), findsOneWidget);
     expect(find.text('No capture source configured'), findsOneWidget);
@@ -94,4 +100,216 @@ void main() {
     expect(find.text('LOCAL PREVIEW'), findsOneWidget);
     expect(find.text('No meal recorded'), findsOneWidget);
   });
+
+  testWidgets('account screens read actual API state and sign out', (
+    tester,
+  ) async {
+    final api = _FakeApi();
+    await tester.pumpWidget(SmartNutriApp(key: UniqueKey(), api: api));
+    await tester.enterText(
+      find.byKey(const ValueKey('service-endpoint')),
+      'https://smartnutri.test',
+    );
+    await tester.enterText(
+      find.byKey(const ValueKey('account-email')),
+      'owner@example.com',
+    );
+    await tester.enterText(
+      find.byKey(const ValueKey('account-password')),
+      'correct horse battery staple',
+    );
+    await _tapVisible(tester, const ValueKey('sign-in'));
+    expect(find.text('Signed in to the local service.'), findsNothing);
+    expect(find.text('TODAY · LIVE ACCOUNT'), findsOneWidget);
+    expect(find.text('40 kcal'), findsOneWidget);
+
+    await _tapVisible(tester, const ValueKey('connected-diary-tab'));
+    expect(find.text('Your diary.'), findsOneWidget);
+    expect(find.text('100 g meal'), findsOneWidget);
+
+    await _tapVisible(tester, const ValueKey('connected-profile-tab'));
+    expect(find.text('owner@example.com'), findsOneWidget);
+    await _tapVisible(tester, const ValueKey('connected-logout'));
+    await tester.pumpAndSettle();
+    expect(find.text('Service connection'), findsOneWidget);
+    expect(api.loggedOut, isTrue);
+  });
 }
+
+class _FakeApi extends Fake implements SmartNutriApi {
+  String? _endpoint;
+  bool loggedOut = false;
+
+  @override
+  String? get endpoint => _endpoint;
+
+  @override
+  Future<void> configureEndpoint(String endpoint) async {
+    _endpoint = endpoint;
+  }
+
+  @override
+  Future<ApiUser?> restoreSession() async => null;
+
+  @override
+  Future<RegistrationResult> register(String email, String password) async =>
+      const RegistrationResult(
+        message: 'If registration can be completed, sign in to continue.',
+      );
+
+  @override
+  Future<ApiUser> login(String email, String password) async =>
+      ApiUser(userId: 'user-1', email: email);
+
+  @override
+  Future<void> logout() async {
+    loggedOut = true;
+  }
+
+  @override
+  Future<ApiUser> me() async =>
+      const ApiUser(userId: 'user-1', email: 'owner@example.com');
+
+  @override
+  Future<ServiceHealth> health() async => const ServiceHealth(
+    api: 'available',
+    mode: 'production',
+    camera: 'not_configured',
+    scale: 'not_configured',
+    detector: 'not_configured',
+  );
+
+  @override
+  Future<GoalSettings> goals() async =>
+      const GoalSettings(configured: false, timezoneName: 'Africa/Cairo');
+
+  @override
+  Future<GoalSettings> updateGoals(GoalUpdate values) async => GoalSettings(
+    configured: true,
+    timezoneName: values.timezoneName,
+    energyKcal: values.energyKcal,
+    proteinG: values.proteinG,
+    carbohydrateG: values.carbohydrateG,
+    fatG: values.fatG,
+    fiberG: values.fiberG,
+    sodiumMg: values.sodiumMg,
+  );
+
+  @override
+  Future<DailySummary> dailySummary({
+    DateTime? localDay,
+    String? timezone,
+  }) async => const DailySummary(
+    localDay: '2026-12-09',
+    timezoneName: 'Africa/Cairo',
+    mealCount: 1,
+    netMassG: 100,
+    nutrientTotals: {'energy_kcal': 40},
+    nutrientCoverageG: {},
+    nutritionComplete: false,
+  );
+
+  @override
+  Future<List<DeviceState>> devices() async => const [];
+
+  @override
+  Future<List<FoodCatalogItem>> catalog({
+    String query = '',
+    int limit = 50,
+  }) async => const [];
+
+  @override
+  Future<MealSessionSnapshot?> currentSession() async => null;
+
+  @override
+  Future<List<SavedMeal>> history({int limit = 50, int offset = 0}) async => [
+    _savedMeal(),
+  ];
+
+  @override
+  Future<SavedMeal> meal(String mealId) async => _savedMeal(mealId: mealId);
+
+  @override
+  Future<List<MealEvent>> events(
+    String sessionId, {
+    int afterRevision = 0,
+  }) async => const [];
+
+  @override
+  Future<MealSessionSnapshot> startSession(SessionStartCommand values) async =>
+      _snapshot();
+
+  @override
+  Future<MealSessionSnapshot> acknowledgeTare(
+    String sessionId,
+    TareCommand values,
+  ) async => _snapshot();
+
+  @override
+  Future<MealSessionSnapshot> submitObservation(
+    String sessionId,
+    MealObservationCommand values,
+  ) async => _snapshot();
+
+  @override
+  Future<MealSessionSnapshot> resolveEvent(
+    String sessionId,
+    String eventId,
+    EventResolutionCommand values,
+  ) async => _snapshot();
+
+  @override
+  Future<SavedMeal> saveMeal(String sessionId, MealSaveCommand values) async =>
+      _savedMeal();
+
+  @override
+  Future<SavedMeal> editMeal(String mealId, MealEditCommand values) async =>
+      _savedMeal(mealId: mealId);
+
+  @override
+  Future<SavedMeal> deleteMeal(String mealId, MealDeleteCommand values) async =>
+      _savedMeal(mealId: mealId);
+
+  @override
+  Stream<SessionUpdate> watchSession(
+    String sessionId, {
+    int maximumReconnects = 5,
+  }) async* {}
+}
+
+MealSessionSnapshot _snapshot() => const MealSessionSnapshot(
+  sessionId: 'session-1',
+  userId: 'user-1',
+  deviceId: 'scale-1',
+  status: 'awaiting_tare',
+  revision: 1,
+  tareAcknowledged: false,
+  netMassG: 0,
+  unresolvedMassG: 0,
+  attributedMassG: {},
+);
+
+SavedMeal _savedMeal({String mealId = 'meal-1'}) => SavedMeal(
+  mealId: mealId,
+  sessionId: 'session-1',
+  revision: 2,
+  savedAt: DateTime.utc(2026, 12, 9),
+  timezoneName: 'Africa/Cairo',
+  netMassG: 100,
+  unresolvedMassG: 0,
+  nutritionComplete: false,
+  ingredients: const {
+    'apple': MealIngredient(
+      foodId: 'apple',
+      massG: 100,
+      nutritionVersion: 'v1',
+      source: null,
+      sourceRecordId: null,
+      nutrientsPer100G: {},
+      nutrientsTotal: {},
+    ),
+  },
+  nutrientTotals: const {'energy_kcal': 40},
+  nutrientCoverageG: const {'energy_kcal': 100},
+  isDeleted: false,
+);

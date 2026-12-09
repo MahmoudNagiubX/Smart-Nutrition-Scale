@@ -10,11 +10,28 @@
   "sha256": "646f8bc3fe0a656803d95c294f7852321748cb29d13466a1af8862e2db384a1b",
   "publisher_declared_license": "AGPL-3.0",
   "custom_fine_tuned": false,
-  "model_load_smoke_test": "not_run",
+  "model_load_smoke_test": "passed_cpu_cuda_diagnostic_inference_2026-12-09",
+  "inference_diagnostic": {
+    "image": "training/data/foodseg103-candidates/images/val/val-000000.jpg",
+    "image_sha256": "2d76f994463438d73d3371e6f6cb6c0518d3fa03905c39712d9fcea19decaae1",
+    "dimensions": [512, 485],
+    "runs_per_device": 3,
+    "cpu_median_wall_ms": 563.94,
+    "cuda_device": "NVIDIA GeForce RTX 4050 Laptop GPU",
+    "cuda_median_wall_ms": 109.72,
+    "cuda_peak_allocated_bytes": 113830912,
+    "prediction_count_each_device": 12,
+    "predicted_coco_class": {"id": 51, "name": "carrot"},
+    "network_connections": "blocked in the inference process",
+    "ultralytics_sync": false,
+    "scope": "COCO-pretrained diagnostic only; not food accuracy or training evidence",
+    "local_diagnostics": ".cache/model-inference-smoke-20261209.json"
+  },
   "training_status": "blocked_until_reviewed_detection_data_and_runtime_approval",
   "notes": [
     "The checkpoint was downloaded from the pinned source and its file size, SHA-256, and ZIP CRC were verified.",
-    "No Ultralytics package was installed and no model deserialization or inference was run.",
+    "Ultralytics 8.4.230 loaded the verified checkpoint and ran one local validation image on CPU and CUDA with network connections blocked.",
+    "The COCO class output is diagnostic only; it is not mapped to the canonical food taxonomy and cannot be committed by production API routes.",
     "FoodSeg103 component boxes remain partial and unreviewed; they are not valid YOLO training labels."
   ]
 }

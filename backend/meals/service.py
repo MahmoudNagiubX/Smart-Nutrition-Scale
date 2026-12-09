@@ -1073,15 +1073,26 @@ class MealService:
         with self._store.read() as connection:
             return self._snapshot_for_owner(connection, user_id, session_id)
 
-    def event_history(self, user_id: str, session_id: str) -> tuple[MealEventSnapshot, ...]:
+    def event_history(
+        self,
+        user_id: str,
+        session_id: str,
+        *,
+        after_revision: int = 0,
+        limit: int = 100,
+    ) -> tuple[MealEventSnapshot, ...]:
         user_id = identifier(user_id, "user_id")
         session_id = identifier(session_id, "session_id")
+        if isinstance(after_revision, bool) or not isinstance(after_revision, int) or after_revision < 0:
+            raise DomainValidationError("after_revision must be a nonnegative integer")
+        if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 256:
+            raise DomainValidationError("event history limit must be between 1 and 256")
         with self._store.read() as connection:
             self._owned_session(connection, user_id, session_id)
             rows = connection.execute(
                 "SELECT event_id,kind,status,food_id,delta_mg,revision,resolves_event_id FROM meal_events "
-                "WHERE session_id=? ORDER BY revision,created_at,event_id",
-                (session_id,),
+                "WHERE session_id=? AND revision>? ORDER BY revision,created_at,event_id LIMIT ?",
+                (session_id, after_revision, limit),
             ).fetchall()
             return tuple(
                 MealEventSnapshot(
@@ -1150,6 +1161,79 @@ class MealService:
                 },
                 nutrition_complete=nutrient_complete,
             )
+
+    def registered_devices(self, user_id: str) -> tuple[str, ...]:
+        """Return only device IDs registered to this principal; no online state is inferred."""
+        user_id = identifier(user_id, "user_id")
+        with self._store.read() as connection:
+            rows = connection.execute(
+                "SELECT device_id FROM devices WHERE owner_user_id=? ORDER BY device_id LIMIT 100",
+                (user_id,),
+            ).fetchall()
+        return tuple(row["device_id"] for row in rows)
+
+    def current_session(self, user_id: str) -> MealSnapshot | None:
+        """Return the newest active session owned by a user, if one exists."""
+        user_id = identifier(user_id, "user_id")
+        with self._store.read() as connection:
+            row = connection.execute(
+                "SELECT session_id FROM meal_sessions WHERE owner_user_id=? "
+                "AND status IN ('awaiting_tare','ready','review_required') "
+                "ORDER BY started_at DESC,session_id DESC LIMIT 1",
+                (user_id,),
+            ).fetchone()
+            if row is None:
+                return None
+            return self._snapshot_for_owner(connection, user_id, row["session_id"])
+
+    def catalog(self, *, query: str = "", limit: int = 50) -> tuple[dict[str, object], ...]:
+        """Search only foods with a current, verified nutrition record in this mode."""
+        if not isinstance(query, str) or len(query) > 96:
+            raise DomainValidationError("catalog query must be at most 96 characters")
+        if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 100:
+            raise DomainValidationError("catalog limit must be between 1 and 100")
+        pattern = f"%{query.strip().casefold()}%"
+        with self._store.read() as connection:
+            rows = connection.execute(
+                "SELECT DISTINCT n.food_id,n.version,n.source,n.source_record_id,n.nutrients_json "
+                "FROM nutrition_records AS n "
+                "JOIN taxonomy_foods AS tf ON tf.source_mode=n.source_mode AND tf.food_id=n.food_id "
+                "JOIN taxonomies AS t ON t.source_mode=tf.source_mode AND t.version=tf.version "
+                "WHERE n.source_mode=? AND n.is_current=1 AND n.verified=1 "
+                "AND (? != 'production' OR t.reviewed_by IS NOT NULL) "
+                "AND lower(n.food_id) LIKE ? ORDER BY n.food_id LIMIT ?",
+                (self.source_mode, self.source_mode, pattern, limit),
+            ).fetchall()
+        return tuple(
+            {
+                "food_id": row["food_id"],
+                "nutrition_version": row["version"],
+                "source": row["source"],
+                "source_record_id": row["source_record_id"],
+                "nutrients_per_100g": decode_nutrients(row["nutrients_json"]),
+            }
+            for row in rows
+        )
+
+    def saved_meal(self, user_id: str, meal_id: str) -> SavedMeal:
+        user_id = identifier(user_id, "user_id")
+        meal_id = identifier(meal_id, "meal_id")
+        with self._store.read() as connection:
+            return self._saved_meal_for_owner(connection, user_id, meal_id)
+
+    def meal_history(self, user_id: str, *, limit: int = 50, offset: int = 0) -> tuple[SavedMeal, ...]:
+        user_id = identifier(user_id, "user_id")
+        if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 100:
+            raise DomainValidationError("history limit must be between 1 and 100")
+        if isinstance(offset, bool) or not isinstance(offset, int) or not 0 <= offset <= 100_000:
+            raise DomainValidationError("history offset must be between 0 and 100000")
+        with self._store.read() as connection:
+            rows = connection.execute(
+                "SELECT meal_id FROM meals WHERE owner_user_id=? AND source_mode=? AND deleted_at_us IS NULL "
+                "ORDER BY saved_at_us DESC,meal_id DESC LIMIT ? OFFSET ?",
+                (user_id, self.source_mode, limit, offset),
+            ).fetchall()
+            return tuple(self._saved_meal_for_owner(connection, user_id, row["meal_id"]) for row in rows)
 
     def _validate_observation(self, observation, session, connection) -> tuple[int, int]:
         before = observation.before_weight

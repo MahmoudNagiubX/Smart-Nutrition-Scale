@@ -1,0 +1,1299 @@
+import 'dart:math';
+
+import 'package:flutter/material.dart';
+
+import 'api_client.dart';
+import 'api_models.dart';
+
+class SmartNutriLanding extends StatefulWidget {
+  const SmartNutriLanding({
+    required this.api,
+    required this.buildFixturePreview,
+    this.defaultEndpoint = '',
+    super.key,
+  });
+
+  final SmartNutriApi api;
+  final Widget Function(VoidCallback onExit) buildFixturePreview;
+  final String defaultEndpoint;
+
+  @override
+  State<SmartNutriLanding> createState() => _SmartNutriLandingState();
+}
+
+class _SmartNutriLandingState extends State<SmartNutriLanding> {
+  late final TextEditingController _endpointController;
+  final TextEditingController _emailController = TextEditingController();
+  final TextEditingController _passwordController = TextEditingController();
+  ApiUser? _user;
+  bool _fixturePreview = false;
+  bool _busy = false;
+  String? _message;
+  bool _isError = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _endpointController = TextEditingController(text: widget.defaultEndpoint);
+    if (widget.defaultEndpoint.isNotEmpty) _restore();
+  }
+
+  Future<void> _restore() async {
+    try {
+      await widget.api.configureEndpoint(widget.defaultEndpoint);
+      final user = await widget.api.restoreSession();
+      if (mounted && user != null) setState(() => _user = user);
+    } on ApiClientException {
+      // A configured but offline service remains on the sign-in screen.
+    } catch (_) {
+      // Secure storage may be unavailable on this device; do not expose plugin details.
+    }
+  }
+
+  Future<bool> _configure() async {
+    try {
+      await widget.api.configureEndpoint(_endpointController.text);
+      return true;
+    } on ApiClientException catch (error) {
+      _show(error.message, error: true);
+      return false;
+    }
+  }
+
+  Future<void> _signIn() async {
+    if (_busy || !await _configure()) return;
+    setState(() {
+      _busy = true;
+      _message = null;
+    });
+    try {
+      final user = await widget.api.login(
+        _emailController.text.trim(),
+        _passwordController.text,
+      );
+      if (!mounted) return;
+      _passwordController.clear();
+      setState(() {
+        _user = user;
+        _isError = false;
+        _message = null;
+      });
+    } on ApiClientException catch (error) {
+      _show(error.message, error: true);
+    } catch (_) {
+      _show(
+        'The service connection failed. Check the address and try again.',
+        error: true,
+      );
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _register() async {
+    if (_busy || !await _configure()) return;
+    setState(() {
+      _busy = true;
+      _message = null;
+    });
+    try {
+      final response = await widget.api.register(
+        _emailController.text.trim(),
+        _passwordController.text,
+      );
+      _passwordController.clear();
+      _show(response.message);
+    } on ApiClientException catch (error) {
+      _show(error.message, error: true);
+    } catch (_) {
+      _show(
+        'The service connection failed. Check the address and try again.',
+        error: true,
+      );
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _checkService() async {
+    if (_busy || !await _configure()) return;
+    setState(() => _busy = true);
+    try {
+      final result = await widget.api.health();
+      final mode = result.mode == 'fixture'
+          ? 'isolated fixture service'
+          : 'local service';
+      _show('Connected to the $mode. Camera and scale are not configured.');
+    } on ApiClientException catch (error) {
+      _show(error.message, error: true);
+    } catch (_) {
+      _show(
+        'The service did not respond. Check its address and try again.',
+        error: true,
+      );
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  void _show(String message, {bool error = false}) {
+    if (!mounted) return;
+    setState(() {
+      _message = message;
+      _isError = error;
+    });
+  }
+
+  Future<void> _logout() async {
+    var failed = false;
+    try {
+      await widget.api.logout();
+    } catch (_) {
+      failed = true;
+    }
+    if (!mounted) return;
+    setState(() {
+      _user = null;
+      _message = failed
+          ? 'This device signed out. The service could not confirm token revocation while offline.'
+          : 'Signed out of the local service.';
+      _isError = failed;
+    });
+  }
+
+  @override
+  void dispose() {
+    _endpointController.dispose();
+    _emailController.dispose();
+    _passwordController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_fixturePreview) {
+      return widget.buildFixturePreview(
+        () => setState(() => _fixturePreview = false),
+      );
+    }
+    final user = _user;
+    if (user != null) {
+      return ConnectedSmartNutriShell(
+        api: widget.api,
+        user: user,
+        onLogout: _logout,
+      );
+    }
+    return Scaffold(
+      body: SafeArea(
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 560),
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(24, 30, 24, 32),
+              children: [
+                const _BrandMark(),
+                const SizedBox(height: 24),
+                Text(
+                  'Your food,\nmeasured clearly.',
+                  style: Theme.of(context).textTheme.displaySmall,
+                ),
+                const SizedBox(height: 10),
+                Text(
+                  'Sign in to the local SmartNutri service. The app shows only records returned by that service.',
+                  style: Theme.of(context).textTheme.bodyLarge,
+                ),
+                const SizedBox(height: 22),
+                _Panel(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Text(
+                        'Service connection',
+                        style: Theme.of(context).textTheme.titleLarge,
+                      ),
+                      const SizedBox(height: 12),
+                      TextField(
+                        key: const ValueKey('service-endpoint'),
+                        controller: _endpointController,
+                        keyboardType: TextInputType.url,
+                        autocorrect: false,
+                        decoration: const InputDecoration(
+                          labelText: 'Service URL',
+                          hintText: 'https://your-service.example:8000',
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        'HTTPS is required outside an explicitly enabled loopback debug test.',
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
+                      const SizedBox(height: 12),
+                      OutlinedButton(
+                        key: const ValueKey('check-service'),
+                        onPressed: _busy ? null : _checkService,
+                        child: const Text('Check service'),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 14),
+                _Panel(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Text(
+                        'Account',
+                        style: Theme.of(context).textTheme.titleLarge,
+                      ),
+                      const SizedBox(height: 12),
+                      TextField(
+                        key: const ValueKey('account-email'),
+                        controller: _emailController,
+                        keyboardType: TextInputType.emailAddress,
+                        autocorrect: false,
+                        decoration: const InputDecoration(labelText: 'Email'),
+                      ),
+                      const SizedBox(height: 10),
+                      TextField(
+                        key: const ValueKey('account-password'),
+                        controller: _passwordController,
+                        obscureText: true,
+                        decoration: const InputDecoration(
+                          labelText: 'Password',
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+                      FilledButton(
+                        key: const ValueKey('sign-in'),
+                        onPressed: _busy ? null : _signIn,
+                        child: Text(_busy ? 'Connecting…' : 'Sign in'),
+                      ),
+                      const SizedBox(height: 8),
+                      OutlinedButton(
+                        key: const ValueKey('create-account'),
+                        onPressed: _busy ? null : _register,
+                        child: const Text('Create account'),
+                      ),
+                    ],
+                  ),
+                ),
+                if (_message != null) ...[
+                  const SizedBox(height: 12),
+                  _InlineMessage(message: _message!, isError: _isError),
+                ],
+                const SizedBox(height: 18),
+                OutlinedButton.icon(
+                  key: const ValueKey('open-fixture-preview'),
+                  onPressed: _busy
+                      ? null
+                      : () => setState(() => _fixturePreview = true),
+                  icon: const Icon(Icons.science_outlined),
+                  label: const Text('Open isolated fixture preview'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class ConnectedSmartNutriShell extends StatefulWidget {
+  const ConnectedSmartNutriShell({
+    required this.api,
+    required this.user,
+    required this.onLogout,
+    super.key,
+  });
+
+  final SmartNutriApi api;
+  final ApiUser user;
+  final Future<void> Function() onLogout;
+
+  @override
+  State<ConnectedSmartNutriShell> createState() =>
+      _ConnectedSmartNutriShellState();
+}
+
+class _ConnectedSmartNutriShellState extends State<ConnectedSmartNutriShell> {
+  int _selectedTab = 0;
+  int _reloadKey = 0;
+
+  void _refresh() => setState(() => _reloadKey++);
+
+  @override
+  Widget build(BuildContext context) {
+    final pages = <Widget>[
+      ConnectedTodayScreen(api: widget.api, reloadKey: _reloadKey),
+      ConnectedScanScreen(api: widget.api, onSaved: _refresh),
+      ConnectedDiaryScreen(api: widget.api, reloadKey: _reloadKey),
+      ConnectedProfileScreen(
+        api: widget.api,
+        user: widget.user,
+        onLogout: widget.onLogout,
+        onUpdated: _refresh,
+      ),
+    ];
+    return Scaffold(
+      body: SafeArea(child: pages[_selectedTab]),
+      bottomNavigationBar: NavigationBar(
+        selectedIndex: _selectedTab,
+        onDestinationSelected: (index) => setState(() => _selectedTab = index),
+        destinations: const [
+          NavigationDestination(
+            key: ValueKey('connected-today-tab'),
+            icon: Icon(Icons.today_outlined),
+            selectedIcon: Icon(Icons.today),
+            label: 'Today',
+          ),
+          NavigationDestination(
+            key: ValueKey('connected-scan-tab'),
+            icon: Icon(Icons.center_focus_weak_rounded),
+            selectedIcon: Icon(Icons.center_focus_strong_rounded),
+            label: 'Scan',
+          ),
+          NavigationDestination(
+            key: ValueKey('connected-diary-tab'),
+            icon: Icon(Icons.menu_book_outlined),
+            selectedIcon: Icon(Icons.menu_book_rounded),
+            label: 'Diary',
+          ),
+          NavigationDestination(
+            key: ValueKey('connected-profile-tab'),
+            icon: Icon(Icons.person_outline_rounded),
+            selectedIcon: Icon(Icons.person_rounded),
+            label: 'Profile',
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class ConnectedTodayScreen extends StatelessWidget {
+  const ConnectedTodayScreen({
+    required this.api,
+    required this.reloadKey,
+    super.key,
+  });
+
+  final SmartNutriApi api;
+  final int reloadKey;
+
+  @override
+  Widget build(BuildContext context) {
+    return ListView(
+      key: ValueKey('connected-today-$reloadKey'),
+      padding: const EdgeInsets.fromLTRB(22, 26, 22, 28),
+      children: [
+        const _PageTitle(
+          eyebrow: 'TODAY · LIVE ACCOUNT',
+          title: 'A clear picture.',
+          description: 'Totals come from saved meals on your local service.',
+        ),
+        const SizedBox(height: 18),
+        _ReloadFutureBuilder<(DailySummary, GoalSettings)>(
+          load: () async => (await api.dailySummary(), await api.goals()),
+          builder: (context, snapshot, retry) {
+            if (snapshot.hasError) return _LoadError(onRetry: retry);
+            if (!snapshot.hasData)
+              return const _LoadingPanel(label: 'Loading today’s saved meals…');
+            final (daily, goals) = snapshot.data!;
+            final energy = daily.energyKcal;
+            final target = goals.energyKcal;
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _Panel(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const _DataLabel(label: 'ENERGY RECORDED'),
+                      const SizedBox(height: 7),
+                      Text(
+                        energy == null
+                            ? 'Unknown'
+                            : '${_displayNumber(energy)} kcal',
+                        style: Theme.of(context).textTheme.headlineSmall,
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        target == null
+                            ? 'No personal energy goal set'
+                            : 'Personal goal: ${_displayNumber(target)} kcal',
+                        style: Theme.of(context).textTheme.bodyMedium,
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Expanded(
+                      child: _MetricCard(
+                        label: 'SAVED MEALS',
+                        value: '${daily.mealCount}',
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: _MetricCard(
+                        label: 'MEASURED MASS',
+                        value: '${_displayNumber(daily.netMassG)} g',
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                _InlineMessage(
+                  message: daily.nutritionComplete
+                      ? 'Nutrition values are complete for the saved items returned today.'
+                      : 'Some nutrition values are unknown. Missing values remain unknown in the total.',
+                  isError: false,
+                ),
+              ],
+            );
+          },
+        ),
+      ],
+    );
+  }
+}
+
+class ConnectedScanScreen extends StatefulWidget {
+  const ConnectedScanScreen({
+    required this.api,
+    required this.onSaved,
+    super.key,
+  });
+
+  final SmartNutriApi api;
+  final VoidCallback onSaved;
+
+  @override
+  State<ConnectedScanScreen> createState() => _ConnectedScanScreenState();
+}
+
+class _ConnectedScanScreenState extends State<ConnectedScanScreen> {
+  bool _saving = false;
+
+  Future<void> _save(MealSessionSnapshot session) async {
+    if (_saving) return;
+    setState(() => _saving = true);
+    final suffix =
+        '${DateTime.now().microsecondsSinceEpoch}-${Random.secure().nextInt(1 << 20)}';
+    try {
+      await widget.api.saveMeal(
+        session.sessionId,
+        MealSaveCommand(
+          saveId: 'save-$suffix',
+          idempotencyKey: 'save-key-$suffix',
+          expectedRevision: session.revision,
+          savedAt: DateTime.now().toUtc(),
+          timezoneName: 'Africa/Cairo',
+        ),
+      );
+      widget.onSaved();
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Meal saved by the local service.')),
+        );
+      }
+    } on ApiClientException catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(error.message)));
+      }
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(22, 26, 22, 28),
+      children: [
+        const _PageTitle(
+          eyebrow: 'MEAL SESSION · LIVE SERVICE',
+          title: 'Add to your plate.',
+          description: 'Only service-confirmed weight and event state can enter a real meal.',
+        ),
+        const SizedBox(height: 18),
+        _ReloadFutureBuilder<MealSessionSnapshot?>(
+          load: widget.api.currentSession,
+          builder: (context, snapshot, retry) {
+            if (snapshot.hasError) return _LoadError(onRetry: retry);
+            if (!snapshot.hasData)
+              return const _LoadingPanel(label: 'Checking the active session…');
+            final session = snapshot.data;
+            if (session == null) {
+              return const _InformationPanel(
+                icon: Icons.scale_outlined,
+                title: 'No active meal session',
+                body: 'A registered scale and camera source are not connected. Tare and food-entry controls stay unavailable until the backend receives validated measurements.',
+              );
+            }
+            final status = session.status;
+            final tareAcknowledged = session.tareAcknowledged;
+            final unresolved = session.unresolvedMassG;
+            final net = session.netMassG;
+            final canSave =
+                tareAcknowledged &&
+                net > 0 &&
+                unresolved.abs() <= 0.5 &&
+                (status == 'ready' || status == 'review_required');
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _Panel(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const _DataLabel(label: 'SERVICE SESSION'),
+                      const SizedBox(height: 8),
+                      Text(
+                        status.replaceAll('_', ' '),
+                        style: Theme.of(context).textTheme.titleLarge,
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        'Revision ${session.revision} · ${_displayNumber(net)} g',
+                        style: Theme.of(context).textTheme.bodyMedium,
+                      ),
+                      Text(
+                        '${_displayNumber(unresolved)} g unresolved',
+                        style: Theme.of(context).textTheme.bodyMedium,
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 12),
+                if (status == 'awaiting_tare')
+                  const _InformationPanel(
+                    icon: Icons.pan_tool_alt_outlined,
+                    title: 'Waiting for a verified tare',
+                    body: 'The service has no validated live scale source. This app will not send a guessed zero or create a tare from a button press.',
+                  )
+                else if (canSave)
+                  FilledButton.icon(
+                    key: const ValueKey('save-live-meal'),
+                    onPressed: _saving ? null : () => _save(session),
+                    icon: const Icon(Icons.bookmark_add_outlined),
+                    label: Text(_saving ? 'Saving…' : 'Save verified meal'),
+                  )
+                else
+                  const _InlineMessage(
+                    message: 'The current revision still needs a valid review or has unresolved mass. The service will decide whether saving is allowed.',
+                    isError: false,
+                  ),
+                const SizedBox(height: 12),
+                _ReloadFutureBuilder<List<MealEvent>>(
+                  load: () => widget.api.events(session.sessionId),
+                  builder: (context, events, retry) {
+                    if (events.hasError) return _LoadError(onRetry: retry);
+                    if (!events.hasData || events.data!.isEmpty) {
+                      return const _InformationPanel(
+                        icon: Icons.event_note_outlined,
+                        title: 'No confirmed food events yet',
+                        body: 'This session has no saved detection and weight events to review.',
+                      );
+                    }
+                    return _Panel(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Recent service events',
+                            style: Theme.of(context).textTheme.titleLarge,
+                          ),
+                          const SizedBox(height: 8),
+                          ...events.data!.map(
+                            (event) => ListTile(
+                              contentPadding: EdgeInsets.zero,
+                              title: Text(event.foodId ?? 'Unresolved event'),
+                              subtitle: Text(
+                                '${event.kind} · ${event.status} · revision ${event.revision}',
+                              ),
+                              trailing: Text(
+                                '${_displayNumber(event.deltaMassG)} g',
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    );
+                  },
+                ),
+              ],
+            );
+          },
+        ),
+      ],
+    );
+  }
+}
+
+class ConnectedDiaryScreen extends StatelessWidget {
+  const ConnectedDiaryScreen({
+    required this.api,
+    required this.reloadKey,
+    super.key,
+  });
+
+  final SmartNutriApi api;
+  final int reloadKey;
+
+  @override
+  Widget build(BuildContext context) {
+    return ListView(
+      key: ValueKey('connected-diary-$reloadKey'),
+      padding: const EdgeInsets.fromLTRB(22, 26, 22, 28),
+      children: [
+        const _PageTitle(
+          eyebrow: 'SAVED MEALS',
+          title: 'Your diary.',
+          description: 'Only meals persisted by your account are listed here.',
+        ),
+        const SizedBox(height: 18),
+        _ReloadFutureBuilder<List<SavedMeal>>(
+          load: () => api.history(),
+          builder: (context, snapshot, retry) {
+            if (snapshot.hasError) return _LoadError(onRetry: retry);
+            if (!snapshot.hasData)
+              return const _LoadingPanel(label: 'Loading your diary…');
+            if (snapshot.data!.isEmpty) {
+              return const _InformationPanel(
+                icon: Icons.menu_book_outlined,
+                title: 'No saved meals yet',
+                body: 'When a verified session is saved by the service, its measured mass and available nutrition appear here.',
+              );
+            }
+            return Column(
+              children: snapshot.data!
+                  .map((meal) => _MealHistoryCard(api: api, meal: meal))
+                  .toList(),
+            );
+          },
+        ),
+      ],
+    );
+  }
+}
+
+class _MealHistoryCard extends StatelessWidget {
+  const _MealHistoryCard({required this.api, required this.meal});
+
+  final SmartNutriApi api;
+  final SavedMeal meal;
+
+  @override
+  Widget build(BuildContext context) {
+    final ingredients = meal.ingredients;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: _Panel(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    '${_displayNumber(meal.netMassG)} g meal',
+                    style: Theme.of(context).textTheme.titleLarge,
+                  ),
+                ),
+                _Pill(label: meal.nutritionComplete ? 'COMPLETE' : 'PARTIAL'),
+              ],
+            ),
+            const SizedBox(height: 7),
+            Text(
+              ingredients.isEmpty
+                  ? 'Ingredient details unavailable'
+                  : ingredients.keys.join(' · '),
+              style: Theme.of(context).textTheme.bodyMedium,
+            ),
+            const SizedBox(height: 12),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton.icon(
+                onPressed: () async {
+                  try {
+                    final detail = await api.meal(meal.mealId);
+                    if (context.mounted)
+                      await showDialog<void>(
+                        context: context,
+                        builder: (context) => AlertDialog(
+                          title: const Text('Nutrition provenance'),
+                          content: SizedBox(
+                            width: 420,
+                            child: SingleChildScrollView(
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text('Saved by ${detail.mealId}'),
+                                  const SizedBox(height: 8),
+                                  Text('Totals: ${detail.nutrientTotals}'),
+                                  const SizedBox(height: 8),
+                                  Text(
+                                    'Sources: ${detail.ingredients.values.map((item) => '${item.foodId}: ${item.source ?? 'unknown'} (${item.sourceRecordId ?? 'no record id'})').join('\n')}',
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                          actions: [
+                            TextButton(
+                              onPressed: () => Navigator.pop(context),
+                              child: const Text('Close'),
+                            ),
+                          ],
+                        ),
+                      );
+                  } on ApiClientException catch (error) {
+                    if (context.mounted)
+                      ScaffoldMessenger.of(context)
+                          .showSnackBar(SnackBar(content: Text(error.message)));
+                  }
+                },
+                icon: const Icon(Icons.receipt_long_outlined),
+                label: const Text('View saved details'),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class ConnectedProfileScreen extends StatelessWidget {
+  const ConnectedProfileScreen({
+    required this.api,
+    required this.user,
+    required this.onLogout,
+    required this.onUpdated,
+    super.key,
+  });
+
+  final SmartNutriApi api;
+  final ApiUser user;
+  final Future<void> Function() onLogout;
+  final VoidCallback onUpdated;
+
+  @override
+  Widget build(BuildContext context) {
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(22, 26, 22, 28),
+      children: [
+        const _PageTitle(
+          eyebrow: 'ACCOUNT & DEVICES',
+          title: 'Your system.',
+          description: 'Connection states are reported by the local service.',
+        ),
+        const SizedBox(height: 18),
+        _Panel(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const _DataLabel(label: 'SIGNED IN'),
+              const SizedBox(height: 6),
+              Text(user.email, style: Theme.of(context).textTheme.titleLarge),
+            ],
+          ),
+        ),
+        const SizedBox(height: 12),
+        _ReloadFutureBuilder<List<Object>>(
+          load: () =>
+              Future.wait<Object>([api.health(), api.devices(), api.goals()]),
+          builder: (context, snapshot, retry) {
+            if (snapshot.hasError) return _LoadError(onRetry: retry);
+            if (!snapshot.hasData)
+              return const _LoadingPanel(label: 'Checking local devices…');
+            final health = snapshot.data![0] as ServiceHealth;
+            final devices = snapshot.data![1] as List<DeviceState>;
+            final goals = snapshot.data![2] as GoalSettings;
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _Panel(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Local hardware',
+                        style: Theme.of(context).textTheme.titleLarge,
+                      ),
+                      const SizedBox(height: 12),
+                      _StateLine(label: 'API', state: health.api),
+                      _StateLine(label: 'Camera', state: health.camera),
+                      _StateLine(label: 'Scale', state: health.scale),
+                      const SizedBox(height: 8),
+                      Text(
+                        devices.isEmpty
+                            ? 'No device is registered to this account.'
+                            : devices
+                                  .map(
+                                    (item) => '${item.deviceId}: ${item.state}',
+                                  )
+                                  .join('\n'),
+                        style: Theme.of(context).textTheme.bodyMedium,
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 12),
+                _GoalsForm(api: api, goals: goals, onUpdated: onUpdated),
+              ],
+            );
+          },
+        ),
+        const SizedBox(height: 12),
+        OutlinedButton.icon(
+          key: const ValueKey('connected-logout'),
+          onPressed: onLogout,
+          icon: const Icon(Icons.logout_rounded),
+          label: const Text('Sign out'),
+        ),
+      ],
+    );
+  }
+}
+
+class _GoalsForm extends StatefulWidget {
+  const _GoalsForm({
+    required this.api,
+    required this.goals,
+    required this.onUpdated,
+  });
+
+  final SmartNutriApi api;
+  final GoalSettings goals;
+  final VoidCallback onUpdated;
+
+  @override
+  State<_GoalsForm> createState() => _GoalsFormState();
+}
+
+class _GoalsFormState extends State<_GoalsForm> {
+  late final TextEditingController _energyController;
+  late final TextEditingController _proteinController;
+  bool _busy = false;
+  String? _message;
+
+  @override
+  void initState() {
+    super.initState();
+    _energyController = TextEditingController(
+      text: _goalText(widget.goals.energyKcal),
+    );
+    _proteinController = TextEditingController(
+      text: _goalText(widget.goals.proteinG),
+    );
+  }
+
+  Future<void> _save() async {
+    double? parse(TextEditingController controller) {
+      final text = controller.text.trim();
+      if (text.isEmpty) return null;
+      final value = double.tryParse(text);
+      if (value == null || value < 0 || !value.isFinite)
+        throw const FormatException();
+      return value;
+    }
+
+    try {
+      final values = GoalUpdate(
+        timezoneName: widget.goals.timezoneName,
+        energyKcal: parse(_energyController),
+        proteinG: parse(_proteinController),
+        carbohydrateG: widget.goals.carbohydrateG,
+        fatG: widget.goals.fatG,
+        fiberG: widget.goals.fiberG,
+        sodiumMg: widget.goals.sodiumMg,
+      );
+      setState(() {
+        _busy = true;
+        _message = null;
+      });
+      await widget.api.updateGoals(values);
+      widget.onUpdated();
+      if (mounted) setState(() => _message = 'Goals saved by the service.');
+    } on FormatException {
+      setState(
+        () => _message = 'Enter a nonnegative number or leave the field empty.',
+      );
+    } on ApiClientException catch (error) {
+      if (mounted) setState(() => _message = error.message);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  void dispose() {
+    _energyController.dispose();
+    _proteinController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return _Panel(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text('Daily targets', style: Theme.of(context).textTheme.titleLarge),
+          const SizedBox(height: 4),
+          Text(
+            'Leave a target empty when you do not want one.',
+            style: Theme.of(context).textTheme.bodyMedium,
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            key: const ValueKey('goal-energy'),
+            controller: _energyController,
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            decoration: const InputDecoration(labelText: 'Energy · kcal'),
+          ),
+          const SizedBox(height: 10),
+          TextField(
+            key: const ValueKey('goal-protein'),
+            controller: _proteinController,
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            decoration: const InputDecoration(labelText: 'Protein · g'),
+          ),
+          if (_message != null) ...[
+            const SizedBox(height: 8),
+            Text(_message!, style: Theme.of(context).textTheme.bodyMedium),
+          ],
+          const SizedBox(height: 12),
+          FilledButton(
+            key: const ValueKey('save-goals'),
+            onPressed: _busy ? null : _save,
+            child: Text(_busy ? 'Saving…' : 'Save targets'),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _BrandMark extends StatelessWidget {
+  const _BrandMark();
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        Container(
+          width: 48,
+          height: 48,
+          decoration: const BoxDecoration(
+            color: Color(0xFFF9E9EC),
+            shape: BoxShape.circle,
+          ),
+          child: const Icon(Icons.restaurant_rounded, color: Color(0xFFA80E26)),
+        ),
+        const SizedBox(width: 12),
+        Text(
+          'SMARTNUTRI',
+          style: Theme.of(context).textTheme.titleMedium
+              ?.copyWith(letterSpacing: 1.2),
+        ),
+      ],
+    );
+  }
+}
+
+class _PageTitle extends StatelessWidget {
+  const _PageTitle({
+    required this.eyebrow,
+    required this.title,
+    required this.description,
+  });
+
+  final String eyebrow;
+  final String title;
+  final String description;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Text(
+        eyebrow,
+        style: Theme.of(context).textTheme.labelLarge
+            ?.copyWith(color: const Color(0xFFA80E26), letterSpacing: 1),
+      ),
+      const SizedBox(height: 7),
+      Text(title, style: Theme.of(context).textTheme.displaySmall),
+      const SizedBox(height: 7),
+      Text(description, style: Theme.of(context).textTheme.bodyMedium),
+    ],
+  );
+}
+
+class _Panel extends StatelessWidget {
+  const _Panel({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.all(18),
+    decoration: BoxDecoration(
+      color: Colors.white,
+      borderRadius: BorderRadius.circular(22),
+      border: Border.all(color: const Color(0xFFE8E1DE)),
+      boxShadow: const [
+        BoxShadow(
+          color: Color(0x0A381D20),
+          blurRadius: 18,
+          offset: Offset(0, 6),
+        ),
+      ],
+    ),
+    child: child,
+  );
+}
+
+class _InformationPanel extends StatelessWidget {
+  const _InformationPanel({
+    required this.icon,
+    required this.title,
+    required this.body,
+  });
+
+  final IconData icon;
+  final String title;
+  final String body;
+
+  @override
+  Widget build(BuildContext context) => _Panel(
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Icon(icon, color: const Color(0xFFA80E26)),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(title, style: Theme.of(context).textTheme.titleMedium),
+              const SizedBox(height: 5),
+              Text(body, style: Theme.of(context).textTheme.bodyMedium),
+            ],
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
+class _LoadingPanel extends StatelessWidget {
+  const _LoadingPanel({required this.label});
+
+  final String label;
+
+  @override
+  Widget build(BuildContext context) => _Panel(
+    child: Row(
+      children: [
+        const SizedBox.square(
+          dimension: 20,
+          child: CircularProgressIndicator(strokeWidth: 2),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Text(label, style: Theme.of(context).textTheme.bodyMedium),
+        ),
+      ],
+    ),
+  );
+}
+
+class _ReloadFutureBuilder<T> extends StatefulWidget {
+  const _ReloadFutureBuilder({
+    required this.load,
+    required this.builder,
+    super.key,
+  });
+
+  final Future<T> Function() load;
+  final Widget Function(
+    BuildContext context,
+    AsyncSnapshot<T> snapshot,
+    VoidCallback retry,
+  )
+  builder;
+
+  @override
+  State<_ReloadFutureBuilder<T>> createState() =>
+      _ReloadFutureBuilderState<T>();
+}
+
+class _ReloadFutureBuilderState<T> extends State<_ReloadFutureBuilder<T>> {
+  late Future<T> _future;
+
+  @override
+  void initState() {
+    super.initState();
+    _future = widget.load();
+  }
+
+  @override
+  void didUpdateWidget(covariant _ReloadFutureBuilder<T> oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.load != widget.load) _future = widget.load();
+  }
+
+  void _retry() => setState(() => _future = widget.load());
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder<T>(
+    future: _future,
+    builder: (context, snapshot) => widget.builder(context, snapshot, _retry),
+  );
+}
+
+class _LoadError extends StatelessWidget {
+  const _LoadError({required this.onRetry});
+
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      const _InformationPanel(
+        icon: Icons.cloud_off_outlined,
+        title: 'Service unavailable',
+        body: 'Could not load this account data. Check the local service connection and try again.',
+      ),
+      const SizedBox(height: 8),
+      OutlinedButton(onPressed: onRetry, child: const Text('Retry')),
+    ],
+  );
+}
+
+class _InlineMessage extends StatelessWidget {
+  const _InlineMessage({required this.message, required this.isError});
+
+  final String message;
+  final bool isError;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.all(13),
+    decoration: BoxDecoration(
+      color: isError ? const Color(0xFFFFF0EE) : const Color(0xFFF9E9EC),
+      borderRadius: BorderRadius.circular(14),
+    ),
+    child: Text(
+      message,
+      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+        color: isError ? const Color(0xFF8B1E18) : const Color(0xFFA80E26),
+      ),
+    ),
+  );
+}
+
+class _MetricCard extends StatelessWidget {
+  const _MetricCard({required this.label, required this.value});
+
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) => _Panel(
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _DataLabel(label: label),
+        const SizedBox(height: 7),
+        Text(value, style: Theme.of(context).textTheme.titleLarge),
+      ],
+    ),
+  );
+}
+
+class _DataLabel extends StatelessWidget {
+  const _DataLabel({required this.label});
+
+  final String label;
+
+  @override
+  Widget build(BuildContext context) => Text(
+    label,
+    style: Theme.of(context).textTheme.labelSmall?.copyWith(
+      color: const Color(0xFF63636F),
+      letterSpacing: 0.8,
+      fontWeight: FontWeight.w700,
+    ),
+  );
+}
+
+class _Pill extends StatelessWidget {
+  const _Pill({required this.label});
+
+  final String label;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
+    decoration: BoxDecoration(
+      color: const Color(0xFFF9E9EC),
+      borderRadius: BorderRadius.circular(999),
+    ),
+    child: Text(
+      label,
+      style: const TextStyle(
+        fontSize: 9,
+        fontWeight: FontWeight.w800,
+        color: Color(0xFFA80E26),
+      ),
+    ),
+  );
+}
+
+class _StateLine extends StatelessWidget {
+  const _StateLine({required this.label, required this.state});
+
+  final String label;
+  final String state;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 4),
+    child: Row(
+      children: [
+        Expanded(
+          child: Text(label, style: Theme.of(context).textTheme.titleMedium),
+        ),
+        Text(
+          state.replaceAll('_', ' '),
+          style: Theme.of(context).textTheme.bodyMedium,
+        ),
+      ],
+    ),
+  );
+}
+
+String _goalText(Object? value) => value == null ? '' : _displayNumber(value);
+
+String _displayNumber(Object? value) {
+  final number = _asDouble(value);
+  if (number == number.roundToDouble()) return number.toInt().toString();
+  return number.toStringAsFixed(1);
+}
+
+double _asDouble(Object? value) {
+  if (value is num) return value.toDouble();
+  if (value is String) return double.tryParse(value) ?? 0;
+  return 0;
+}

@@ -1,0 +1,682 @@
+"""Versioned FastAPI adapter over the existing authentication and meal domains."""
+
+from collections.abc import Mapping
+from contextlib import asynccontextmanager
+from dataclasses import fields, is_dataclass
+from datetime import date, datetime, timedelta, timezone
+from collections.abc import Callable
+from decimal import Decimal
+import hashlib
+import ipaddress
+import json
+import os
+from pathlib import Path
+import re
+import sqlite3
+from typing import Annotated, Literal
+from zoneinfo import ZoneInfo
+
+from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response, WebSocket, WebSocketDisconnect
+from fastapi.encoders import jsonable_encoder
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
+
+from backend.api.models import (
+    AuthInput,
+    DailyTotalsOut,
+    DeviceInput,
+    DeviceOut,
+    ErrorOut,
+    EventOut,
+    EventResolutionInput,
+    GoalsInput,
+    GoalsOut,
+    HealthOut,
+    IngredientOut,
+    MealDeleteInput,
+    MealEditInput,
+    MealSaveInput,
+    ObservationInput,
+    RegistrationInput,
+    RegistrationOut,
+    SavedMealOut,
+    SessionInvalidateInput,
+    SessionStartInput,
+    SnapshotOut,
+    TareInput,
+    TokenOut,
+    UserOut,
+)
+from backend.auth.contracts import AuthInputError, AuthenticatedUser, AuthenticationError, RegistrationConflict
+from backend.auth.service import AuthService
+from backend.goals.service import GoalService, validate_timezone_name
+from backend.meals.contracts import (
+    DatabaseModeError,
+    DomainValidationError,
+    DetectionFrame,
+    IdempotencyConflict,
+    MealObservation,
+    OwnershipError,
+    RevisionConflict,
+    SourceMode,
+)
+from backend.meals.service import MealService
+from computer_vision.acquisition.contracts import ObservationValidationError, parse_weight_json
+from computer_vision.acquisition.contracts import WeightObservation
+from computer_vision.detection.contracts import Detection
+from backend.api.rate_limit import LoginThrottle
+
+
+_API_PREFIX = "/api/v1"
+_BODY_LIMIT = 1_048_576
+_REVISION_IN_ERROR = re.compile(r"current revision is (\d+)")
+_BEARER = HTTPBearer(auto_error=False)
+_UTC = timezone.utc
+
+
+def _default_database_path() -> Path:
+    base = Path(os.environ.get("LOCALAPPDATA") or (Path.home() / "AppData" / "Local"))
+    return base / "SmartNutri" / "smartnutri-production.sqlite3"
+
+
+def _to_payload(value):
+    if is_dataclass(value) and not isinstance(value, type):
+        return {field.name: _to_payload(getattr(value, field.name)) for field in fields(value)}
+    if isinstance(value, Mapping):
+        return {str(key): _to_payload(item) for key, item in value.items()}
+    if isinstance(value, (tuple, list)):
+        return [_to_payload(item) for item in value]
+    if isinstance(value, Decimal):
+        return float(value)
+    if isinstance(value, datetime):
+        return value.isoformat().replace("+00:00", "Z")
+    if isinstance(value, date):
+        return value.isoformat()
+    return value
+
+
+class RequestBodyLimit:
+    """Bound JSON and other HTTP request bodies, including chunked requests."""
+
+    def __init__(self, app: ASGIApp, maximum_bytes: int = _BODY_LIMIT) -> None:
+        self.app = app
+        self.maximum_bytes = maximum_bytes
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+        declared = next(
+            (value for key, value in scope.get("headers", ()) if key.lower() == b"content-length"),
+            None,
+        )
+        if declared is not None:
+            try:
+                if int(declared) > self.maximum_bytes:
+                    await JSONResponse(
+                        {"code": "request_too_large", "message": "Request body exceeds the size limit."},
+                        status_code=413,
+                    )(scope, receive, send)
+                    return
+            except ValueError:
+                await JSONResponse(
+                    {"code": "invalid_content_length", "message": "Content-Length is invalid."},
+                    status_code=400,
+                )(scope, receive, send)
+                return
+        size = 0
+        response_started = False
+
+        async def limited_receive() -> Message:
+            nonlocal size
+            message = await receive()
+            if message["type"] == "http.request":
+                size += len(message.get("body", b""))
+                if size > self.maximum_bytes:
+                    raise _RequestTooLarge
+            return message
+
+        async def tracked_send(message: Message) -> None:
+            nonlocal response_started
+            if message["type"] == "http.response.start":
+                response_started = True
+            await send(message)
+
+        try:
+            await self.app(scope, limited_receive, tracked_send)
+        except _RequestTooLarge:
+            if not response_started:
+                await JSONResponse(
+                    {"code": "request_too_large", "message": "Request body exceeds the size limit."},
+                    status_code=413,
+                )(scope, receive, send)
+
+
+class _RequestTooLarge(Exception):
+    pass
+
+
+class _TrustedSourceUnavailable(Exception):
+    pass
+
+
+def _is_loopback(host: str | None) -> bool:
+    if host is None:
+        return False
+    if host.casefold() == "localhost":
+        return True
+    try:
+        return ipaddress.ip_address(host).is_loopback
+    except ValueError:
+        return False
+
+
+def _error(code: str, message: str, status: int, *, current_revision: int | None = None):
+    payload = ErrorOut(code=code, message=message, current_revision=current_revision)
+    headers = {"WWW-Authenticate": "Bearer"} if status == 401 else None
+    return JSONResponse(jsonable_encoder(payload), status_code=status, headers=headers)
+
+
+def _weight(value) -> WeightObservation:
+    try:
+        return parse_weight_json(value.model_dump_json())
+    except ObservationValidationError as exc:
+        raise DomainValidationError("weight observation violates the acquisition contract") from exc
+
+
+def _frame(value, source_mode: SourceMode) -> DetectionFrame:
+    detections = tuple(Detection(**item.model_dump()) for item in value.detections)
+    return DetectionFrame(
+        camera_id=value.camera_id,
+        boot_id=value.boot_id,
+        sequence=value.sequence,
+        frame_id=value.frame_id,
+        captured_at=value.captured_at,
+        width=value.width,
+        height=value.height,
+        quality_status=value.quality_status,
+        source_mode=source_mode,
+        detections=detections,
+    )
+
+
+def _timezone_today(timezone_name: str) -> date:
+    timezone_name = validate_timezone_name(timezone_name)
+    if timezone_name == "UTC":
+        tz = _UTC
+    elif re.fullmatch(r"[+-]\d{2}:\d{2}", timezone_name):
+        sign = 1 if timezone_name[0] == "+" else -1
+        hours, minutes = (int(part) for part in timezone_name[1:].split(":"))
+        tz = timezone(sign * timedelta(hours=hours, minutes=minutes))
+    else:
+        tz = ZoneInfo(timezone_name)
+    return datetime.now(tz).date()
+
+
+def create_app(
+    database_path: str | Path | None = None,
+    *,
+    source_mode: SourceMode = "production",
+    allow_insecure_test_transport: bool = False,
+    login_throttle: LoginThrottle | None = None,
+    session_ttl_seconds: int = 12 * 60 * 60,
+    auth_clock: Callable[[], datetime] | None = None,
+) -> FastAPI:
+    """Create an API instance; fixture mode is an explicit, separate test database."""
+    if source_mode not in {"production", "fixture"}:
+        raise ValueError("source_mode must be production or fixture")
+    path = Path(database_path) if database_path is not None and str(database_path) != ":memory:" else database_path
+    if path is None:
+        path = _default_database_path()
+    if str(path) == ":memory:":
+        raise ValueError("API services share one SQLite file; an in-memory path is not supported")
+    path = Path(path).expanduser().absolute()
+    if source_mode == "fixture" and not any(token in path.stem.casefold() for token in ("fixture", "test")):
+        raise ValueError("fixture API databases must be explicitly named fixture or test")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    auth = AuthService(
+        path,
+        source_mode=source_mode,
+        session_ttl_seconds=session_ttl_seconds,
+        clock=auth_clock,
+    )
+    meals = MealService(path, source_mode=source_mode)
+    goals = GoalService(path, source_mode=source_mode)
+    limiter = login_throttle or LoginThrottle()
+
+    @asynccontextmanager
+    async def lifespan(_app: FastAPI):
+        try:
+            yield
+        finally:
+            goals.close()
+            meals.close()
+            auth.close()
+
+    app = FastAPI(
+        title="SmartNutri Local API",
+        version="1.0.0",
+        description="Authenticated loopback API over the SmartNutri domain services.",
+        lifespan=lifespan,
+    )
+    app.add_middleware(RequestBodyLimit)
+    app.state.database_path = path
+    app.state.source_mode = source_mode
+    app.state.allow_insecure_test_transport = allow_insecure_test_transport
+    app.state.auth = auth
+    app.state.meals = meals
+    app.state.goals = goals
+    app.state.login_throttle = limiter
+
+    @app.middleware("http")
+    async def require_safe_transport(request: Request, call_next):
+        if request.url.scheme != "https":
+            host = request.client.host if request.client else None
+            if not _is_loopback(host) and not (
+                allow_insecure_test_transport and host in {"testclient", "10.0.2.2"}
+            ):
+                return _error("https_required", "TLS is required outside loopback test transport.", 426)
+        return await call_next(request)
+
+    async def principal(
+        credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(_BEARER)],
+    ) -> AuthenticatedUser:
+        if credentials is None or credentials.scheme.casefold() != "bearer":
+            raise AuthenticationError("invalid credentials")
+        return auth.current_user(credentials.credentials)
+
+    Principal = Annotated[AuthenticatedUser, Depends(principal)]
+
+    @app.exception_handler(AuthenticationError)
+    async def authentication_error(_request: Request, _exc: AuthenticationError):
+        return _error("unauthorized", "Invalid or expired credentials.", 401)
+
+    @app.exception_handler(AuthInputError)
+    async def auth_input_error(_request: Request, _exc: AuthInputError):
+        return _error("invalid_auth_input", "Authentication input is invalid.", 422)
+
+    @app.exception_handler(OwnershipError)
+    async def ownership_error(_request: Request, _exc: OwnershipError):
+        return _error("not_found", "The requested resource was not found.", 404)
+
+    @app.exception_handler(RevisionConflict)
+    async def revision_conflict(_request: Request, exc: RevisionConflict):
+        match = _REVISION_IN_ERROR.search(str(exc))
+        return _error(
+            "revision_conflict",
+            "The resource changed; reload its current state before retrying.",
+            409,
+            current_revision=None if match is None else int(match.group(1)),
+        )
+
+    @app.exception_handler(IdempotencyConflict)
+    async def idempotency_conflict(_request: Request, _exc: IdempotencyConflict):
+        return _error("idempotency_conflict", "The request identifier conflicts with prior content.", 409)
+
+    @app.exception_handler(DomainValidationError)
+    async def domain_validation_error(_request: Request, _exc: DomainValidationError):
+        return _error("domain_validation", "The command violates the domain contract.", 422)
+
+    @app.exception_handler(DatabaseModeError)
+    async def database_mode_error(_request: Request, _exc: DatabaseModeError):
+        return _error("database_mode_conflict", "The database mode does not match this service.", 409)
+
+    @app.exception_handler(_TrustedSourceUnavailable)
+    async def trusted_source_unavailable(_request: Request, _exc: _TrustedSourceUnavailable):
+        return _error("source_unavailable", "No trusted live scale and camera adapter is configured.", 503)
+
+    @app.exception_handler(sqlite3.IntegrityError)
+    async def integrity_error(_request: Request, _exc: sqlite3.IntegrityError):
+        return _error("integrity_conflict", "The operation conflicts with existing data.", 409)
+
+    @app.exception_handler(RequestValidationError)
+    async def request_validation_error(_request: Request, _exc: RequestValidationError):
+        # Never echo submitted input: invalid requests can contain credentials.
+        return _error("invalid_request", "Request validation failed.", 422)
+
+    @app.exception_handler(HTTPException)
+    async def http_error(_request: Request, exc: HTTPException):
+        if exc.status_code == 401:
+            return _error("unauthorized", "Invalid or expired credentials.", 401)
+        return _error("http_error", "The request could not be completed.", exc.status_code)
+
+    @app.exception_handler(Exception)
+    async def unexpected_error(_request: Request, _exc: Exception):
+        return _error("internal_error", "The service could not complete the request.", 500)
+
+    @app.get(f"{_API_PREFIX}/health", response_model=HealthOut, tags=["system"])
+    def health() -> HealthOut:
+        return HealthOut(
+            api="available",
+            mode=source_mode,
+            host="loopback",
+            camera="not_configured",
+            scale="not_configured",
+            detector="not_configured",
+        )
+
+    @app.post(
+        f"{_API_PREFIX}/auth/register",
+        response_model=RegistrationOut,
+        status_code=202,
+        tags=["authentication"],
+    )
+    def register(body: RegistrationInput) -> RegistrationOut:
+        try:
+            auth.register(body.email, body.password)
+        except RegistrationConflict:
+            # Same status and message for new and existing addresses.
+            pass
+        return RegistrationOut(message="If registration can be completed, sign in to continue.")
+
+    def _throttle_keys(email: str, source: str) -> tuple[str, str]:
+        account_hash = hashlib.sha256(email.strip().casefold().encode("utf-8", errors="replace")).hexdigest()
+        source_hash = hashlib.sha256((source or "unknown").encode("utf-8", errors="replace")).hexdigest()
+        return f"account:{account_hash}", f"source:{source_hash}"
+
+    @app.post(f"{_API_PREFIX}/auth/login", response_model=TokenOut, tags=["authentication"])
+    def login(body: AuthInput, request: Request) -> TokenOut:
+        source = request.client.host if request.client else "unknown"
+        keys = _throttle_keys(body.email, source)
+        retry_after = max((value or 0 for key in keys if (value := limiter.retry_after(key)) is not None), default=0)
+        if retry_after:
+            return JSONResponse(
+                {"code": "login_throttled", "message": "Login is temporarily unavailable."},
+                status_code=429,
+                headers={"Retry-After": str(retry_after)},
+            )  # type: ignore[return-value]
+        try:
+            session = auth.login(body.email, body.password)
+        except AuthenticationError:
+            for key in keys:
+                limiter.fail(key)
+            raise
+        for key in keys:
+            limiter.succeed(key)
+        return TokenOut(
+            access_token=session.access_token,
+            token_type=session.token_type,
+            expires_at=session.expires_at,
+            user=UserOut(user_id=session.user.user_id, email=session.user.email),
+        )
+
+    @app.get(f"{_API_PREFIX}/auth/me", response_model=UserOut, tags=["authentication"])
+    def me(user: Principal) -> UserOut:
+        return UserOut(user_id=user.user_id, email=user.email)
+
+    @app.post(f"{_API_PREFIX}/auth/logout", status_code=204, tags=["authentication"])
+    def logout(user: Principal, credentials: Annotated[HTTPAuthorizationCredentials, Depends(_BEARER)]) -> Response:
+        del user
+        auth.logout(credentials.credentials)
+        return Response(status_code=204)
+
+    @app.get(f"{_API_PREFIX}/devices", response_model=list[DeviceOut], tags=["devices"])
+    def list_devices(user: Principal) -> list[DeviceOut]:
+        return [DeviceOut(device_id=item, state="registered_offline") for item in meals.registered_devices(user.user_id)]
+
+    @app.post(f"{_API_PREFIX}/devices", response_model=DeviceOut, tags=["devices"])
+    def register_device(body: DeviceInput, user: Principal) -> DeviceOut:
+        meals.register_device(user.user_id, body.device_id)
+        return DeviceOut(device_id=body.device_id, state="registered_offline")
+
+    def _goals_out(user_id: str) -> GoalsOut:
+        item = goals.get(user_id)
+        return GoalsOut(
+            user_id=item.user_id,
+            configured=item.configured,
+            timezone_name=item.timezone_name,
+            energy_kcal=item.targets["energy_kcal"],
+            protein_g=item.targets["protein_g"],
+            carbohydrate_g=item.targets["carbohydrate_g"],
+            fat_g=item.targets["fat_g"],
+            fiber_g=item.targets["fiber_g"],
+            sodium_mg=item.targets["sodium_mg"],
+            updated_at=item.updated_at,
+        )
+
+    @app.get(f"{_API_PREFIX}/goals", response_model=GoalsOut, tags=["goals"])
+    def get_goals(user: Principal) -> GoalsOut:
+        return _goals_out(user.user_id)
+
+    @app.put(f"{_API_PREFIX}/goals", response_model=GoalsOut, tags=["goals"])
+    def put_goals(body: GoalsInput, user: Principal) -> GoalsOut:
+        goals.set(
+            user.user_id,
+            {
+                "energy_kcal": body.energy_kcal,
+                "protein_g": body.protein_g,
+                "carbohydrate_g": body.carbohydrate_g,
+                "fat_g": body.fat_g,
+                "fiber_g": body.fiber_g,
+                "sodium_mg": body.sodium_mg,
+            },
+            body.timezone_name,
+        )
+        return _goals_out(user.user_id)
+
+    @app.get(f"{_API_PREFIX}/catalog", tags=["nutrition"])
+    def catalog(
+        user: Principal,
+        query: Annotated[str, Query(max_length=96)] = "",
+        limit: Annotated[int, Query(ge=1, le=100)] = 50,
+    ) -> list[dict[str, object]]:
+        del user
+        return jsonable_encoder(_to_payload(meals.catalog(query=query, limit=limit)))
+
+    @app.post(f"{_API_PREFIX}/sessions", response_model=SnapshotOut, tags=["sessions"])
+    def start_session(body: SessionStartInput, user: Principal) -> SnapshotOut:
+        snapshot = meals.start_session(
+            user.user_id,
+            body.device_id,
+            body.session_id,
+            source_mode=source_mode,
+            idempotency_key=body.idempotency_key,
+            started_at=body.started_at,
+            taxonomy_version=body.taxonomy_version,
+        )
+        return SnapshotOut.model_validate(_to_payload(snapshot))
+
+    @app.get(f"{_API_PREFIX}/sessions/current", response_model=SnapshotOut | None, tags=["sessions"])
+    def current_session(user: Principal) -> SnapshotOut | None:
+        snapshot = meals.current_session(user.user_id)
+        return None if snapshot is None else SnapshotOut.model_validate(_to_payload(snapshot))
+
+    @app.get(f"{_API_PREFIX}/sessions/{{session_id}}", response_model=SnapshotOut, tags=["sessions"])
+    def session_snapshot(session_id: str, user: Principal) -> SnapshotOut:
+        return SnapshotOut.model_validate(_to_payload(meals.snapshot(user.user_id, session_id)))
+
+    @app.post(f"{_API_PREFIX}/sessions/{{session_id}}/tare", response_model=SnapshotOut, tags=["sessions"])
+    def tare(session_id: str, body: TareInput, user: Principal) -> SnapshotOut:
+        if source_mode == "production":
+            raise _TrustedSourceUnavailable
+        result = meals.acknowledge_tare(
+            user.user_id,
+            session_id,
+            event_id=body.event_id,
+            idempotency_key=body.idempotency_key,
+            expected_revision=body.expected_revision,
+            weight=_weight(body.weight),
+            empty_plate_verified=body.empty_plate_verified,
+            tare_acknowledged=body.tare_acknowledged,
+        )
+        return SnapshotOut.model_validate(_to_payload(result))
+
+    @app.post(f"{_API_PREFIX}/sessions/{{session_id}}/observations", response_model=SnapshotOut, tags=["sessions"])
+    def observation(session_id: str, body: ObservationInput, user: Principal) -> SnapshotOut:
+        if source_mode == "production":
+            raise _TrustedSourceUnavailable
+        result = meals.apply_observation(
+            MealObservation(
+                event_id=body.event_id,
+                idempotency_key=body.idempotency_key,
+                user_id=user.user_id,
+                device_id=body.device_id,
+                session_id=session_id,
+                expected_revision=body.expected_revision,
+                source_mode=source_mode,
+                before_weight=_weight(body.before_weight),
+                capture_weights=tuple(_weight(item) for item in body.capture_weights),
+                after_weight=_weight(body.after_weight),
+                before_frames=tuple(_frame(item, source_mode) for item in body.before_frames),
+                after_frames=tuple(_frame(item, source_mode) for item in body.after_frames),
+            )
+        )
+        return SnapshotOut.model_validate(_to_payload(result))
+
+    @app.post(f"{_API_PREFIX}/sessions/{{session_id}}/events/{{event_id}}/resolution", response_model=SnapshotOut, tags=["sessions"])
+    def resolve_event(session_id: str, event_id: str, body: EventResolutionInput, user: Principal) -> SnapshotOut:
+        result = meals.resolve_event(
+            user.user_id,
+            session_id,
+            event_id,
+            body.food_id,
+            resolution_id=body.resolution_id,
+            idempotency_key=body.idempotency_key,
+            expected_revision=body.expected_revision,
+            resolved_at=body.resolved_at,
+        )
+        return SnapshotOut.model_validate(_to_payload(result))
+
+    @app.post(f"{_API_PREFIX}/sessions/{{session_id}}/invalidate", response_model=SnapshotOut, tags=["sessions"])
+    def invalidate(session_id: str, body: SessionInvalidateInput, user: Principal) -> SnapshotOut:
+        result = meals.invalidate_session(
+            user.user_id,
+            session_id,
+            event_id=body.event_id,
+            idempotency_key=body.idempotency_key,
+            expected_revision=body.expected_revision,
+            reason=body.reason,
+            occurred_at=body.occurred_at,
+        )
+        return SnapshotOut.model_validate(_to_payload(result))
+
+    @app.get(f"{_API_PREFIX}/sessions/{{session_id}}/events", response_model=list[EventOut], tags=["sessions"])
+    def events(
+        session_id: str,
+        user: Principal,
+        after_revision: Annotated[int, Query(ge=0)] = 0,
+        limit: Annotated[int, Query(ge=1, le=256)] = 100,
+    ) -> list[EventOut]:
+        result = meals.event_history(user.user_id, session_id, after_revision=after_revision, limit=limit)
+        return [EventOut.model_validate(_to_payload(item)) for item in result]
+
+    @app.post(f"{_API_PREFIX}/sessions/{{session_id}}/save", response_model=SavedMealOut, tags=["meals"])
+    def save_meal(session_id: str, body: MealSaveInput, user: Principal) -> SavedMealOut:
+        saved = meals.save_meal(
+            user.user_id,
+            session_id,
+            save_id=body.save_id,
+            idempotency_key=body.idempotency_key,
+            expected_revision=body.expected_revision,
+            saved_at=body.saved_at,
+            timezone_name=body.timezone_name,
+        )
+        return SavedMealOut.model_validate(_to_payload(saved))
+
+    @app.get(f"{_API_PREFIX}/meals/{{meal_id}}", response_model=SavedMealOut, tags=["meals"])
+    def meal_detail(meal_id: str, user: Principal) -> SavedMealOut:
+        return SavedMealOut.model_validate(_to_payload(meals.saved_meal(user.user_id, meal_id)))
+
+    @app.patch(f"{_API_PREFIX}/meals/{{meal_id}}", response_model=SavedMealOut, tags=["meals"])
+    def edit_meal(meal_id: str, body: MealEditInput, user: Principal) -> SavedMealOut:
+        saved = meals.edit_meal(
+            user.user_id,
+            meal_id,
+            body.ingredients_g,
+            correction_id=body.correction_id,
+            idempotency_key=body.idempotency_key,
+            expected_revision=body.expected_revision,
+            edited_at=body.edited_at,
+        )
+        return SavedMealOut.model_validate(_to_payload(saved))
+
+    @app.delete(f"{_API_PREFIX}/meals/{{meal_id}}", response_model=SavedMealOut, tags=["meals"])
+    def delete_meal(meal_id: str, body: MealDeleteInput, user: Principal) -> SavedMealOut:
+        saved = meals.delete_meal(
+            user.user_id,
+            meal_id,
+            deletion_id=body.deletion_id,
+            idempotency_key=body.idempotency_key,
+            expected_revision=body.expected_revision,
+            deleted_at=body.deleted_at,
+        )
+        return SavedMealOut.model_validate(_to_payload(saved))
+
+    @app.get(f"{_API_PREFIX}/diary", response_model=list[SavedMealOut], tags=["diary"])
+    def diary(
+        user: Principal,
+        limit: Annotated[int, Query(ge=1, le=100)] = 50,
+        offset: Annotated[int, Query(ge=0, le=100000)] = 0,
+    ) -> list[SavedMealOut]:
+        return [SavedMealOut.model_validate(_to_payload(item)) for item in meals.meal_history(user.user_id, limit=limit, offset=offset)]
+
+    @app.get(f"{_API_PREFIX}/diary/daily", response_model=DailyTotalsOut, tags=["diary"])
+    def daily_summary(
+        user: Principal,
+        local_day: date | None = None,
+        timezone_name: Annotated[str | None, Query(alias="timezone", max_length=64)] = None,
+    ) -> DailyTotalsOut:
+        name = validate_timezone_name(timezone_name or goals.get(user.user_id).timezone_name)
+        day = local_day or _timezone_today(name)
+        return DailyTotalsOut.model_validate(_to_payload(meals.daily_totals(user.user_id, day, name)))
+
+    @app.websocket(f"{_API_PREFIX}/ws/sessions/{{session_id}}")
+    async def session_socket(websocket: WebSocket, session_id: str) -> None:
+        if websocket.url.scheme != "wss":
+            host = websocket.client.host if websocket.client else None
+            if not _is_loopback(host) and not (
+                allow_insecure_test_transport and host in {"testclient", "10.0.2.2"}
+            ):
+                await websocket.close(code=4403, reason="secure transport required")
+                return
+        authorization = websocket.headers.get("authorization", "")
+        scheme, _, token = authorization.partition(" ")
+        if scheme.casefold() != "bearer" or not token:
+            await websocket.close(code=4401, reason="authentication required")
+            return
+        try:
+            user = auth.current_user(token)
+            snapshot = meals.snapshot(user.user_id, session_id)
+        except AuthenticationError:
+            await websocket.close(code=4401, reason="invalid credentials")
+            return
+        except OwnershipError:
+            await websocket.close(code=4404, reason="session not found")
+            return
+        await websocket.accept()
+        last_revision = snapshot.revision
+        await websocket.send_json(
+            {"type": "snapshot", "revision": snapshot.revision, "data": _to_payload(snapshot)}
+        )
+        try:
+            while True:
+                auth.current_user(token)
+                batch = meals.event_history(
+                    user.user_id, session_id, after_revision=last_revision, limit=128
+                )
+                for event in batch:
+                    await websocket.send_json(
+                        {"type": "event", "revision": event.revision, "data": _to_payload(event)}
+                    )
+                    last_revision = event.revision
+                if len(batch) < 128:
+                    latest = meals.snapshot(user.user_id, session_id)
+                    if latest.revision > last_revision:
+                        await websocket.send_json(
+                            {"type": "snapshot", "revision": latest.revision, "data": _to_payload(latest)}
+                        )
+                        last_revision = latest.revision
+                import asyncio
+
+                await asyncio.sleep(0.25)
+        except WebSocketDisconnect:
+            return
+        except (AuthenticationError, OwnershipError):
+            await websocket.close(code=4401, reason="session no longer available")
+
+    return app
+
+
+__all__ = ["create_app"]

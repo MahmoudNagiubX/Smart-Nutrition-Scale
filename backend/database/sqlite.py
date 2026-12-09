@@ -11,7 +11,7 @@ from typing import Iterator
 from backend.meals.contracts import DatabaseModeError, DomainValidationError, SourceMode
 
 
-_SCHEMA_VERSION = 2
+_SCHEMA_VERSION = 3
 
 
 class SQLiteStore:
@@ -95,6 +95,17 @@ class SQLiteStore:
                 );
                 CREATE INDEX IF NOT EXISTS auth_sessions_user_expiry
                     ON auth_sessions(user_id, expires_at);
+                CREATE TABLE IF NOT EXISTS user_goals (
+                    user_id TEXT PRIMARY KEY REFERENCES users(user_id) ON DELETE CASCADE,
+                    timezone_name TEXT NOT NULL,
+                    energy_kcal TEXT,
+                    protein_g TEXT,
+                    carbohydrate_g TEXT,
+                    fat_g TEXT,
+                    fiber_g TEXT,
+                    sodium_mg TEXT,
+                    updated_at TEXT NOT NULL
+                );
                 CREATE TABLE IF NOT EXISTS devices (
                     device_id TEXT PRIMARY KEY,
                     owner_user_id TEXT NOT NULL REFERENCES users(user_id),

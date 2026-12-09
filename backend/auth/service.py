@@ -19,6 +19,7 @@ from backend.auth.contracts import (
     TokenSession,
 )
 from backend.database.sqlite import SQLiteStore
+from backend.meals.contracts import SourceMode
 
 
 _UTC = timezone.utc
@@ -128,6 +129,7 @@ class AuthService:
         *,
         session_ttl_seconds: int = _DEFAULT_SESSION_TTL_SECONDS,
         clock: Callable[[], datetime] | None = None,
+        source_mode: SourceMode = "production",
     ) -> None:
         if (
             isinstance(session_ttl_seconds, bool)
@@ -136,7 +138,7 @@ class AuthService:
             or session_ttl_seconds > _MAX_SESSION_TTL_SECONDS
         ):
             raise AuthInputError("session lifetime must be between 1 second and 30 days")
-        self._store = SQLiteStore(database_path, source_mode="production")
+        self._store = SQLiteStore(database_path, source_mode=source_mode)
         self._session_ttl_seconds = session_ttl_seconds
         self._clock = clock or (lambda: datetime.now(_UTC))
         self._dummy_salt = secrets.token_bytes(_SCRYPT_SALT_BYTES)
