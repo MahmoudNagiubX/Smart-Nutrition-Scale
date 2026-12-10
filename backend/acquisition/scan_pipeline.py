@@ -1,0 +1,324 @@
+"""Explicitly started scale-to-camera-to-meal event orchestration."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, replace
+import math
+import time
+from typing import Callable, Literal
+from uuid import uuid4
+
+from backend.meals.contracts import DetectionFrame, MealObservation, MealSnapshot
+from backend.meals.service import MealService
+from computer_vision.acquisition.contracts import WeightObservation
+from computer_vision.acquisition.sources import FrameSource, ScaleSource, SourceError
+from computer_vision.detection.contracts import Detection, Detector
+from computer_vision.preprocessing.decode import FramePacket
+from computer_vision.preprocessing.pipeline import (
+    FreshnessGuard,
+    ProcessingConfig,
+    process_frame,
+)
+
+
+SourceMode = Literal["fixture", "production"]
+
+
+class ScanPipelineError(RuntimeError):
+    """The local acquisition pipeline cannot safely continue this scan."""
+
+
+@dataclass(frozen=True, slots=True)
+class ScanHealth:
+    active: bool
+    session_id: str | None
+    camera_id: str | None
+    last_weight_sequence: int | None
+    error_code: str | None
+
+
+class MealScanPipeline:
+    """Fuse validated serial weights and fresh camera bursts through MealService.
+
+    Construction is inert. ``start`` explicitly opens the configured sources
+    after the meal session has been tared. The scale source must report a
+    calibrated, stable, host-timestamped reading; raw diagnostic counts never
+    enter the meal domain. The camera is held only for this active scan session.
+    """
+
+    def __init__(
+        self,
+        scale_source: ScaleSource,
+        frame_source: FrameSource,
+        detector: Detector,
+        meal_service: MealService,
+        *,
+        processing: ProcessingConfig | None = None,
+        source_mode: SourceMode,
+        burst_frames: int = 3,
+        max_source_reads: int = 64,
+        monotonic_ns: Callable[[], int] = time.monotonic_ns,
+        freshness_guard: FreshnessGuard | None = None,
+    ) -> None:
+        if source_mode not in {"fixture", "production"}:
+            raise ValueError("source_mode must be fixture or production")
+        if isinstance(burst_frames, bool) or not isinstance(burst_frames, int) or not 2 <= burst_frames <= 5:
+            raise ValueError("burst_frames must be in [2, 5]")
+        if isinstance(max_source_reads, bool) or not isinstance(max_source_reads, int) or not 2 <= max_source_reads <= 4096:
+            raise ValueError("max_source_reads must be in [2, 4096]")
+        self._scale_source = scale_source
+        self._frame_source = frame_source
+        self._detector = detector
+        self._meal_service = meal_service
+        self._processing = processing or ProcessingConfig()
+        self._source_mode = source_mode
+        self._burst_frames = burst_frames
+        self._max_source_reads = max_source_reads
+        self._monotonic_ns = monotonic_ns
+        self._freshness = freshness_guard or FreshnessGuard()
+        self._user_id: str | None = None
+        self._session_id: str | None = None
+        self._camera_id: str | None = None
+        self._camera_boot_id: str | None = None
+        self._baseline_weight: WeightObservation | None = None
+        self._baseline_frames: tuple[DetectionFrame, ...] = ()
+        self._last_weight_sequence: int | None = None
+        self._expected_weight_boot: str | None = None
+        self._active = False
+        self._used = False
+        self._error_code: str | None = None
+
+    @property
+    def health(self) -> ScanHealth:
+        return ScanHealth(
+            active=self._active,
+            session_id=self._session_id,
+            camera_id=self._camera_id,
+            last_weight_sequence=self._last_weight_sequence,
+            error_code=self._error_code,
+        )
+
+    def start(self, user_id: str, session_id: str) -> MealSnapshot:
+        """Open both configured sources and arm a fresh pre-event frame burst."""
+        if self._active or self._used:
+            raise ScanPipelineError("a scan pipeline instance can be started only once")
+        snapshot = self._meal_service.snapshot(user_id, session_id)
+        if snapshot.source_mode != self._source_mode:
+            raise ScanPipelineError("meal session source mode does not match the pipeline")
+        if snapshot.status != "ready" or not snapshot.tare_acknowledged:
+            raise ScanPipelineError("scan requires a ready session with an acknowledged empty-plate tare")
+        self._used = True
+        self._user_id = user_id
+        self._session_id = session_id
+        self._expected_weight_boot = snapshot.latest_boot_id
+        self._camera_boot_id = uuid4().hex
+        scale_open = False
+        frame_open = False
+        try:
+            self._scale_source.open()
+            scale_open = True
+            self._frame_source.open()
+            frame_open = True
+            baseline = self._read_stable_weight()
+            if baseline.device_id != snapshot.device_id:
+                raise ScanPipelineError("scale source device does not match the meal session")
+            if self._expected_weight_boot is not None and baseline.boot_id != self._expected_weight_boot:
+                raise ScanPipelineError("scale boot changed after tare; start a new meal session")
+            if baseline.sequence <= snapshot.latest_weight_sequence:
+                raise ScanPipelineError("scale source replayed a reading at or before the acknowledged tare")
+            self._baseline_weight = baseline
+            self._baseline_frames = self._capture_burst(f"{session_id}-baseline")
+            self._active = True
+            return snapshot
+        except Exception as exc:
+            self._error_code = "scan_start_failed"
+            if frame_open:
+                try:
+                    self._frame_source.close()
+                except Exception:
+                    pass
+            if scale_open:
+                try:
+                    self._scale_source.close()
+                except Exception:
+                    pass
+            if isinstance(exc, (ScanPipelineError, SourceError)):
+                raise
+            raise ScanPipelineError("scan could not be armed with fresh calibrated weight and camera data") from exc
+
+    def process_next_change(
+        self, *, hand_clear_confirmed: Callable[[], bool]
+    ) -> MealSnapshot | None:
+        """Capture one stable weight change, run detector bursts, and commit it.
+
+        ``hand_clear_confirmed`` is queried after stable changed weights and
+        before post-event capture. A false result fails closed and releases both
+        sources; the caller must not infer hand clearance from detector output.
+        """
+        if not self._active or self._user_id is None or self._session_id is None:
+            raise ScanPipelineError("start an explicit scan session before processing weight changes")
+        if not callable(hand_clear_confirmed):
+            raise ValueError("hand_clear_confirmed must be a callable checked at capture time")
+        baseline = self._baseline_weight
+        before_frames = self._baseline_frames
+        if baseline is None or len(before_frames) < 2:
+            raise ScanPipelineError("scan has no valid baseline weight and frame burst")
+
+        try:
+            first_change: WeightObservation | None = None
+            baseline_grams = self._weight_grams(baseline)
+            for _ in range(self._max_source_reads):
+                candidate = self._read_stable_weight()
+                if self._weight_grams(candidate) != baseline_grams:
+                    first_change = candidate
+                    break
+            if first_change is None:
+                return None
+
+            capture_weights = [first_change]
+            capture_weights.append(self._read_stable_weight())
+            hand_clear = hand_clear_confirmed()
+            if not isinstance(hand_clear, bool) or not hand_clear:
+                self._error_code = "hand_clear_not_confirmed"
+                self.close()
+                raise ScanPipelineError("post-event capture stopped because hand clearance was not confirmed")
+
+            event_id = f"capture-{uuid4().hex}"
+            idempotency_key = f"capture-{uuid4().hex}"
+            after_frames = self._capture_burst(event_id)
+            after_weight = self._read_stable_weight()
+            current = self._meal_service.snapshot(self._user_id, self._session_id)
+            observation = MealObservation(
+                event_id=event_id,
+                idempotency_key=idempotency_key,
+                user_id=self._user_id,
+                device_id=baseline.device_id,
+                session_id=self._session_id,
+                expected_revision=current.revision,
+                source_mode=self._source_mode,
+                before_weight=baseline,
+                capture_weights=tuple(capture_weights),
+                after_weight=after_weight,
+                before_frames=before_frames,
+                after_frames=after_frames,
+            )
+            result = self._meal_service.apply_observation(observation)
+            if result.status != "ready":
+                self._error_code = "meal_review_required"
+                self.close()
+                return result
+            self._baseline_weight = after_weight
+            try:
+                self._baseline_frames = self._capture_burst(f"{self._session_id}-baseline")
+            except Exception:
+                self._error_code = "scan_rearm_failed"
+                self.close()
+            return result
+        except Exception as exc:
+            if self._active:
+                self._error_code = self._error_code or "scan_event_failed"
+                try:
+                    self.close()
+                except Exception:
+                    pass
+            if isinstance(exc, (ScanPipelineError, SourceError)):
+                raise
+            raise ScanPipelineError("weight event was not committed by the meal domain") from exc
+
+    def _read_stable_weight(self) -> WeightObservation:
+        for _ in range(self._max_source_reads):
+            weight = self._scale_source.read()
+            if not isinstance(weight, WeightObservation):
+                raise ScanPipelineError("scale source returned an unsupported observation")
+            if weight.status != "ok" or weight.error is not None:
+                raise ScanPipelineError("scale source reported an error observation")
+            if weight.calibration_status != "valid" or weight.calibrated_grams is None:
+                raise ScanPipelineError("scale calibration is missing or invalid; raw counts cannot enter meal fusion")
+            if weight.tare_status != "tared":
+                raise ScanPipelineError("scale reading is not referenced to the acknowledged session tare")
+            if self._expected_weight_boot is not None and weight.boot_id != self._expected_weight_boot:
+                raise ScanPipelineError("scale boot identity changed during the active meal session")
+            if self._last_weight_sequence is not None and weight.sequence <= self._last_weight_sequence:
+                raise ScanPipelineError("scale sequence did not advance")
+            self._last_weight_sequence = weight.sequence
+            if weight.stability_state == "stale":
+                raise ScanPipelineError("scale reading is stale")
+            if weight.stability_state != "stable":
+                continue
+            self._weight_grams(weight)
+            return weight
+        raise ScanPipelineError("no calibrated stable scale reading arrived within the bounded read window")
+
+    @staticmethod
+    def _weight_grams(weight: WeightObservation) -> float:
+        value = weight.calibrated_grams
+        if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
+            raise ScanPipelineError("scale weight must be a finite calibrated value")
+        return float(value)
+
+    def _capture_burst(self, event_id: str) -> tuple[DetectionFrame, ...]:
+        if self._session_id is None or self._camera_boot_id is None:
+            raise ScanPipelineError("camera capture requires an explicitly started scan")
+        accepted: list[DetectionFrame] = []
+        max_attempts = self._burst_frames * 3
+        for _ in range(max_attempts):
+            try:
+                packet = self._frame_source.read()
+            except SourceError:
+                raise
+            except Exception as exc:
+                raise ScanPipelineError("camera source did not provide a fresh frame") from exc
+            if not isinstance(packet, FramePacket) or packet.session_id != self._session_id:
+                raise ScanPipelineError("camera frame does not belong to the active meal session")
+            if self._camera_id is None:
+                self._camera_id = packet.device_id
+            elif packet.device_id != self._camera_id:
+                raise ScanPipelineError("camera identity changed during the scan session")
+            process_packet = replace(packet, event_id=event_id)
+            processed = process_frame(
+                process_packet,
+                self._processing,
+                self._freshness,
+                self._monotonic_ns(),
+            )
+            if not processed.valid or processed.transform is None:
+                continue
+            raw_detections = tuple(self._detector.detect(processed))
+            sequence = packet.sequence + 1
+            frame_id = f"{self._camera_boot_id}:{sequence}"
+            detections: list[Detection] = []
+            for detection in raw_detections:
+                if detection.frame_id != processed.frame_id or detection.captured_at != packet.captured_at:
+                    raise ScanPipelineError("detector returned a stale or cross-frame result")
+                detections.append(replace(detection, frame_id=frame_id))
+            accepted.append(
+                DetectionFrame(
+                    camera_id=packet.device_id,
+                    boot_id=self._camera_boot_id,
+                    sequence=sequence,
+                    frame_id=frame_id,
+                    captured_at=packet.captured_at,
+                    width=processed.transform.source_width,
+                    height=processed.transform.source_height,
+                    quality_status="accepted",
+                    source_mode=self._source_mode,
+                    detections=tuple(detections),
+                )
+            )
+            if len(accepted) == self._burst_frames:
+                return tuple(accepted)
+        raise ScanPipelineError("camera burst did not contain enough fresh, quality-accepted frames")
+
+    def close(self) -> None:
+        first_error: Exception | None = None
+        for source in (self._frame_source, self._scale_source):
+            try:
+                source.close()
+            except Exception as exc:
+                first_error = first_error or exc
+        self._active = False
+        if first_error is not None:
+            raise ScanPipelineError("one or more acquisition sources did not close cleanly") from first_error
+
+
+__all__ = ["MealScanPipeline", "ScanHealth", "ScanPipelineError"]

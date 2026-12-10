@@ -149,10 +149,10 @@ class DetectionFrame:
             or isinstance(self.height, bool)
             or not isinstance(self.width, int)
             or not isinstance(self.height, int)
-            or not 1 <= self.width <= 1600
-            or not 1 <= self.height <= 1200
+            or not 1 <= self.width <= 4096
+            or not 1 <= self.height <= 2160
         ):
-            raise DomainValidationError("frame dimensions exceed the acquisition contract")
+            raise DomainValidationError("frame dimensions exceed the host camera contract")
         if self.quality_status not in {"accepted", "rejected"}:
             raise DomainValidationError("quality_status must be accepted or rejected")
         if self.source_mode not in {"fixture", "production"}:

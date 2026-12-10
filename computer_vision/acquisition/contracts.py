@@ -179,8 +179,16 @@ def _common(data: dict[str, Any]) -> tuple[int, str, str, int, int, datetime]:
     return version, device_id, boot_id, sequence, monotonic_ms, host_timestamp
 
 
-def parse_weight_json(raw: str | bytes) -> WeightObservation:
+def parse_weight_json(
+    raw: str | bytes, *, host_received_at: datetime | None = None
+) -> WeightObservation:
     data = _parse_object(raw)
+    if host_received_at is not None:
+        if not isinstance(host_received_at, datetime) or host_received_at.tzinfo is None or host_received_at.utcoffset() is None:
+            raise ObservationValidationError("host receipt timestamp must be timezone-aware")
+        if "host_received_at" in data:
+            raise ObservationValidationError("device payload must not supply the host receipt timestamp")
+        data["host_received_at"] = host_received_at.isoformat()
     _status(data)
     _exact_keys(
         data,

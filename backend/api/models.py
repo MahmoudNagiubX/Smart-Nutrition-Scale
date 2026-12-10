@@ -125,8 +125,8 @@ class FrameInput(StrictModel):
     sequence: int = Field(ge=1, le=2**63 - 1)
     frame_id: str = Field(min_length=1, max_length=96)
     captured_at: AwareDatetime
-    width: int = Field(ge=1, le=1600)
-    height: int = Field(ge=1, le=1200)
+    width: int = Field(ge=1, le=4096)
+    height: int = Field(ge=1, le=2160)
     quality_status: Literal["accepted", "rejected"]
     detections: list[DetectionInput] = Field(max_length=32)
 
