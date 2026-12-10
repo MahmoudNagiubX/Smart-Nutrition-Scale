@@ -7,12 +7,13 @@
 - The owner selected a greenfield implementation in this workspace. This supersedes the former repository migration, Phase 00A recovery, and Phase 00B cleanup route. Keep the former repository, its worktrees, datasets, models, and research artifacts untouched. Historical results are not results of this implementation.
 - Do not change the agreed architecture or expand scope without approval. Do not implement a product feature in an initialization or audit batch.
 
-## Camera source decision — 2026-12-08
+## Active camera source decision — 2026-12-10
 
-- Camera hardware remains undecided. Do not buy or select the NanoCam/GC2145, a USB webcam, or a phone-camera workflow without the owner's decision.
-- Continue with the transport-independent frame contract and deterministic local file fixtures. An optional USB webcam source may be prepared because the installed OpenCV build includes DirectShow and Media Foundation, but it must require an explicit device index and an explicit `open()` call; never auto-detect or auto-open a camera.
-- Do not add a Flutter camera plugin or phone-as-camera implementation until the owner selects that source. Do not claim optical quality, camera latency, or physical capture validation from file fixtures or SDK support.
-- For the ESP32 scale, prepare source contracts and protocol documentation only. The owner remains responsible for hardware assembly, calibration, Arduino IDE compilation, upload, and operation.
+- The owner selected and connected an AUSDOM AW615 USB PC webcam directly to the Windows laptop. This supersedes the 2026-12-08 camera-undecided state and the Master Plan's historical GC2145 path. Keep `MASTER_PLAN.md` unchanged; the active host-camera contract is in `docs/architecture/acquisition-contract.md`.
+- The laptop is responsible for webcam capture and inference. Start capture only in an explicitly started scan or diagnostic session; no continuous background capture. Require one explicit nonnegative OpenCV device index and an explicit `open()` call. Use an explicitly selected DirectShow or Media Foundation backend; never auto-probe indexes, auto-open, or silently substitute another camera.
+- Request 1920x1080 at 30 FPS and MJPEG by default, but record actual decoded dimensions, host-measured FPS, warm-up/read timing, frame age, and dropped stale frames. The capture worker uses a one-frame latest-value queue and bounded consumer waits. Camera timestamps are host receipt times when OpenCV returns a frame, not sensor timestamps. Do not auto-fallback to 720p; run and compare that mode explicitly if 1080p is unsupported or unreliable.
+- Use `scripts/diagnose-camera.py` for an explicit-index capture, quality/ROI report, and owner visual identification. PnP names alone do not establish the OpenCV index or AW615 identity. Do not claim focus, field-of-view, physical capture, or food-recognition qualification until measured from the connected unit.
+- Do not add phone-as-camera or ESP32 camera firmware. The only planned ESP32 is the 38-pin ESP32-WROOM-32 scale device. The owner remains responsible for physical assembly/calibration and Arduino IDE compilation, upload, and operation.
 
 ## Work and evidence
 
@@ -40,9 +41,14 @@
 - Commit reviewed local changes in scoped commits with explicit paths. Keep commits local; do not configure remotes, push, or publish.
 - Continue independent work with existing local tools and cached source only. Report interrupted transfers and distinguish complete package sizes from partial, resumed, or duplicated cache files; do not claim exact network bytes when they cannot be recovered.
 
+## Owner internet and transfer update — 2026-12-10
+
+- Read-only internet research is permitted. Before any download, tell the owner the exact artifact and source, expected compressed bytes, total related batch including transitive dependencies and expected retries, cached bytes, remaining transfer, disk impact, and local alternatives. The owner authorizes a known-size dataset/model transfer up to 500,000,000 bytes only after this report; unknown-size or larger transfers require specific approval. Never split a batch to evade the cap.
+- Do not install, upgrade, repair, or remove dependencies or tools without explicit approval for that action. This update supersedes the earlier recovery-era zero-transfer rule only for the bounded, reported dataset/model transfers above; all cache/environment preservation rules remain active.
+
 ## Owner data/model authorization update — 2026-12-09
 
-- Local FoodSeg103 source: `C:\Users\mahmo\Documents\Computer Vision Project\Datasets\FoodSeg103`. Read the original Parquet source in place. Local audit and candidate annotation conversion are authorized. The mirror/benchmark declares Apache-2.0; upstream source-image rights remain unverified.
+- Local FoodSeg103 source: `C:\Users\mahmo\Documents\Computer Vision Project\Datasets\FoodSeg103`. Read the original Parquet source in place. On 2026-12-10 the owner confirmed use is approved for this project. The mirror/benchmark declares Apache-2.0; Recipe1M-derived source images and derived assets remain private and are not cleared for redistribution by that code license.
 - Audited release counts are 4,983 train and 2,135 validation rows. The generated `training/data/foodseg103-candidates` output is ignored working data. It contains semantic-mask-derived boxes marked `reviewed=false` and `annotation_completeness=partial`; it is not training-ready and must not be converted into YOLO labels without manual review and final cross-dataset taxonomy approval.
 - MyFoodRepo v2.1 target is `C:\Users\mahmo\Documents\Computer Vision Project\Datasets\MyFoodRepo-v2.1`; no local copy was found. Official AIcrowd rules state CC BY 4.0. The files page/listing requires sign-in and the archive size is not publicly exposed. Unknown-size or over-500,000,000-byte transfer requires specific owner approval; never begin it without an exact total estimate and approval.
 - YOLO26s target is `models\pretrained\yolo26s.pt`; the pinned official Hugging Face revision `4558807` was acquired on 2026-12-09 after reporting its 20,422,725-byte estimate. The local file matches SHA-256 `646f8bc3fe0a656803d95c294f7852321748cb29d13466a1af8862e2db384a1b`. The publisher lists AGPL-3.0. A later local diagnostic load/inference passed on CPU and CUDA with network connections blocked; it used COCO class IDs and is not food accuracy. No fine-tuning occurred.
@@ -50,6 +56,8 @@
 - On 2026-12-09, `pip install --dry-run --report ... ultralytics==8.4.230` unexpectedly downloaded wheel bodies before the dependency closure had been sized. It fetched 23 unique wheels totaling 68,263,735 bytes and 24 package metadata files totaling 491,999 bytes; exact wire bytes are unavailable. Retries were disabled, the command was canceled with exit 1, and no package was installed. Copies of all wheel and metadata files are preserved under `.cache\pip-runtime\ultralytics-resolution-partial`; leave originals and copies intact and do not install them without explicit owner approval.
 - A later `pip install --dry-run --no-index` completed the cached Ultralytics 8.4.230 closure without network access. The 24-wheel install plan is 68,301,250 compressed bytes and 218,051,208 expanded bytes; `h11==0.16.0` was copied from an existing pip HTTP-cache body into the wheelhouse, with the cache source preserved. The owner explicitly approved this exact local install in the execution continuation; it was installed offline with zero network requests. No Torch/CUDA packages were changed.
 - Continue unrelated backend/mobile implementation while dataset acquisition is gated. Do not train on the current FoodSeg candidate boxes. Real training still requires approved usable source annotations, a final ready taxonomy, trusted local checkpoint/runtime, and all phase run gates.
+- On 2026-12-10 the owner confirmed FoodSeg103 use is approved for this project. Treat project use as owner-approved, keep Recipe1M-derived source images and derived assets local, and do not infer redistribution rights or required Recipe1M registration from the benchmark code license. Provider registration/access evidence is not independently verified. The 40,508 connected-component candidates remain partial/unreviewed and are not training-ready.
+- The active AI/CV sprint authorizes a 1–3 epoch CUDA smoke and a bounded baseline up to 100 epochs with early stopping only after Gate A and every training-config gate pass. This does not authorize training on the current candidate export, a taxonomy bypass, or any dependency action.
 
 ## Verified software continuation — 2026-12-09
 

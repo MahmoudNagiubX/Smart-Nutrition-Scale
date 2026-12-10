@@ -10,6 +10,7 @@ from .audit import audit_dataset
 from .contracts import DatasetContractError
 from .export_yolo import estimate_yolo_export_bytes, export_yolo
 from .foodseg_parquet import estimate_foodseg103_candidate_export_bytes, export_foodseg103_candidate_data
+from .foodseg_qa import audit_foodseg_candidate_export
 from .myfoodrepo import read_coco
 from .taxonomy import Taxonomy
 
@@ -39,12 +40,50 @@ def _parser() -> argparse.ArgumentParser:
     foodseg.add_argument("--output", type=Path, required=True, help="new local candidate output directory")
     foodseg.add_argument("--disk-budget-bytes", type=int, required=True)
     foodseg.add_argument("--dry-run", action="store_true", help="estimate output storage without extracting data")
+    qa = subparsers.add_parser(
+        "foodseg-candidate-qa",
+        help="verify local FoodSeg103 candidate payloads and create a human-review packet; never writes training labels",
+    )
+    qa.add_argument("--dataset", type=Path, required=True, help="existing ignored FoodSeg103 candidate export")
+    qa.add_argument("--output", type=Path, required=True, help="new local review-packet directory")
+    qa.add_argument("--max-classes", type=int, default=12, help="classes selected by image support, in [1, 20]")
+    qa.add_argument(
+        "--owner-rights-confirmed",
+        action="store_true",
+        help="record the owner's 2026-12-10 project-use confirmation in the local QA summary",
+    )
     return parser
 
 
 def main(argv: list[str] | None = None) -> int:
     args = _parser().parse_args(argv)
     try:
+        if args.command == "foodseg-candidate-qa":
+            summary = audit_foodseg_candidate_export(
+                args.dataset,
+                args.output,
+                max_classes=args.max_classes,
+                owner_rights_confirmed=args.owner_rights_confirmed,
+            )
+            print(
+                json.dumps(
+                    {
+                        "output": str(summary.output_dir),
+                        "samples": summary.samples,
+                        "verified_image_bytes": summary.verified_image_bytes,
+                        "verified_mask_bytes": summary.verified_mask_bytes,
+                        "class_count": summary.class_count,
+                        "selected_review_samples": summary.selected_review_samples,
+                        "manifest_sha256": summary.manifest_sha256,
+                        "status": "LOCAL_MASK_QA_COMPLETE_MANUAL_REVIEW_REQUIRED_NOT_TRAINING_READY",
+                        "training_labels_written": False,
+                        "payload_downloaded": False,
+                    },
+                    sort_keys=True,
+                    indent=2,
+                )
+            )
+            return 0
         if args.command == "foodseg-parquet-candidates":
             estimated_bytes = estimate_foodseg103_candidate_export_bytes(args.source_root)
             if args.disk_budget_bytes <= 0:

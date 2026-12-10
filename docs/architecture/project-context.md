@@ -2,6 +2,8 @@
 
 The source of truth is [MASTER_PLAN.md](../../MASTER_PLAN.md), SmartNutri V2.1 dated 2026-12-06. Its initial SHA-256 was `DCB960C7E2F7B64E0A57973DA0FFCF2DC059631411F9339EB6F5DEFBBE0A2703`; the initialization report records the final check. All 20 sections were read in full for Phase 00.
 
+**Active owner override (2026-12-10):** The AUSDOM AW615 USB webcam is selected for direct Windows-laptop capture; the Master Plan's ESP32-S3/GC2145 camera path is historical and remains unchanged. The scale remains on the owner-operated ESP32-WROOM-32. See the [active acquisition contract](acquisition-contract.md).
+
 ## Authority and baseline
 
 The owner selected this folder for a greenfield implementation. That supersedes the earlier migration, Phase 00A recovery, and Phase 00B cleanup route. It does not change the remaining technical decisions in the plan. The former repository and its research artifacts, worktrees, datasets, and models remain untouched. No historical result is evidence for this new implementation. The Phase 00 Main Brain review approved proceeding to Phase 01 with limitations. The original `.venv` was preserved in that phase and removed later at the owner's R1 cleanup request.
@@ -19,7 +21,7 @@ Phase 01-R1 verified the existing `.venv-v2` offline, then consolidated it as `v
 | §1 Project vision and requirements | Sequential single-category food additions, measured mass, saved-meal totals, local app-led workflow. | All phases; acceptance tests must use real authoritative state. |
 | §2 Research foundation | Literature and source review; distinguish published results from project results. | Phase 00 and each major decision; cite sources and record alternatives. |
 | §3 Hardware and mechanical specification | Existing camera, controllers, HX711, load cell, mount, lighting, and electrical limits. | Phase 01; verify exact parts, fit, wiring, calibration, and safety. |
-| §4 Camera engineering and reliability | GC2145 capture, focus, field of view, stable modes, freshness, and recovery. | Phase 01; test the actual board and images. |
+| §4 Camera engineering and reliability | AW615 direct USB capture, focus, field of view, negotiated modes, freshness, and recovery. | Active sprint; test the connected unit and real images. |
 | §5 Dataset strategy | MyFoodRepo v2.1 and FoodSeg103 by default; no custom camera training set. | Phase 02; access, licenses, labels, deduplication, and split provenance. |
 | §6 Camera-aware augmentation | Controlled, realistic degradation with annotation-safe transforms. | Phases 02 and 04; matched clean/corrupted evaluation. |
 | §7 Model and training | Pretrained YOLO26s fine-tuning; documented YOLO11s fallback; no unnecessary extra model. | Phase 04; data/environment smoke tests before training and a locked checkpoint report. |
@@ -39,7 +41,7 @@ Phase 01-R1 verified the existing `.venv-v2` offline, then consolidated it as `v
 
 ## Decision locks carried forward
 
-- Hardware target: ESP32-S3 NanoCam with GC2145 plus a separate ESP32-WROOM-32, HX711, and 5 kg load cell. GPIO32 DOUT and GPIO33 SCK are initial assignments to verify. Camera distance and nominal field of view are targets, not measurements.
+- Active hardware target: AUSDOM AW615 USB webcam connected directly to the laptop, plus the owner-operated ESP32-WROOM-32, HX711, and 5 kg load cell. GPIO32 DOUT and GPIO33 SCK remain initial assignments to verify. AW615 index, focus, camera height, and field of view are not yet measured.
 - Dataset policy: MyFoodRepo v2.1 and FoodSeg103 by default; no custom camera training dataset. Nutrition5k informs methodology; it is not a default third CV training dataset.
 - Vision: pretrained YOLO26s is the primary candidate. Training waits for data audit, board/optics feasibility, and CUDA/runtime qualification. Adaptive image processing is evaluated by detection performance.
 - Measurement: stable, signed physical mass changes drive sequential attribution. No image-area mass inference. Ambiguous mass remains unresolved until reviewed.

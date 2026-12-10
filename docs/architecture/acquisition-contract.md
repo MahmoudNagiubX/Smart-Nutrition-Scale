@@ -1,6 +1,14 @@
 # Local acquisition observation contract
 
-Status: Phase 01 host contract implemented; hardware transport integration remains unverified.
+Status: Host frame/scale contracts implemented. Active camera hardware is the owner-selected AUSDOM AW615 USB webcam; physical capture and mode qualification remain pending an explicit OpenCV device index.
+
+## Active AW615 host capture path — 2026-12-10
+
+- The camera connects directly to the Windows laptop. `OpenCVCameraSource` in `computer_vision/acquisition/sources.py` requires an explicit index and backend and touches the device only after `open()`; the diagnostic CLI requires both values. There is no index probing, device substitution, or background capture.
+- The default requested mode is 1920x1080 at 30 FPS with MJPEG. The source reports actual backend properties and validates decoded frame dimensions; the CLI measures host-return FPS, warm-up, read/delivery delay, quality indicators, histogram, and ROI output. It never silently falls back to 720p.
+- A dedicated capture worker drains continuously into a one-frame latest-value queue. Replaced queued frames are counted; consumer waits are bounded. Frame timestamps are assigned on the host when OpenCV returns a frame and are not sensor timestamps. The worker releases capture on stop/disconnect and reports shutdown timeout if it cannot stop within its bound.
+- `scripts/diagnose-camera.py` saves an original frame, processed ROI, side-by-side comparison, and JSON measurements under ignored `outputs/` (or outside the repository). The owner must visually confirm that the selected index is the AW615. Focus and field of view remain unqualified until checked with the real unit at the intended plate height.
+- The JSON camera observation described below is the legacy ESP32 camera transport contract and is not the active camera path. Keep it only for historical compatibility; the active webcam emits the shared host `FramePacket` contract.
 
 This versioned internal interface carries observations from the scale and camera to a future local host adapter. It is not the future REST API. The device clock is monotonic and is never compared across devices. The host adapter adds an RFC 3339 `host_received_at` timestamp at receipt; that field must not be backdated from device time.
 

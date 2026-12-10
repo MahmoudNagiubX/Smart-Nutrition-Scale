@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 from pathlib import Path
+import time
 
 import cv2
 import numpy as np
@@ -44,6 +45,70 @@ def weight_observation(sequence: int, grams: float) -> WeightObservation:
         status="ok",
         error=None,
     )
+
+
+class FakeVideoCapture:
+    def __init__(
+        self,
+        device_index: int,
+        backend: int,
+        *,
+        opens: bool = True,
+        read_delay: float = 0.001,
+        fail_after: int | None = None,
+        invalid_frame: bool = False,
+        actual_size: tuple[int, int] = (64, 48),
+    ) -> None:
+        self.device_index = device_index
+        self.backend = backend
+        self.opens = opens
+        self.read_delay = read_delay
+        self.fail_after = fail_after
+        self.invalid_frame = invalid_frame
+        self.actual_size = actual_size
+        self.read_count = 0
+        self.released = False
+        self.properties: dict[int, float] = {
+            cv2.CAP_PROP_FRAME_WIDTH: float(actual_size[0]),
+            cv2.CAP_PROP_FRAME_HEIGHT: float(actual_size[1]),
+            cv2.CAP_PROP_FPS: 30.0,
+            cv2.CAP_PROP_FOURCC: float(cv2.VideoWriter_fourcc(*"MJPG")),
+        }
+
+    def isOpened(self) -> bool:
+        return self.opens
+
+    def set(self, property_id: int, value: float) -> bool:
+        return True
+
+    def get(self, property_id: int) -> float:
+        return self.properties.get(property_id, 0.0)
+
+    def read(self) -> tuple[bool, np.ndarray | None]:
+        time.sleep(self.read_delay)
+        self.read_count += 1
+        if self.released or (self.fail_after is not None and self.read_count > self.fail_after):
+            return False, None
+        if self.invalid_frame:
+            return True, np.zeros((48, 64), dtype=np.uint8)
+        return True, textured_frame()
+
+    def release(self) -> None:
+        self.released = True
+
+
+class ReusedBufferVideoCapture(FakeVideoCapture):
+    def __init__(self, device_index: int, backend: int) -> None:
+        super().__init__(device_index, backend, read_delay=0.002)
+        self.buffer = np.zeros((48, 64, 3), dtype=np.uint8)
+
+    def read(self) -> tuple[bool, np.ndarray | None]:
+        time.sleep(self.read_delay)
+        self.read_count += 1
+        if self.released:
+            return False, None
+        self.buffer.fill(min(self.read_count, 240))
+        return True, self.buffer
 
 
 @pytest.mark.parametrize(("suffix", "encoding"), [("jpg", "jpeg"), ("png", "png")])
@@ -138,6 +203,169 @@ def test_usb_camera_source_is_inert_until_explicit_open(monkeypatch: pytest.Monk
     assert source.health().state == "closed"
     source.close()
     assert source.health().state == "closed"
+
+
+def test_usb_camera_source_uses_only_selected_index_and_reports_negotiated_mode(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    captures: list[FakeVideoCapture] = []
+
+    def create_capture(device_index: int, backend: int) -> FakeVideoCapture:
+        capture = FakeVideoCapture(device_index, backend)
+        captures.append(capture)
+        return capture
+
+    monkeypatch.setattr("computer_vision.acquisition.sources.cv2.VideoCapture", create_capture)
+    source = OpenCVCameraSource(
+        3,
+        session_id="usb-session",
+        backend="msmf",
+        requested_size=(1920, 1080),
+        warmup_frames=2,
+    )
+    assert source.health().state == "closed"
+    assert captures == []
+
+    source.open()
+    packet = source.read()
+    mode = source.diagnostics()
+    source.close()
+
+    assert len(captures) == 1
+    assert (captures[0].device_index, captures[0].backend) == (3, cv2.CAP_MSMF)
+    assert captures[0].released
+    assert packet.encoding == "jpeg"
+    assert packet.expected_width == 64 and packet.expected_height == 48
+    assert packet.sequence >= 0
+    assert mode["requested"] == {"width": 1920, "height": 1080, "fps": 30.0, "fourcc": "MJPG"}
+    assert mode["actual"] == {"width": 64, "height": 48, "fps": 30.0, "fourcc": "MJPG"}
+    assert mode["timestamp_origin"].startswith("host receipt")
+    assert mode["frames_dropped_stale"] >= 0
+
+
+def test_usb_camera_source_reports_missing_camera_without_fallback(monkeypatch: pytest.MonkeyPatch) -> None:
+    captures: list[FakeVideoCapture] = []
+
+    def create_capture(device_index: int, backend: int) -> FakeVideoCapture:
+        capture = FakeVideoCapture(device_index, backend, opens=False)
+        captures.append(capture)
+        return capture
+
+    monkeypatch.setattr("computer_vision.acquisition.sources.cv2.VideoCapture", create_capture)
+    source = OpenCVCameraSource(5, session_id="missing-camera", backend="dshow", warmup_frames=0)
+    with pytest.raises(SourceError) as error:
+        source.open()
+    assert error.value.code == "camera_open_failed"
+    assert len(captures) == 1
+    assert captures[0].device_index == 5
+    assert captures[0].released
+
+
+def test_usb_camera_source_queue_discards_stale_frames(monkeypatch: pytest.MonkeyPatch) -> None:
+    captures: list[FakeVideoCapture] = []
+
+    def create_capture(device_index: int, backend: int) -> FakeVideoCapture:
+        capture = FakeVideoCapture(device_index, backend, read_delay=0.002)
+        captures.append(capture)
+        return capture
+
+    monkeypatch.setattr("computer_vision.acquisition.sources.cv2.VideoCapture", create_capture)
+    source = OpenCVCameraSource(1, session_id="fresh-camera", warmup_frames=0, read_timeout_seconds=1)
+    source.open()
+    time.sleep(0.04)
+    packet = source.read()
+    diagnostics = source.diagnostics()
+    dropped = diagnostics["frames_dropped_stale"]
+    source.close()
+
+    assert packet.sequence > 0
+    assert dropped > 0
+    assert isinstance(diagnostics["effective_fps_host_measured"], float)
+    assert diagnostics["effective_fps_host_measured"] > 0
+    assert captures[0].released
+
+
+def test_usb_camera_source_copies_driver_buffer_before_it_is_reused(monkeypatch: pytest.MonkeyPatch) -> None:
+    captures: list[ReusedBufferVideoCapture] = []
+
+    def create_capture(device_index: int, backend: int) -> ReusedBufferVideoCapture:
+        capture = ReusedBufferVideoCapture(device_index, backend)
+        captures.append(capture)
+        return capture
+
+    monkeypatch.setattr("computer_vision.acquisition.sources.cv2.VideoCapture", create_capture)
+    source = OpenCVCameraSource(1, session_id="camera-buffer-lifetime", warmup_frames=0)
+    source.open()
+    time.sleep(0.03)
+    packet = source.read()
+    pixel = decode_frame(packet).image_bgr[0, 0]
+    source.close()
+
+    assert tuple(pixel) == (packet.sequence + 1,) * 3
+    assert captures[0].released
+
+
+def test_usb_camera_source_read_wait_is_bounded(monkeypatch: pytest.MonkeyPatch) -> None:
+    captures: list[FakeVideoCapture] = []
+
+    def create_capture(device_index: int, backend: int) -> FakeVideoCapture:
+        capture = FakeVideoCapture(device_index, backend, read_delay=0.15)
+        captures.append(capture)
+        return capture
+
+    monkeypatch.setattr("computer_vision.acquisition.sources.cv2.VideoCapture", create_capture)
+    source = OpenCVCameraSource(
+        4,
+        session_id="camera-read-timeout",
+        warmup_frames=0,
+        read_timeout_seconds=0.05,
+        shutdown_timeout_seconds=0.5,
+    )
+    source.open()
+    started = time.monotonic()
+    with pytest.raises(SourceError) as error:
+        source.read()
+    elapsed = time.monotonic() - started
+    source.close()
+
+    assert error.value.code == "camera_read_timeout"
+    assert elapsed < 0.12
+    assert captures[0].released
+
+
+def test_usb_camera_source_detects_disconnect_and_invalid_frames(monkeypatch: pytest.MonkeyPatch) -> None:
+    captures: list[FakeVideoCapture] = []
+
+    def create_capture(device_index: int, backend: int) -> FakeVideoCapture:
+        capture = FakeVideoCapture(device_index, backend, fail_after=1)
+        captures.append(capture)
+        return capture
+
+    monkeypatch.setattr("computer_vision.acquisition.sources.cv2.VideoCapture", create_capture)
+    disconnected = OpenCVCameraSource(2, session_id="camera-disconnect", warmup_frames=0)
+    disconnected.open()
+    for _ in range(50):
+        if disconnected.health().state == "error":
+            break
+        time.sleep(0.002)
+    with pytest.raises(SourceError) as disconnect_error:
+        disconnected.read()
+    assert disconnect_error.value.code == "camera_frame_unavailable"
+    disconnected.close()
+    assert captures[0].released
+
+    def invalid_capture(device_index: int, backend: int) -> FakeVideoCapture:
+        capture = FakeVideoCapture(device_index, backend, invalid_frame=True)
+        captures.append(capture)
+        return capture
+
+    monkeypatch.setattr("computer_vision.acquisition.sources.cv2.VideoCapture", invalid_capture)
+    invalid = OpenCVCameraSource(2, session_id="camera-invalid", warmup_frames=0)
+    invalid.open()
+    with pytest.raises(SourceError) as invalid_error:
+        invalid.read()
+    assert invalid_error.value.code == "camera_frame_format_invalid"
+    invalid.close()
 
 
 def test_source_config_models_file_usb_and_mobile_ingress(tmp_path: Path) -> None:
