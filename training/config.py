@@ -50,18 +50,30 @@ def _local_file(value: Path, label: str, suffix: str | None = None) -> Path:
     return resolved
 
 
-def _output_path(value: Path, dataset_root: Path) -> tuple[Path, int]:
+def _output_path(value: Path, dataset_root: Path, *, allow_existing: bool = False) -> tuple[Path, int]:
     path = Path(value)
     if not path.is_absolute():
         raise ConfigurationError("output_dir must be an absolute local path")
-    if path.exists() or path.is_symlink() or (hasattr(path, "is_junction") and path.is_junction()):
-        raise ConfigurationError("output_dir must be a new path that does not already exist")
-    try:
-        _no_reparse_points(path.parent)
-        parent = path.parent.resolve(strict=True)
-    except OSError as exc:
-        raise ConfigurationError("output_dir parent must already exist") from exc
-    target = parent / path.name
+    if path.is_symlink() or (hasattr(path, "is_junction") and path.is_junction()):
+        raise ConfigurationError("output_dir cannot be a symlink or junction")
+    if path.exists():
+        if not allow_existing:
+            raise ConfigurationError("output_dir must be a new path that does not already exist")
+        _no_reparse_points(path)
+        try:
+            target = path.resolve(strict=True)
+        except OSError as exc:
+            raise ConfigurationError("existing output_dir cannot be resolved") from exc
+        if not target.is_dir():
+            raise ConfigurationError("existing output_dir must be a directory for resume")
+        parent = target.parent
+    else:
+        try:
+            _no_reparse_points(path.parent)
+            parent = path.parent.resolve(strict=True)
+        except OSError as exc:
+            raise ConfigurationError("output_dir parent must already exist") from exc
+        target = parent / path.name
     try:
         target.relative_to(dataset_root)
     except ValueError:
@@ -381,7 +393,7 @@ class TrainingPlan:
         return not self.run_gates
 
 
-def validate_training_config(config: TrainingConfig) -> TrainingPlan:
+def validate_training_config(config: TrainingConfig, *, resume: bool = False) -> TrainingPlan:
     checkpoint = _local_file(config.checkpoint_path, "checkpoint", ".pt")
     data_yaml = _local_file(config.data_yaml, "data YAML", ".yaml")
     manifest = _local_file(config.manifest_path, "dataset manifest", ".jsonl")
@@ -407,7 +419,7 @@ def validate_training_config(config: TrainingConfig) -> TrainingPlan:
     if declared_splits != set(split_distribution):
         raise ConfigurationError("data YAML split declarations do not match the pinned manifest")
     _validate_manifest_directories(manifest.parent, rows, declared_splits)
-    output_dir, free_bytes = _output_path(config.output_dir, manifest.parent.resolve())
+    output_dir, free_bytes = _output_path(config.output_dir, manifest.parent.resolve(), allow_existing=resume)
     if config.disk_budget_bytes > free_bytes:
         raise ConfigurationError(f"disk budget exceeds currently available space ({free_bytes} bytes)")
     try:
