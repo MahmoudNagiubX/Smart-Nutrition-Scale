@@ -18,6 +18,7 @@ void main() {
 
   test('login stores an origin-bound token, uses bearer headers and revokes it', () async {
     final requests = <String>[];
+    Map<String, dynamic>? registrationBody;
     final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     final serving = server.forEach((request) async {
       requests.add(
@@ -26,6 +27,9 @@ void main() {
       request.response.headers.contentType = ContentType.json;
       switch (request.uri.path) {
         case '/api/v1/auth/register':
+          registrationBody = jsonDecode(
+            await utf8.decoder.bind(request).join(),
+          ) as Map<String, dynamic>;
           request.response.statusCode = HttpStatus.accepted;
           request.response.write(
             jsonEncode({
@@ -41,7 +45,11 @@ void main() {
               'access_token': 'opaque-test-token',
               'token_type': 'bearer',
               'expires_at': '2026-12-06T22:00:00Z',
-              'user': {'user_id': 'user-1', 'email': 'owner@example.com'},
+              'user': {
+                'user_id': 'user-1',
+                'email': 'owner@example.com',
+                'display_name': 'Karim Nagiub',
+              },
             }),
           );
           break;
@@ -52,7 +60,11 @@ void main() {
           );
           request.response.statusCode = HttpStatus.ok;
           request.response.write(
-            jsonEncode({'user_id': 'user-1', 'email': 'owner@example.com'}),
+            jsonEncode({
+              'user_id': 'user-1',
+              'email': 'owner@example.com',
+              'display_name': 'Karim Nagiub',
+            }),
           );
           break;
         case '/api/v1/health':
@@ -196,10 +208,16 @@ void main() {
       await api.configureEndpoint('http://127.0.0.1:${server.port}');
       final user = await api.login('owner@example.com', 'secret');
       expect(user.email, 'owner@example.com');
+      expect(user.displayName, 'Karim Nagiub');
       expect(
-        (await api.register('new@example.com', 'long enough password')).message,
+        (await api.register(
+          'new@example.com',
+          'long enough password',
+          displayName: ' New User ',
+        )).message,
         contains('sign in'),
       );
+      expect(registrationBody?['display_name'], 'New User');
       expect((await api.health()).detector, 'local_checkpoint_available');
       expect((await api.goals()).energyKcal, 1800);
       final daily = await api.dailySummary();
@@ -213,7 +231,9 @@ void main() {
       expect((await api.events('session-1')).single.deltaMassG, 100);
       expect(vault.value?.origin, 'http://127.0.0.1:${server.port}');
       expect(vault.value?.token, 'opaque-test-token');
-      expect((await api.me()).userId, 'user-1');
+      final profile = await api.me();
+      expect(profile.userId, 'user-1');
+      expect(profile.displayName, 'Karim Nagiub');
       await api.logout();
       expect(vault.value, isNull);
       expect(

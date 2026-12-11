@@ -26,11 +26,13 @@ class AuthInput(StrictModel):
 
 class RegistrationInput(AuthInput):
     password: str = Field(min_length=12, max_length=1024)
+    display_name: str | None = Field(default=None, min_length=1, max_length=60)
 
 
 class UserOut(StrictModel):
     user_id: str
     email: str
+    display_name: str | None = None
 
 
 class TokenOut(StrictModel):

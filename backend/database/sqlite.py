@@ -11,7 +11,7 @@ from typing import Iterator
 from backend.meals.contracts import DatabaseModeError, DomainValidationError, SourceMode
 
 
-_SCHEMA_VERSION = 3
+_SCHEMA_VERSION = 4
 
 
 class SQLiteStore:
@@ -74,7 +74,8 @@ class SQLiteStore:
                     value TEXT NOT NULL
                 );
                 CREATE TABLE IF NOT EXISTS users (
-                    user_id TEXT PRIMARY KEY
+                    user_id TEXT PRIMARY KEY,
+                    display_name TEXT
                 );
                 CREATE TABLE IF NOT EXISTS auth_credentials (
                     user_id TEXT PRIMARY KEY REFERENCES users(user_id) ON DELETE CASCADE,
@@ -245,6 +246,11 @@ class SQLiteStore:
                 );
                 """
             )
+            user_columns = {
+                row["name"] for row in connection.execute("PRAGMA table_info(users)")
+            }
+            if "display_name" not in user_columns:
+                connection.execute("ALTER TABLE users ADD COLUMN display_name TEXT")
             mode_row = connection.execute(
                 "SELECT value FROM store_meta WHERE key='source_mode'"
             ).fetchone()

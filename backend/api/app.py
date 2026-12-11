@@ -365,7 +365,7 @@ def create_app(
     )
     def register(body: RegistrationInput) -> RegistrationOut:
         try:
-            auth.register(body.email, body.password)
+            auth.register(body.email, body.password, display_name=body.display_name)
         except RegistrationConflict:
             # Same status and message for new and existing addresses.
             pass
@@ -399,12 +399,20 @@ def create_app(
             access_token=session.access_token,
             token_type=session.token_type,
             expires_at=session.expires_at,
-            user=UserOut(user_id=session.user.user_id, email=session.user.email),
+            user=UserOut(
+                user_id=session.user.user_id,
+                email=session.user.email,
+                display_name=session.user.display_name,
+            ),
         )
 
     @app.get(f"{_API_PREFIX}/auth/me", response_model=UserOut, tags=["authentication"])
     def me(user: Principal) -> UserOut:
-        return UserOut(user_id=user.user_id, email=user.email)
+        return UserOut(
+            user_id=user.user_id,
+            email=user.email,
+            display_name=user.display_name,
+        )
 
     @app.post(f"{_API_PREFIX}/auth/logout", status_code=204, tags=["authentication"])
     def logout(user: Principal, credentials: Annotated[HTTPAuthorizationCredentials, Depends(_BEARER)]) -> Response:

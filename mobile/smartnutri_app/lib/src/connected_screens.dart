@@ -21,13 +21,22 @@ class SmartNutriLanding extends StatefulWidget {
   State<SmartNutriLanding> createState() => _SmartNutriLandingState();
 }
 
+enum _LandingPage { welcome, signIn, createAccount }
+
 class _SmartNutriLandingState extends State<SmartNutriLanding> {
   late final TextEditingController _endpointController;
+  final GlobalKey<FormState> _signInFormKey = GlobalKey<FormState>();
+  final GlobalKey<FormState> _createAccountFormKey = GlobalKey<FormState>();
+  final TextEditingController _displayNameController = TextEditingController();
   final TextEditingController _emailController = TextEditingController();
   final TextEditingController _passwordController = TextEditingController();
+  final TextEditingController _confirmationController = TextEditingController();
   ApiUser? _user;
+  _LandingPage _page = _LandingPage.welcome;
   bool _fixturePreview = false;
   bool _busy = false;
+  bool _showPassword = false;
+  bool _showConfirmation = false;
   String? _message;
   bool _isError = false;
 
@@ -61,7 +70,8 @@ class _SmartNutriLandingState extends State<SmartNutriLanding> {
   }
 
   Future<void> _signIn() async {
-    if (_busy || !await _configure()) return;
+    if (_busy || !(_signInFormKey.currentState?.validate() ?? false)) return;
+    if (!await _configure()) return;
     setState(() {
       _busy = true;
       _message = null;
@@ -91,7 +101,10 @@ class _SmartNutriLandingState extends State<SmartNutriLanding> {
   }
 
   Future<void> _register() async {
-    if (_busy || !await _configure()) return;
+    if (_busy || !(_createAccountFormKey.currentState?.validate() ?? false)) {
+      return;
+    }
+    if (!await _configure()) return;
     setState(() {
       _busy = true;
       _message = null;
@@ -100,35 +113,18 @@ class _SmartNutriLandingState extends State<SmartNutriLanding> {
       final response = await widget.api.register(
         _emailController.text.trim(),
         _passwordController.text,
+        displayName: _displayNameController.text.trim(),
       );
+      if (!mounted) return;
       _passwordController.clear();
+      _confirmationController.clear();
       _show(response.message);
+      if (mounted) setState(() => _page = _LandingPage.signIn);
     } on ApiClientException catch (error) {
       _show(error.message, error: true);
     } catch (_) {
       _show(
         'The service connection failed. Check the address and try again.',
-        error: true,
-      );
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
-  }
-
-  Future<void> _checkService() async {
-    if (_busy || !await _configure()) return;
-    setState(() => _busy = true);
-    try {
-      final result = await widget.api.health();
-      final mode = result.mode == 'fixture'
-          ? 'isolated fixture service'
-          : 'local service';
-      _show('Connected to the $mode. Camera and scale are not configured.');
-    } on ApiClientException catch (error) {
-      _show(error.message, error: true);
-    } catch (_) {
-      _show(
-        'The service did not respond. Check its address and try again.',
         error: true,
       );
     } finally {
@@ -144,6 +140,101 @@ class _SmartNutriLandingState extends State<SmartNutriLanding> {
     });
   }
 
+  Future<void> _openConnectionSettings() async {
+    var testing = false;
+    String? status;
+    var failed = false;
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (dialogContext, setDialogState) => AlertDialog(
+          title: const Text('Connect to your local service'),
+          content: SizedBox(
+            width: 420,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                TextField(
+                  key: const ValueKey('service-endpoint'),
+                  controller: _endpointController,
+                  keyboardType: TextInputType.url,
+                  autocorrect: false,
+                  decoration: const InputDecoration(
+                    labelText: 'Service URL',
+                    hintText: 'https://your-local-service:8000',
+                  ),
+                ),
+                const SizedBox(height: 10),
+                Text(
+                  'Use HTTPS outside an explicitly enabled loopback debug test.',
+                  style: Theme.of(dialogContext).textTheme.bodySmall,
+                ),
+                if (status != null) ...[
+                  const SizedBox(height: 12),
+                  _InlineMessage(message: status!, isError: failed),
+                ],
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: testing
+                  ? null
+                  : () => Navigator.of(dialogContext).pop(),
+              child: const Text('Close'),
+            ),
+            FilledButton.icon(
+              key: const ValueKey('test-service-connection'),
+              onPressed: testing
+                  ? null
+                  : () async {
+                      setDialogState(() {
+                        testing = true;
+                        status = null;
+                      });
+                      try {
+                        await widget.api.configureEndpoint(
+                          _endpointController.text,
+                        );
+                        final health = await widget.api.health();
+                        final mode = health.mode == 'fixture'
+                            ? 'isolated fixture service'
+                            : 'local service';
+                        setDialogState(() {
+                          status =
+                              'Connected to the $mode. API: ${health.api}; camera: ${health.camera}; scale: ${health.scale}.';
+                          failed = false;
+                        });
+                      } on ApiClientException catch (error) {
+                        setDialogState(() {
+                          status = error.message;
+                          failed = true;
+                        });
+                      } catch (_) {
+                        setDialogState(() {
+                          status = 'The service did not respond. Check the address and try again.';
+                          failed = true;
+                        });
+                      } finally {
+                        setDialogState(() => testing = false);
+                      }
+                    },
+              icon: testing
+                  ? const SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Icon(Icons.link_rounded),
+              label: Text(testing ? 'Testing…' : 'Test connection'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Future<void> _logout() async {
     var failed = false;
     try {
@@ -154,6 +245,7 @@ class _SmartNutriLandingState extends State<SmartNutriLanding> {
     if (!mounted) return;
     setState(() {
       _user = null;
+      _page = _LandingPage.welcome;
       _message = failed
           ? 'This device signed out. The service could not confirm token revocation while offline.'
           : 'Signed out of the local service.';
@@ -164,8 +256,10 @@ class _SmartNutriLandingState extends State<SmartNutriLanding> {
   @override
   void dispose() {
     _endpointController.dispose();
+    _displayNameController.dispose();
     _emailController.dispose();
     _passwordController.dispose();
+    _confirmationController.dispose();
     super.dispose();
   }
 
@@ -184,119 +278,337 @@ class _SmartNutriLandingState extends State<SmartNutriLanding> {
         onLogout: _logout,
       );
     }
-    return Scaffold(
-      body: SafeArea(
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 560),
-            child: ListView(
-              padding: const EdgeInsets.fromLTRB(24, 30, 24, 32),
-              children: [
-                const _BrandMark(),
-                const SizedBox(height: 24),
-                Text(
-                  'Your food,\nmeasured clearly.',
-                  style: Theme.of(context).textTheme.displaySmall,
+    return switch (_page) {
+      _LandingPage.welcome => _buildWelcome(),
+      _LandingPage.signIn => _buildSignIn(),
+      _LandingPage.createAccount => _buildCreateAccount(),
+    };
+  }
+
+  Widget _buildWelcome() => Scaffold(
+    body: SafeArea(
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 520),
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(24, 36, 24, 32),
+            children: [
+              const _BrandMark(),
+              const SizedBox(height: 30),
+              Text(
+                'Your plate, understood.',
+                style: Theme.of(context).textTheme.displaySmall,
+              ),
+              const SizedBox(height: 12),
+              Text(
+                'Track food with measured additions and nutrition estimates from your local SmartNutri service.',
+                style: Theme.of(context).textTheme.bodyLarge,
+              ),
+              const SizedBox(height: 24),
+              _Panel(
+                child: Row(
+                  children: [
+                    Container(
+                      width: 76,
+                      height: 76,
+                      decoration: const BoxDecoration(
+                        color: Color(0xFFFCEBDC),
+                        shape: BoxShape.circle,
+                      ),
+                      child: const Icon(
+                        Icons.scale_outlined,
+                        size: 42,
+                        color: Color(0xFFC71932),
+                      ),
+                    ),
+                    const SizedBox(width: 16),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Measured mass.\nEstimated nutrition.',
+                            style: Theme.of(context).textTheme.titleLarge,
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            'Your local service keeps account and meal data on your laptop.',
+                            style: Theme.of(context).textTheme.bodyMedium,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
                 ),
+              ),
+              const SizedBox(height: 20),
+              FilledButton(
+                key: const ValueKey('welcome-get-started'),
+                onPressed: () => setState(() {
+                  _page = _LandingPage.createAccount;
+                  _message = null;
+                }),
+                child: const Text('Get started'),
+              ),
+              const SizedBox(height: 8),
+              OutlinedButton(
+                key: const ValueKey('welcome-sign-in'),
+                onPressed: () => setState(() {
+                  _page = _LandingPage.signIn;
+                  _message = null;
+                }),
+                child: const Text('Sign in'),
+              ),
+              TextButton.icon(
+                key: const ValueKey('welcome-connection-settings'),
+                onPressed: _openConnectionSettings,
+                icon: const Icon(Icons.settings_ethernet_rounded),
+                label: const Text('Connection settings'),
+              ),
+              if (_message != null) ...[
                 const SizedBox(height: 10),
-                Text(
-                  'Sign in to the local SmartNutri service. The app shows only records returned by that service.',
-                  style: Theme.of(context).textTheme.bodyLarge,
-                ),
-                const SizedBox(height: 22),
-                _Panel(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Text(
-                        'Service connection',
-                        style: Theme.of(context).textTheme.titleLarge,
-                      ),
-                      const SizedBox(height: 12),
-                      TextField(
-                        key: const ValueKey('service-endpoint'),
-                        controller: _endpointController,
-                        keyboardType: TextInputType.url,
-                        autocorrect: false,
-                        decoration: const InputDecoration(
-                          labelText: 'Service URL',
-                          hintText: 'https://your-service.example:8000',
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      Text(
-                        'HTTPS is required outside an explicitly enabled loopback debug test.',
-                        style: Theme.of(context).textTheme.bodySmall,
-                      ),
-                      const SizedBox(height: 12),
-                      OutlinedButton(
-                        key: const ValueKey('check-service'),
-                        onPressed: _busy ? null : _checkService,
-                        child: const Text('Check service'),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 14),
-                _Panel(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Text(
-                        'Account',
-                        style: Theme.of(context).textTheme.titleLarge,
-                      ),
-                      const SizedBox(height: 12),
-                      TextField(
-                        key: const ValueKey('account-email'),
-                        controller: _emailController,
-                        keyboardType: TextInputType.emailAddress,
-                        autocorrect: false,
-                        decoration: const InputDecoration(labelText: 'Email'),
-                      ),
-                      const SizedBox(height: 10),
-                      TextField(
-                        key: const ValueKey('account-password'),
-                        controller: _passwordController,
-                        obscureText: true,
-                        decoration: const InputDecoration(
-                          labelText: 'Password',
-                        ),
-                      ),
-                      const SizedBox(height: 16),
-                      FilledButton(
-                        key: const ValueKey('sign-in'),
-                        onPressed: _busy ? null : _signIn,
-                        child: Text(_busy ? 'Connecting…' : 'Sign in'),
-                      ),
-                      const SizedBox(height: 8),
-                      OutlinedButton(
-                        key: const ValueKey('create-account'),
-                        onPressed: _busy ? null : _register,
-                        child: const Text('Create account'),
-                      ),
-                    ],
-                  ),
-                ),
-                if (_message != null) ...[
-                  const SizedBox(height: 12),
-                  _InlineMessage(message: _message!, isError: _isError),
-                ],
-                const SizedBox(height: 18),
-                OutlinedButton.icon(
-                  key: const ValueKey('open-fixture-preview'),
-                  onPressed: _busy
-                      ? null
-                      : () => setState(() => _fixturePreview = true),
-                  icon: const Icon(Icons.science_outlined),
-                  label: const Text('Open isolated fixture preview'),
-                ),
+                _InlineMessage(message: _message!, isError: _isError),
               ],
-            ),
+              const SizedBox(height: 14),
+              OutlinedButton.icon(
+                key: const ValueKey('open-fixture-preview'),
+                onPressed: _busy
+                    ? null
+                    : () => setState(() => _fixturePreview = true),
+                icon: const Icon(Icons.science_outlined),
+                label: const Text('Open isolated fixture preview'),
+              ),
+            ],
           ),
         ),
       ),
-    );
+    ),
+  );
+
+  Widget _buildSignIn() => _accountPage(
+    title: 'Welcome back.',
+    description: 'Sign in to the account stored by your local service.',
+    children: [
+      Form(
+        key: _signInFormKey,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            TextFormField(
+              key: const ValueKey('account-email'),
+              controller: _emailController,
+              keyboardType: TextInputType.emailAddress,
+              textInputAction: TextInputAction.next,
+              autocorrect: false,
+              decoration: const InputDecoration(labelText: 'Email'),
+              validator: _emailError,
+            ),
+            const SizedBox(height: 12),
+            TextFormField(
+              key: const ValueKey('account-password'),
+              controller: _passwordController,
+              obscureText: !_showPassword,
+              textInputAction: TextInputAction.done,
+              decoration: InputDecoration(
+                labelText: 'Password',
+                suffixIcon: IconButton(
+                  key: const ValueKey('toggle-password-visibility'),
+                  tooltip: _showPassword ? 'Hide password' : 'Show password',
+                  onPressed: () =>
+                      setState(() => _showPassword = !_showPassword),
+                  icon: Icon(
+                    _showPassword ? Icons.visibility_off : Icons.visibility,
+                  ),
+                ),
+              ),
+              validator: (value) => value == null || value.isEmpty
+                  ? 'Enter your password.'
+                  : null,
+              onFieldSubmitted: (_) => _signIn(),
+            ),
+            const SizedBox(height: 16),
+            FilledButton(
+              key: const ValueKey('sign-in'),
+              onPressed: _busy ? null : _signIn,
+              child: Text(_busy ? 'Connecting…' : 'Sign in'),
+            ),
+          ],
+        ),
+      ),
+      TextButton(
+        key: const ValueKey('connection-settings'),
+        onPressed: _openConnectionSettings,
+        child: const Text('Connection settings'),
+      ),
+      TextButton(
+        key: const ValueKey('create-account'),
+        onPressed: () => setState(() {
+          _page = _LandingPage.createAccount;
+          _message = null;
+        }),
+        child: const Text('New to SmartNutri? Create account'),
+      ),
+    ],
+  );
+
+  Widget _buildCreateAccount() => _accountPage(
+    title: 'Create your account',
+    description: 'Your account and meal history stay on your local service.',
+    children: [
+      Form(
+        key: _createAccountFormKey,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            TextFormField(
+              key: const ValueKey('account-display-name'),
+              controller: _displayNameController,
+              textCapitalization: TextCapitalization.words,
+              textInputAction: TextInputAction.next,
+              decoration: const InputDecoration(labelText: 'Display name'),
+              validator: (value) {
+                final name = value?.trim() ?? '';
+                if (name.isEmpty || name.length > 60) {
+                  return 'Enter a name using 1 to 60 characters.';
+                }
+                return null;
+              },
+            ),
+            const SizedBox(height: 10),
+            TextFormField(
+              key: const ValueKey('account-email'),
+              controller: _emailController,
+              keyboardType: TextInputType.emailAddress,
+              textInputAction: TextInputAction.next,
+              autocorrect: false,
+              decoration: const InputDecoration(labelText: 'Email'),
+              validator: _emailError,
+            ),
+            const SizedBox(height: 10),
+            TextFormField(
+              key: const ValueKey('account-password'),
+              controller: _passwordController,
+              obscureText: !_showPassword,
+              textInputAction: TextInputAction.next,
+              decoration: InputDecoration(
+                labelText: 'Password',
+                helperText: 'Use at least 12 characters.',
+                suffixIcon: IconButton(
+                  key: const ValueKey('toggle-password-visibility'),
+                  tooltip: _showPassword ? 'Hide password' : 'Show password',
+                  onPressed: () =>
+                      setState(() => _showPassword = !_showPassword),
+                  icon: Icon(
+                    _showPassword ? Icons.visibility_off : Icons.visibility,
+                  ),
+                ),
+              ),
+              validator: (value) => value == null || value.length < 12
+                  ? 'Use at least 12 characters.'
+                  : null,
+            ),
+            const SizedBox(height: 10),
+            TextFormField(
+              key: const ValueKey('account-password-confirm'),
+              controller: _confirmationController,
+              obscureText: !_showConfirmation,
+              textInputAction: TextInputAction.done,
+              decoration: InputDecoration(
+                labelText: 'Confirm password',
+                suffixIcon: IconButton(
+                  key: const ValueKey('toggle-confirm-password-visibility'),
+                  tooltip: _showConfirmation
+                      ? 'Hide confirmation'
+                      : 'Show confirmation',
+                  onPressed: () =>
+                      setState(() => _showConfirmation = !_showConfirmation),
+                  icon: Icon(
+                    _showConfirmation ? Icons.visibility_off : Icons.visibility,
+                  ),
+                ),
+              ),
+              validator: (value) => value != _passwordController.text
+                  ? 'Passwords do not match.'
+                  : null,
+              onFieldSubmitted: (_) => _register(),
+            ),
+            const SizedBox(height: 16),
+            FilledButton(
+              key: const ValueKey('create-account-submit'),
+              onPressed: _busy ? null : _register,
+              child: Text(_busy ? 'Creating account…' : 'Create account'),
+            ),
+          ],
+        ),
+      ),
+      TextButton(
+        key: const ValueKey('connection-settings'),
+        onPressed: _openConnectionSettings,
+        child: const Text('Connection settings'),
+      ),
+      TextButton(
+        key: const ValueKey('create-account-sign-in'),
+        onPressed: () => setState(() {
+          _page = _LandingPage.signIn;
+          _message = null;
+        }),
+        child: const Text('Already have an account? Sign in'),
+      ),
+    ],
+  );
+
+  Widget _accountPage({
+    required String title,
+    required String description,
+    required List<Widget> children,
+  }) => Scaffold(
+    body: SafeArea(
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 520),
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(24, 24, 24, 32),
+            children: [
+              TextButton.icon(
+                key: const ValueKey('back-to-welcome'),
+                onPressed: () => setState(() {
+                  _page = _LandingPage.welcome;
+                  _message = null;
+                }),
+                icon: const Icon(Icons.arrow_back_rounded),
+                label: const Text('Back'),
+                style: TextButton.styleFrom(alignment: Alignment.centerLeft),
+              ),
+              const SizedBox(height: 8),
+              const _BrandMark(),
+              const SizedBox(height: 22),
+              Text(title, style: Theme.of(context).textTheme.headlineSmall),
+              const SizedBox(height: 8),
+              Text(description, style: Theme.of(context).textTheme.bodyMedium),
+              const SizedBox(height: 18),
+              _Panel(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: children,
+                ),
+              ),
+              if (_message != null) ...[
+                const SizedBox(height: 12),
+                _InlineMessage(message: _message!, isError: _isError),
+              ],
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
+
+  String? _emailError(String? value) {
+    final email = value?.trim() ?? '';
+    if (!RegExp(r'^[^\s@]+@[^\s@]+$').hasMatch(email)) {
+      return 'Enter a valid email address.';
+    }
+    return null;
   }
 }
 
@@ -802,7 +1114,19 @@ class ConnectedProfileScreen extends StatelessWidget {
             children: [
               const _DataLabel(label: 'SIGNED IN'),
               const SizedBox(height: 6),
-              Text(user.email, style: Theme.of(context).textTheme.titleLarge),
+              if (user.displayName != null && user.displayName!.isNotEmpty) ...[
+                Text(
+                  user.displayName!,
+                  style: Theme.of(context).textTheme.titleLarge,
+                ),
+                const SizedBox(height: 2),
+              ],
+              Text(
+                user.email,
+                style: user.displayName == null
+                    ? Theme.of(context).textTheme.titleLarge
+                    : Theme.of(context).textTheme.bodyMedium,
+              ),
             ],
           ),
         ),

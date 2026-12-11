@@ -88,6 +88,37 @@ def test_registration_normalizes_unique_email_and_enforces_password_policy(tmp_p
     service.close()
 
 
+def test_registration_persists_trimmed_display_name_for_login_and_current_user(tmp_path):
+    database_path = tmp_path / "accounts.sqlite3"
+    service = AuthService(database_path, clock=MutableClock())
+
+    user = service.register(
+        "owner@example.com",
+        PASSWORD,
+        display_name="  Karim Nagiub  ",
+    )
+    session = service.login("owner@example.com", PASSWORD)
+
+    assert user.display_name == "Karim Nagiub"
+    assert session.user == user
+    assert service.current_user(session.access_token) == user
+    with sqlite3.connect(database_path) as connection:
+        stored_name = connection.execute(
+            "SELECT display_name FROM users WHERE user_id=?",
+            (user.user_id,),
+        ).fetchone()[0]
+    assert stored_name == "Karim Nagiub"
+    service.close()
+
+
+@pytest.mark.parametrize("display_name", ["", "   ", "x" * 61, "bad\nname"])
+def test_registration_rejects_invalid_display_name(tmp_path, display_name):
+    service = AuthService(tmp_path / "accounts.sqlite3", clock=MutableClock())
+    with pytest.raises(AuthInputError, match="display name"):
+        service.register("owner@example.com", PASSWORD, display_name=display_name)
+    service.close()
+
+
 def test_sessions_expire_and_ttl_is_bounded(tmp_path):
     clock = MutableClock()
     service = AuthService(
@@ -138,10 +169,39 @@ def test_auth_migration_preserves_existing_production_user_data(tmp_path):
         version = connection.execute("PRAGMA user_version").fetchone()[0]
         users = {row[0] for row in connection.execute("SELECT user_id FROM users")}
         tables = {row[0] for row in connection.execute("SELECT name FROM sqlite_master WHERE type='table'")}
-    assert version == 3
+    assert version == 4
     assert "existing-user" in users
     assert {"auth_credentials", "auth_sessions", "user_goals"} <= tables
+    with sqlite3.connect(database_path) as connection:
+        user_columns = {row[1] for row in connection.execute("PRAGMA table_info(users)")}
+    assert "display_name" in user_columns
     service.close()
+
+
+def test_schema_three_migration_preserves_existing_account_and_session(tmp_path):
+    database_path = tmp_path / "schema-three.sqlite3"
+    original = AuthService(database_path, clock=MutableClock())
+    user = original.register("owner@example.com", PASSWORD)
+    session = original.login("owner@example.com", PASSWORD)
+    original.close()
+
+    with sqlite3.connect(database_path) as connection:
+        connection.execute("ALTER TABLE users DROP COLUMN display_name")
+        connection.execute("PRAGMA user_version=3")
+
+    upgraded = AuthService(database_path, clock=MutableClock())
+    restored = upgraded.current_user(session.access_token)
+    signed_in = upgraded.login("owner@example.com", PASSWORD).user
+
+    assert restored.user_id == signed_in.user_id == user.user_id
+    assert restored.email == signed_in.email == user.email
+    assert restored.display_name is None
+    with sqlite3.connect(database_path) as connection:
+        version = connection.execute("PRAGMA user_version").fetchone()[0]
+        user_columns = {row[1] for row in connection.execute("PRAGMA table_info(users)")}
+    assert version == 4
+    assert "display_name" in user_columns
+    upgraded.close()
 
 
 def test_fixture_database_cannot_be_used_for_real_authentication(tmp_path):

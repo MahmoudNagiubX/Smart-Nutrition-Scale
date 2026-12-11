@@ -18,11 +18,71 @@ Future<void> _tapVisible(WidgetTester tester, Key key) async {
 }
 
 void main() {
+  testWidgets('welcome routes into a validated create-account flow', (
+    tester,
+  ) async {
+    final api = _FakeApi();
+    await tester.pumpWidget(
+      SmartNutriApp(
+        key: UniqueKey(),
+        api: api,
+        defaultApiEndpoint: 'https://smartnutri.test',
+      ),
+    );
+
+    expect(find.text('Your plate, understood.'), findsOneWidget);
+    await _tapVisible(tester, const ValueKey('welcome-get-started'));
+    expect(find.text('Create your account'), findsOneWidget);
+
+    await tester.enterText(
+      find.byKey(const ValueKey('account-display-name')),
+      '  Karim Nagiub  ',
+    );
+    await tester.enterText(
+      find.byKey(const ValueKey('account-email')),
+      'karim@example.com',
+    );
+    await tester.enterText(
+      find.byKey(const ValueKey('account-password')),
+      'correct horse battery staple',
+    );
+    await tester.enterText(
+      find.byKey(const ValueKey('account-password-confirm')),
+      'a different password',
+    );
+    await _tapVisible(tester, const ValueKey('create-account-submit'));
+    expect(find.text('Passwords do not match.'), findsOneWidget);
+    expect(api.registrationCount, 0);
+
+    await tester.enterText(
+      find.byKey(const ValueKey('account-password-confirm')),
+      'correct horse battery staple',
+    );
+    await _tapVisible(tester, const ValueKey('create-account-submit'));
+    expect(api.registrationCount, 1);
+    expect(api.registeredDisplayName, 'Karim Nagiub');
+    expect(
+      find.text('If registration can be completed, sign in to continue.'),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('sign-in password visibility follows its control', (
+    tester,
+  ) async {
+    await tester.pumpWidget(SmartNutriApp(key: UniqueKey(), api: _FakeApi()));
+    await _tapVisible(tester, const ValueKey('welcome-sign-in'));
+
+    expect(find.byTooltip('Show password'), findsOneWidget);
+    await _tapVisible(tester, const ValueKey('toggle-password-visibility'));
+    expect(find.byTooltip('Hide password'), findsOneWidget);
+  });
+
   testWidgets(
     'live scan clearly reports that no devices or backend are connected',
     (tester) async {
       await tester.pumpWidget(SmartNutriApp(key: UniqueKey()));
-      expect(find.text('Service connection'), findsOneWidget);
+      expect(find.text('Your plate, understood.'), findsOneWidget);
       await _tapVisible(tester, const ValueKey('open-fixture-preview'));
       expect(find.text('LOCAL PREVIEW'), findsOneWidget);
       expect(find.text('The local service is not connected'), findsOneWidget);
@@ -105,11 +165,14 @@ void main() {
     tester,
   ) async {
     final api = _FakeApi();
-    await tester.pumpWidget(SmartNutriApp(key: UniqueKey(), api: api));
-    await tester.enterText(
-      find.byKey(const ValueKey('service-endpoint')),
-      'https://smartnutri.test',
+    await tester.pumpWidget(
+      SmartNutriApp(
+        key: UniqueKey(),
+        api: api,
+        defaultApiEndpoint: 'https://smartnutri.test',
+      ),
     );
+    await _tapVisible(tester, const ValueKey('welcome-sign-in'));
     await tester.enterText(
       find.byKey(const ValueKey('account-email')),
       'owner@example.com',
@@ -128,10 +191,11 @@ void main() {
     expect(find.text('100 g meal'), findsOneWidget);
 
     await _tapVisible(tester, const ValueKey('connected-profile-tab'));
+    expect(find.text('Test Owner'), findsOneWidget);
     expect(find.text('owner@example.com'), findsOneWidget);
     await _tapVisible(tester, const ValueKey('connected-logout'));
     await tester.pumpAndSettle();
-    expect(find.text('Service connection'), findsOneWidget);
+    expect(find.text('Your plate, understood.'), findsOneWidget);
     expect(api.loggedOut, isTrue);
   });
 }
@@ -139,6 +203,8 @@ void main() {
 class _FakeApi extends Fake implements SmartNutriApi {
   String? _endpoint;
   bool loggedOut = false;
+  int registrationCount = 0;
+  String? registeredDisplayName;
 
   @override
   String? get endpoint => _endpoint;
@@ -152,14 +218,21 @@ class _FakeApi extends Fake implements SmartNutriApi {
   Future<ApiUser?> restoreSession() async => null;
 
   @override
-  Future<RegistrationResult> register(String email, String password) async =>
-      const RegistrationResult(
-        message: 'If registration can be completed, sign in to continue.',
-      );
+  Future<RegistrationResult> register(
+    String email,
+    String password, {
+    String? displayName,
+  }) async {
+    registrationCount++;
+    registeredDisplayName = displayName;
+    return const RegistrationResult(
+      message: 'If registration can be completed, sign in to continue.',
+    );
+  }
 
   @override
   Future<ApiUser> login(String email, String password) async =>
-      ApiUser(userId: 'user-1', email: email);
+      ApiUser(userId: 'user-1', email: email, displayName: 'Test Owner');
 
   @override
   Future<void> logout() async {
@@ -167,8 +240,11 @@ class _FakeApi extends Fake implements SmartNutriApi {
   }
 
   @override
-  Future<ApiUser> me() async =>
-      const ApiUser(userId: 'user-1', email: 'owner@example.com');
+  Future<ApiUser> me() async => const ApiUser(
+    userId: 'user-1',
+    email: 'owner@example.com',
+    displayName: 'Test Owner',
+  );
 
   @override
   Future<ServiceHealth> health() async => const ServiceHealth(

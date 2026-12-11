@@ -33,7 +33,11 @@ abstract interface class SmartNutriApi {
   String? get endpoint;
   Future<void> configureEndpoint(String endpoint);
   Future<ApiUser?> restoreSession();
-  Future<RegistrationResult> register(String email, String password);
+  Future<RegistrationResult> register(
+    String email,
+    String password, {
+    String? displayName,
+  });
   Future<ApiUser> login(String email, String password);
   Future<void> logout();
   Future<ApiUser> me();
@@ -174,14 +178,17 @@ class SmartNutriApiClient implements SmartNutriApi {
   }
 
   @override
-  Future<RegistrationResult> register(String email, String password) async =>
-      RegistrationResult.fromJson(
-        await _request(
-          'POST',
-          '/api/v1/auth/register',
-          body: {'email': email, 'password': password},
-        ),
-      );
+  Future<RegistrationResult> register(
+    String email,
+    String password, {
+    String? displayName,
+  }) async {
+    final body = <String, Object?>{'email': email, 'password': password};
+    if (displayName != null) body['display_name'] = displayName.trim();
+    return RegistrationResult.fromJson(
+      await _request('POST', '/api/v1/auth/register', body: body),
+    );
+  }
 
   @override
   Future<ApiUser> login(String email, String password) async {

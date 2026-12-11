@@ -34,14 +34,18 @@ class RegistrationResult {
 }
 
 class ApiUser {
-  const ApiUser({required this.userId, required this.email});
+  const ApiUser({required this.userId, required this.email, this.displayName});
 
   final String userId;
   final String email;
+  final String? displayName;
 
   factory ApiUser.fromJson(JsonMap json) => ApiUser(
     userId: _text(json['user_id'], 'user_id'),
     email: _text(json['email'], 'email'),
+    displayName: json['display_name'] is String
+        ? json['display_name'] as String
+        : null,
   );
 }
 

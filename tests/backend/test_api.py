@@ -178,6 +178,30 @@ def test_registration_and_login_failures_do_not_echo_submitted_password(api):
     assert created.json() == duplicate.json()
 
 
+def test_display_name_round_trips_through_registration_login_and_me(api):
+    _app, client = api
+    registered = client.post(
+        "/api/v1/auth/register",
+        json={
+            "email": "karim@example.com",
+            "password": PASSWORD,
+            "display_name": "  Karim Nagiub  ",
+        },
+    )
+    assert registered.status_code == 202
+
+    signed_in = client.post(
+        "/api/v1/auth/login",
+        json={"email": "karim@example.com", "password": PASSWORD},
+    )
+    assert signed_in.status_code == 200
+    token = signed_in.json()["access_token"]
+    assert signed_in.json()["user"]["display_name"] == "Karim Nagiub"
+    profile = client.get("/api/v1/auth/me", headers=_auth(token))
+    assert profile.status_code == 200
+    assert profile.json()["display_name"] == "Karim Nagiub"
+
+
 def test_login_throttle_is_bounded_and_uses_retry_after(tmp_path):
     app = create_app(
         tmp_path / "smartnutri-fixture-throttle.sqlite3",
