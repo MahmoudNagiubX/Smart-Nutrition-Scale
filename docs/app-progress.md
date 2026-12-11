@@ -9,6 +9,8 @@ Updated: 2026-12-11
 - Base: `d15799e362bede34fe0e7d20ce1802aadacc362c`
 - The canonical training checkout, active run, source archives, datasets, weights, shared environment and caches were left untouched.
 - Account onboarding batch commit: `267b8000b54783f4d1413327c5e5f577f8f28b66`.
+- Model handoff batch commit: `ee58c2938ffb07d217354220ef9b941a7bbc5ee7`.
+- Scale preview asset batch commit: `b46311332943fa2edb181a2ae41632b2990b84f8`.
 
 ## Completed batch: account onboarding
 
@@ -29,12 +31,18 @@ Updated: 2026-12-11
 - Added the sanitized embedded preview at `mobile/smartnutri_app/assets/scale/scale_model_preview.png` and displayed it on Welcome and the connected hardware panel. The retained extraction copy is under ignored app-worktree output storage.
 - Flutter widget tests verify the asset resolves. This does not establish a fresh CAD render, physical scale appearance, or comparison to the unavailable design archive.
 
+## Completed batch: connected scan updates
+
+- The connected scan view now consumes authenticated session WebSocket snapshots and events, drops stale revisions, refreshes the authoritative snapshot after each new event, and cancels the subscription when the screen is disposed.
+- Meal save reads the account's configured timezone, reuses one idempotency command across retries for that session, and displays success only after the service confirms the save.
+- No physical scale, camera, or detector was opened. Production source routes remain fail-closed until trusted adapters are configured.
+
 ## Verification
 
 - Python: 112 backend, acquisition and preprocessing tests passed; one existing Starlette/httpx deprecation warning. The manifest-specific rerun passed 14 tests after the full suite.
 - Python: the corrected schema-v3 migration test passed and preserves an existing account and session.
 - Python dependency check: `pip check` reported no broken requirements.
-- Flutter: all 10 app/client tests passed with `--no-pub`; `flutter analyze --no-pub` reported no issues.
+- Flutter: all 11 app/client tests passed with `--no-pub`; `flutter analyze --no-pub` reported no issues.
 - `git diff --check` passes on the reviewed changes.
 
 ## Remaining evidence gates
@@ -42,4 +50,5 @@ Updated: 2026-12-11
 - Visual comparison against the supplied design artboards was not verified; the design archive is absent from the app worktree and the browser inspection attempt could not produce a usable screenshot. The F3D's embedded preview is now included in Flutter; a fresh Fusion render and physical device visual validation remain unverified.
 - Android APK build/install and phone UI validation are not verified; no Android device was available in the inspected device list.
 - The manifest gate is implemented, but no trusted published food model is configured or loaded; no inference was run.
-- This batch does not complete S04-S15, API source lifecycle integration, physical camera/scale operation, or end-to-end food logging. These remain follow-up work and require their own evidence.
+- The connected scan consumes the existing WebSocket contract, but the mobile app still cannot start a production session because no trusted camera/scale/model lifecycle is configured. Physical operation and end-to-end food logging remain unverified.
+- S04-S15 and visual comparison with the supplied design archive remain incomplete.

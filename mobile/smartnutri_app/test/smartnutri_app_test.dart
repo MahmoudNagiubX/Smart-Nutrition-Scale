@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:smartnutri_app/src/smartnutri_app.dart';
@@ -97,6 +99,83 @@ void main() {
       findsOneWidget,
     );
   });
+
+  testWidgets(
+    'connected scan follows service revisions and saves in the account timezone',
+    (tester) async {
+      final api = _FakeApi()
+        ..activeSession = _liveSession(revision: 2, netMassG: 100)
+        ..timezoneName = 'America/New_York';
+      await tester.pumpWidget(
+        SmartNutriApp(
+          key: UniqueKey(),
+          api: api,
+          defaultApiEndpoint: 'https://smartnutri.test',
+        ),
+      );
+      await _tapVisible(tester, const ValueKey('welcome-sign-in'));
+      await tester.enterText(
+        find.byKey(const ValueKey('account-email')),
+        'owner@example.com',
+      );
+      await tester.enterText(
+        find.byKey(const ValueKey('account-password')),
+        'correct horse battery staple',
+      );
+      await _tapVisible(tester, const ValueKey('sign-in'));
+      await _tapVisible(tester, const ValueKey('connected-scan-tab'));
+      expect(find.text('Revision 2 · 100 g'), findsOneWidget);
+
+      final snapshot = _liveSession(revision: 4, netMassG: 150);
+      api.activeSession = snapshot;
+      api.sessionUpdates.add(
+        SessionUpdate(type: 'snapshot', revision: 4, snapshot: snapshot),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Revision 4 · 150 g'), findsOneWidget);
+
+      final afterEvent = _liveSession(revision: 5, netMassG: 225);
+      api.activeSession = afterEvent;
+      api.sessionUpdates.add(
+        const SessionUpdate(
+          type: 'event',
+          revision: 5,
+          event: MealEvent(
+            eventId: 'event-5',
+            kind: 'food_added',
+            status: 'confirmed',
+            foodId: 'apple',
+            deltaMassG: 75,
+            revision: 5,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Revision 5 · 225 g'), findsOneWidget);
+      expect(find.text('apple'), findsOneWidget);
+      api.sessionUpdates.add(
+        SessionUpdate(type: 'snapshot', revision: 4, snapshot: snapshot),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Revision 5 · 225 g'), findsOneWidget);
+
+      api.failNextSave = true;
+      await _tapVisible(tester, const ValueKey('save-live-meal'));
+      expect(api.lastSaveTimezoneName, 'America/New_York');
+      expect(api.saveCount, 1);
+      expect(find.text('Meal saved'), findsNothing);
+      final firstSaveKey = api.saveCommands.single.idempotencyKey;
+
+      await _tapVisible(tester, const ValueKey('save-live-meal'));
+      expect(api.saveCount, 2);
+      expect(api.saveCommands.last.idempotencyKey, firstSaveKey);
+      expect(find.text('Meal saved'), findsOneWidget);
+      expect(find.byKey(const ValueKey('save-live-meal')), findsNothing);
+
+      await tester.pumpWidget(const SizedBox());
+      await api.sessionUpdates.close();
+    },
+  );
 
   testWidgets(
     'live scan clearly reports that no devices or backend are connected',
@@ -225,6 +304,14 @@ class _FakeApi extends Fake implements SmartNutriApi {
   bool loggedOut = false;
   int registrationCount = 0;
   String? registeredDisplayName;
+  String timezoneName = 'Africa/Cairo';
+  bool failNextSave = false;
+  MealSessionSnapshot? activeSession;
+  int saveCount = 0;
+  String? lastSaveTimezoneName;
+  final List<MealSaveCommand> saveCommands = [];
+  final StreamController<SessionUpdate> sessionUpdates =
+      StreamController<SessionUpdate>.broadcast();
 
   @override
   String? get endpoint => _endpoint;
@@ -277,7 +364,7 @@ class _FakeApi extends Fake implements SmartNutriApi {
 
   @override
   Future<GoalSettings> goals() async =>
-      const GoalSettings(configured: false, timezoneName: 'Africa/Cairo');
+      GoalSettings(configured: false, timezoneName: timezoneName);
 
   @override
   Future<GoalSettings> updateGoals(GoalUpdate values) async => GoalSettings(
@@ -315,7 +402,7 @@ class _FakeApi extends Fake implements SmartNutriApi {
   }) async => const [];
 
   @override
-  Future<MealSessionSnapshot?> currentSession() async => null;
+  Future<MealSessionSnapshot?> currentSession() async => activeSession;
 
   @override
   Future<List<SavedMeal>> history({int limit = 50, int offset = 0}) async => [
@@ -355,8 +442,20 @@ class _FakeApi extends Fake implements SmartNutriApi {
   ) async => _snapshot();
 
   @override
-  Future<SavedMeal> saveMeal(String sessionId, MealSaveCommand values) async =>
-      _savedMeal();
+  Future<SavedMeal> saveMeal(String sessionId, MealSaveCommand values) async {
+    saveCount++;
+    lastSaveTimezoneName = values.timezoneName;
+    saveCommands.add(values);
+    if (failNextSave) {
+      failNextSave = false;
+      throw const ApiClientException(
+        503,
+        'service_unavailable',
+        'The local service could not save this meal.',
+      );
+    }
+    return _savedMeal();
+  }
 
   @override
   Future<SavedMeal> editMeal(String mealId, MealEditCommand values) async =>
@@ -370,8 +469,23 @@ class _FakeApi extends Fake implements SmartNutriApi {
   Stream<SessionUpdate> watchSession(
     String sessionId, {
     int maximumReconnects = 5,
-  }) async* {}
+  }) => sessionUpdates.stream;
 }
+
+MealSessionSnapshot _liveSession({
+  required int revision,
+  required double netMassG,
+}) => MealSessionSnapshot(
+  sessionId: 'session-live',
+  userId: 'user-1',
+  deviceId: 'scale-1',
+  status: 'ready',
+  revision: revision,
+  tareAcknowledged: true,
+  netMassG: netMassG,
+  unresolvedMassG: 0,
+  attributedMassG: {'apple': netMassG},
+);
 
 MealSessionSnapshot _snapshot() => const MealSessionSnapshot(
   sessionId: 'session-1',

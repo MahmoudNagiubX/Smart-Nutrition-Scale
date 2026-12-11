@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math';
 
 import 'package:flutter/material.dart';
@@ -793,23 +794,151 @@ class ConnectedScanScreen extends StatefulWidget {
 
 class _ConnectedScanScreenState extends State<ConnectedScanScreen> {
   bool _saving = false;
+  bool _liveConnected = false;
+  String? _liveError;
+  String? _watchingSessionId;
+  int _lastRevision = -1;
+  String? _savedSessionId;
+  MealSessionSnapshot? _liveSession;
+  final Map<String, MealEvent> _liveEvents = {};
+  StreamSubscription<SessionUpdate>? _sessionSubscription;
+  String? _pendingSaveSessionId;
+  MealSaveCommand? _pendingSaveCommand;
+
+  @override
+  void didUpdateWidget(covariant ConnectedScanScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.api != widget.api) {
+      unawaited(_sessionSubscription?.cancel());
+      _sessionSubscription = null;
+      _watchingSessionId = null;
+      _liveSession = null;
+      _liveEvents.clear();
+      _savedSessionId = null;
+      _pendingSaveSessionId = null;
+      _pendingSaveCommand = null;
+    }
+  }
+
+  @override
+  void dispose() {
+    unawaited(_sessionSubscription?.cancel());
+    super.dispose();
+  }
+
+  void _watchSession(String sessionId, int initialRevision) {
+    if (_watchingSessionId == sessionId) return;
+    unawaited(_sessionSubscription?.cancel());
+    _watchingSessionId = sessionId;
+    _lastRevision = initialRevision;
+    _liveSession = null;
+    _liveEvents.clear();
+    _liveConnected = false;
+    _liveError = null;
+    _savedSessionId = null;
+    _pendingSaveSessionId = null;
+    _pendingSaveCommand = null;
+    try {
+      _sessionSubscription = widget.api
+          .watchSession(sessionId)
+          .listen(
+            (update) => _applySessionUpdate(sessionId, update),
+            onError: (Object _) {
+              if (!mounted || _watchingSessionId != sessionId) return;
+              setState(() {
+                _liveConnected = false;
+                _liveError = 'Live updates are unavailable. The session snapshot remains readable.';
+              });
+            },
+          );
+    } catch (_) {
+      _liveError = 'Live updates are unavailable. The session snapshot remains readable.';
+    }
+  }
+
+  void _applySessionUpdate(String sessionId, SessionUpdate update) {
+    if (!mounted || _watchingSessionId != sessionId) return;
+    final snapshot = update.snapshot;
+    if (snapshot != null) {
+      if (snapshot.sessionId != sessionId || update.revision < _lastRevision) {
+        return;
+      }
+      setState(() {
+        _lastRevision = update.revision;
+        _liveSession = snapshot;
+        _liveConnected = true;
+        _liveError = null;
+      });
+      return;
+    }
+    final event = update.event;
+    if (event == null || update.revision <= _lastRevision) return;
+    setState(() {
+      _lastRevision = update.revision;
+      _liveEvents[event.eventId] = event;
+      _liveConnected = true;
+      _liveError = null;
+    });
+    unawaited(_refreshSnapshotAfterEvent(sessionId, update.revision));
+  }
+
+  Future<void> _refreshSnapshotAfterEvent(
+    String sessionId,
+    int eventRevision,
+  ) async {
+    try {
+      final snapshot = await widget.api.currentSession();
+      if (!mounted ||
+          _watchingSessionId != sessionId ||
+          snapshot == null ||
+          snapshot.sessionId != sessionId ||
+          snapshot.revision < eventRevision ||
+          snapshot.revision < _lastRevision) {
+        return;
+      }
+      setState(() => _liveSession = snapshot);
+    } catch (_) {
+      if (!mounted || _watchingSessionId != sessionId) return;
+      setState(() {
+        _liveError = 'A live event arrived, but the latest session state could not be refreshed.';
+      });
+    }
+  }
+
+  MealSaveCommand _saveCommandFor(
+    MealSessionSnapshot session,
+    String timezoneName,
+  ) {
+    if (_pendingSaveSessionId == session.sessionId &&
+        _pendingSaveCommand != null) {
+      return _pendingSaveCommand!;
+    }
+    final suffix =
+        '${DateTime.now().microsecondsSinceEpoch}-${Random.secure().nextInt(1 << 20)}';
+    final command = MealSaveCommand(
+      saveId: 'save-$suffix',
+      idempotencyKey: 'save-key-$suffix',
+      expectedRevision: session.revision,
+      savedAt: DateTime.now().toUtc(),
+      timezoneName: timezoneName,
+    );
+    _pendingSaveSessionId = session.sessionId;
+    _pendingSaveCommand = command;
+    return command;
+  }
 
   Future<void> _save(MealSessionSnapshot session) async {
     if (_saving) return;
     setState(() => _saving = true);
-    final suffix =
-        '${DateTime.now().microsecondsSinceEpoch}-${Random.secure().nextInt(1 << 20)}';
     try {
+      final goals = await widget.api.goals();
       await widget.api.saveMeal(
         session.sessionId,
-        MealSaveCommand(
-          saveId: 'save-$suffix',
-          idempotencyKey: 'save-key-$suffix',
-          expectedRevision: session.revision,
-          savedAt: DateTime.now().toUtc(),
-          timezoneName: 'Africa/Cairo',
-        ),
+        _saveCommandFor(session, goals.timezoneName),
       );
+      _pendingSaveSessionId = null;
+      _pendingSaveCommand = null;
+      if (mounted) setState(() => _savedSessionId = session.sessionId);
       widget.onSaved();
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -851,10 +980,18 @@ class _ConnectedScanScreenState extends State<ConnectedScanScreen> {
                 body: 'A registered scale and camera source are not connected. Tare and food-entry controls stay unavailable until the backend receives validated measurements.',
               );
             }
-            final status = session.status;
-            final tareAcknowledged = session.tareAcknowledged;
-            final unresolved = session.unresolvedMassG;
-            final net = session.netMassG;
+            _watchSession(session.sessionId, session.revision);
+            final live = _liveSession;
+            final current =
+                live != null &&
+                    live.sessionId == session.sessionId &&
+                    live.revision >= session.revision
+                ? live
+                : session;
+            final status = current.status;
+            final tareAcknowledged = current.tareAcknowledged;
+            final unresolved = current.unresolvedMassG;
+            final net = current.netMassG;
             final canSave =
                 tareAcknowledged &&
                 net > 0 &&
@@ -875,18 +1012,39 @@ class _ConnectedScanScreenState extends State<ConnectedScanScreen> {
                       ),
                       const SizedBox(height: 8),
                       Text(
-                        'Revision ${session.revision} · ${_displayNumber(net)} g',
+                        'Revision ${current.revision} · ${_displayNumber(net)} g',
                         style: Theme.of(context).textTheme.bodyMedium,
                       ),
                       Text(
                         '${_displayNumber(unresolved)} g unresolved',
                         style: Theme.of(context).textTheme.bodyMedium,
                       ),
+                      _StateLine(
+                        label: 'Live updates',
+                        state: _liveError != null
+                            ? 'unavailable'
+                            : _liveConnected
+                            ? 'connected'
+                            : 'connecting',
+                      ),
+                      if (_liveError != null) ...[
+                        const SizedBox(height: 4),
+                        Text(
+                          _liveError!,
+                          style: Theme.of(context).textTheme.bodyMedium,
+                        ),
+                      ],
                     ],
                   ),
                 ),
                 const SizedBox(height: 12),
-                if (status == 'awaiting_tare')
+                if (_savedSessionId == current.sessionId)
+                  const _InformationPanel(
+                    icon: Icons.check_circle_outline_rounded,
+                    title: 'Meal saved',
+                    body: 'The local service confirmed this meal was saved.',
+                  )
+                else if (status == 'awaiting_tare')
                   const _InformationPanel(
                     icon: Icons.pan_tool_alt_outlined,
                     title: 'Waiting for a verified tare',
@@ -895,7 +1053,7 @@ class _ConnectedScanScreenState extends State<ConnectedScanScreen> {
                 else if (canSave)
                   FilledButton.icon(
                     key: const ValueKey('save-live-meal'),
-                    onPressed: _saving ? null : () => _save(session),
+                    onPressed: _saving ? null : () => _save(current),
                     icon: const Icon(Icons.bookmark_add_outlined),
                     label: Text(_saving ? 'Saving…' : 'Save verified meal'),
                   )
@@ -909,13 +1067,37 @@ class _ConnectedScanScreenState extends State<ConnectedScanScreen> {
                   load: () => widget.api.events(session.sessionId),
                   builder: (context, events, retry) {
                     if (events.hasError) return _LoadError(onRetry: retry);
-                    if (!events.hasData || events.data!.isEmpty) {
+                    if (!events.hasData) {
+                      if (events.connectionState != ConnectionState.done) {
+                        return const _LoadingPanel(
+                          label: 'Loading meal events…',
+                        );
+                      }
+                      if (_liveEvents.isEmpty) {
+                        return const _InformationPanel(
+                          icon: Icons.event_note_outlined,
+                          title: 'No confirmed food events yet',
+                          body: 'This session has no saved detection and weight events to review.',
+                        );
+                      }
+                    }
+                    final byId = <String, MealEvent>{
+                      for (final event in events.data ?? <MealEvent>[])
+                        event.eventId: event,
+                      ..._liveEvents,
+                    };
+                    if (byId.isEmpty) {
                       return const _InformationPanel(
                         icon: Icons.event_note_outlined,
                         title: 'No confirmed food events yet',
                         body: 'This session has no saved detection and weight events to review.',
                       );
                     }
+                    final displayedEvents = byId.values.toList()
+                      ..sort(
+                        (left, right) =>
+                            left.revision.compareTo(right.revision),
+                      );
                     return _Panel(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
@@ -925,7 +1107,7 @@ class _ConnectedScanScreenState extends State<ConnectedScanScreen> {
                             style: Theme.of(context).textTheme.titleLarge,
                           ),
                           const SizedBox(height: 8),
-                          ...events.data!.map(
+                          ...displayedEvents.map(
                             (event) => ListTile(
                               contentPadding: EdgeInsets.zero,
                               title: Text(event.foodId ?? 'Unresolved event'),
