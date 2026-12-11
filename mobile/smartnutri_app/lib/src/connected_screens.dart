@@ -2,9 +2,13 @@ import 'dart:async';
 import 'dart:math';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import 'api_client.dart';
 import 'api_models.dart';
+import 'design_tokens.dart';
+import 'sn_bottom_nav.dart';
+import 'sn_plate_mark.dart';
 
 class ScaleModelPreview extends StatelessWidget {
   const ScaleModelPreview({required this.size, super.key});
@@ -644,7 +648,11 @@ class _ConnectedSmartNutriShellState extends State<ConnectedSmartNutriShell> {
     final pages = <Widget>[
       ConnectedTodayScreen(api: widget.api, reloadKey: _reloadKey),
       ConnectedScanScreen(api: widget.api, onSaved: _refresh),
-      ConnectedDiaryScreen(api: widget.api, reloadKey: _reloadKey),
+      ConnectedDiaryScreen(
+        api: widget.api,
+        reloadKey: _reloadKey,
+        onChanged: _refresh,
+      ),
       ConnectedProfileScreen(
         api: widget.api,
         user: widget.user,
@@ -654,7 +662,7 @@ class _ConnectedSmartNutriShellState extends State<ConnectedSmartNutriShell> {
     ];
     return Scaffold(
       body: SafeArea(child: pages[_selectedTab]),
-      bottomNavigationBar: NavigationBar(
+      bottomNavigationBar: SnInsetNavigationBar(
         selectedIndex: _selectedTab,
         onDestinationSelected: (index) => setState(() => _selectedTab = index),
         destinations: const [
@@ -1137,11 +1145,13 @@ class ConnectedDiaryScreen extends StatelessWidget {
   const ConnectedDiaryScreen({
     required this.api,
     required this.reloadKey,
+    required this.onChanged,
     super.key,
   });
 
   final SmartNutriApi api;
   final int reloadKey;
+  final VoidCallback onChanged;
 
   @override
   Widget build(BuildContext context) {
@@ -1161,7 +1171,10 @@ class ConnectedDiaryScreen extends StatelessWidget {
             if (snapshot.hasError) return _LoadError(onRetry: retry);
             if (!snapshot.hasData)
               return const _LoadingPanel(label: 'Loading your diary…');
-            if (snapshot.data!.isEmpty) {
+            final meals = snapshot.data!
+                .where((meal) => !meal.isDeleted)
+                .toList(growable: false);
+            if (meals.isEmpty) {
               return const _InformationPanel(
                 icon: Icons.menu_book_outlined,
                 title: 'No saved meals yet',
@@ -1169,8 +1182,14 @@ class ConnectedDiaryScreen extends StatelessWidget {
               );
             }
             return Column(
-              children: snapshot.data!
-                  .map((meal) => _MealHistoryCard(api: api, meal: meal))
+              children: meals
+                  .map(
+                    (meal) => _MealHistoryCard(
+                      api: api,
+                      meal: meal,
+                      onChanged: onChanged,
+                    ),
+                  )
                   .toList(),
             );
           },
@@ -1181,19 +1200,30 @@ class ConnectedDiaryScreen extends StatelessWidget {
 }
 
 class _MealHistoryCard extends StatelessWidget {
-  const _MealHistoryCard({required this.api, required this.meal});
+  const _MealHistoryCard({
+    required this.api,
+    required this.meal,
+    required this.onChanged,
+  });
 
   final SmartNutriApi api;
   final SavedMeal meal;
+  final VoidCallback onChanged;
 
   Future<void> _openDetails(BuildContext context) async {
     try {
       final detail = await api.meal(meal.mealId);
       if (!context.mounted) return;
-      await showDialog<void>(
-        context: context,
-        builder: (context) => _SavedMealDetailDialog(meal: detail),
+      final changed = await Navigator.of(context).push<bool>(
+        MaterialPageRoute<bool>(
+          builder: (context) => _SavedMealDetailScreen(
+            api: api,
+            initialMeal: detail,
+            onChanged: onChanged,
+          ),
+        ),
       );
+      if (changed == true) onChanged();
     } on ApiClientException catch (error) {
       if (context.mounted) {
         ScaffoldMessenger.of(context)
@@ -1246,136 +1276,550 @@ class _MealHistoryCard extends StatelessWidget {
   }
 }
 
-class _SavedMealDetailDialog extends StatelessWidget {
-  const _SavedMealDetailDialog({required this.meal});
+class _SavedMealDetailScreen extends StatefulWidget {
+  const _SavedMealDetailScreen({
+    required this.api,
+    required this.initialMeal,
+    required this.onChanged,
+  });
 
-  final SavedMeal meal;
+  final SmartNutriApi api;
+  final SavedMeal initialMeal;
+  final VoidCallback onChanged;
+
+  @override
+  State<_SavedMealDetailScreen> createState() => _SavedMealDetailScreenState();
+}
+
+class _SavedMealDetailScreenState extends State<_SavedMealDetailScreen> {
+  late SavedMeal _meal;
+  final Map<String, TextEditingController> _massControllers = {};
+  bool _editing = false;
+  bool _busy = false;
+  String? _error;
+  MealEditCommand? _pendingEdit;
+  MealDeleteCommand? _pendingDelete;
+
+  @override
+  void initState() {
+    super.initState();
+    _meal = widget.initialMeal;
+    _resetMassControllers();
+  }
+
+  @override
+  void dispose() {
+    for (final controller in _massControllers.values) {
+      controller.removeListener(_onMassChanged);
+      controller.dispose();
+    }
+    super.dispose();
+  }
+
+  void _resetMassControllers() {
+    final ingredientIds = _meal.ingredients.keys.toSet();
+    final removedIds = _massControllers.keys
+        .where((foodId) => !ingredientIds.contains(foodId))
+        .toList(growable: false);
+    for (final foodId in removedIds) {
+      final controller = _massControllers.remove(foodId)!;
+      controller.removeListener(_onMassChanged);
+      controller.dispose();
+    }
+    for (final ingredient in _meal.ingredients.values) {
+      final text = _gramsInput(ingredient.massG);
+      final controller = _massControllers.putIfAbsent(
+        ingredient.foodId,
+        () => TextEditingController()..addListener(_onMassChanged),
+      );
+      controller.removeListener(_onMassChanged);
+      controller.value = TextEditingValue(
+        text: text,
+        selection: TextSelection.collapsed(offset: text.length),
+      );
+      controller.addListener(_onMassChanged);
+    }
+  }
+
+  void _onMassChanged() {
+    if (!mounted) return;
+    setState(() {
+      _pendingEdit = null;
+      _error = null;
+    });
+  }
+
+  String _gramsInput(double grams) {
+    if (grams == 0) return '0';
+    return grams.toStringAsFixed(3).replaceFirst(RegExp(r'\.?0+$'), '');
+  }
+
+  Map<String, double>? _currentMasses() {
+    final values = <String, double>{};
+    for (final entry in _massControllers.entries) {
+      final text = entry.value.text.trim();
+      if (!RegExp(r'^(?:\d+(?:\.\d{0,3})?|\.\d{1,3})$').hasMatch(text)) {
+        return null;
+      }
+      final grams = double.tryParse(text);
+      if (grams == null || !grams.isFinite || grams < 0) return null;
+      values[entry.key] = grams;
+    }
+    return values.isEmpty ? null : values;
+  }
+
+  double? get _editedMassTotal {
+    final values = _currentMasses();
+    if (values == null) return null;
+    return values.values.fold<double>(0, (total, grams) => total + grams);
+  }
+
+  String? get _massValidationError {
+    final total = _editedMassTotal;
+    if (total == null) return 'Enter a nonnegative amount for every food.';
+    if (total > _meal.netMassG + 0.000001) {
+      return 'Ingredient amounts cannot exceed the measured food weight.';
+    }
+    final difference = total + _meal.unresolvedMassG - _meal.netMassG;
+    if (difference.abs() > 0.5) {
+      return 'Keep the correction within 0.5 g of the measured total.';
+    }
+    return null;
+  }
+
+  bool get _canSaveEdit => !_busy;
+
+  String _requestId(String action) =>
+      '$action-${_meal.revision}-${DateTime.now().toUtc().microsecondsSinceEpoch}';
+
+  void _beginEdit() {
+    setState(() {
+      _resetMassControllers();
+      _editing = true;
+      _error = null;
+      _pendingEdit = null;
+    });
+  }
+
+  void _cancelEdit() {
+    setState(() {
+      _resetMassControllers();
+      _editing = false;
+      _error = null;
+      _pendingEdit = null;
+    });
+  }
+
+  Future<void> _saveEdit() async {
+    final values = _currentMasses();
+    final validationError = _massValidationError;
+    if (_busy) return;
+    if (values == null || validationError != null) {
+      setState(() {
+        _error =
+            validationError ?? 'Enter a nonnegative amount for every food.';
+      });
+      return;
+    }
+    final command = _pendingEdit ??= MealEditCommand(
+      correctionId: _requestId('correction'),
+      idempotencyKey: _requestId('edit'),
+      expectedRevision: _meal.revision,
+      editedAt: DateTime.now().toUtc(),
+      ingredientsG: Map<String, double>.unmodifiable(values),
+    );
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      final updated = await widget.api.editMeal(_meal.mealId, command);
+      if (!mounted) return;
+      setState(() {
+        _meal = updated;
+        _editing = false;
+        _busy = false;
+        _error = null;
+        _pendingEdit = null;
+        _resetMassControllers();
+      });
+      widget.onChanged();
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('Meal changes saved')));
+    } on ApiClientException catch (error) {
+      if (!mounted) return;
+      if (error.statusCode == 409) {
+        await _reloadLatestVersion();
+        return;
+      }
+      setState(() {
+        _busy = false;
+        _error = error.message;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _busy = false;
+        _error = 'The local service could not update this meal.';
+      });
+    }
+  }
+
+  Future<void> _deleteMeal() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Delete this meal?'),
+        content: const Text(
+          'It will be removed from your diary and daily totals.',
+        ),
+        actions: [
+          TextButton(
+            key: const ValueKey('meal-delete-cancel'),
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Keep meal'),
+          ),
+          FilledButton(
+            key: const ValueKey('meal-delete-confirm'),
+            style: FilledButton.styleFrom(
+              backgroundColor: SnColors.error,
+              foregroundColor: SnColors.canvas,
+            ),
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Delete meal'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    final command = _pendingDelete ??= MealDeleteCommand(
+      deletionId: _requestId('deletion'),
+      idempotencyKey: _requestId('delete'),
+      expectedRevision: _meal.revision,
+      deletedAt: DateTime.now().toUtc(),
+    );
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      final deleted = await widget.api.deleteMeal(_meal.mealId, command);
+      if (!mounted) return;
+      if (!deleted.isDeleted) {
+        setState(() {
+          _busy = false;
+          _error = 'The service did not confirm that this meal was deleted.';
+        });
+        return;
+      }
+      Navigator.of(context).pop(true);
+    } on ApiClientException catch (error) {
+      if (!mounted) return;
+      if (error.statusCode == 409) {
+        await _reloadLatestVersion();
+        return;
+      }
+      setState(() {
+        _busy = false;
+        _error = error.message;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _busy = false;
+        _error = 'The local service could not delete this meal.';
+      });
+    }
+  }
+
+  Future<void> _reloadLatestVersion() async {
+    try {
+      final latest = await widget.api.meal(_meal.mealId);
+      if (!mounted) return;
+      if (latest.isDeleted) {
+        Navigator.of(context).pop(true);
+        return;
+      }
+      setState(() {
+        _meal = latest;
+        _editing = false;
+        _busy = false;
+        _pendingEdit = null;
+        _pendingDelete = null;
+        _error = 'This meal changed elsewhere. The latest revision is loaded; review it before editing again.';
+        _resetMassControllers();
+      });
+    } on ApiClientException catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _busy = false;
+        _error = error.message;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _busy = false;
+        _error = 'The latest meal revision could not be loaded.';
+      });
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
-    final nutrients = meal.nutrientTotals.entries.toList()
+    final nutrients = _meal.nutrientTotals.entries.toList()
       ..sort((left, right) => left.key.compareTo(right.key));
-    final ingredients = meal.ingredients.values.toList()
+    final ingredients = _meal.ingredients.values.toList()
       ..sort((left, right) => left.foodId.compareTo(right.foodId));
-    return AlertDialog(
-      title: const Text('Saved meal details'),
-      content: SizedBox(
-        width: 440,
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const _DataLabel(label: 'SCALE MEASUREMENT'),
-              const SizedBox(height: 5),
-              Text('${_displayNumber(meal.netMassG)} g total'),
-              if (meal.unresolvedMassG > 0) ...[
-                const SizedBox(height: 3),
+    final title = ingredients.isEmpty
+        ? 'Meal details'
+        : ingredients.map((item) => _foodLabel(item.foodId)).join(' · ');
+
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Saved meal'),
+        actions: [
+          if (!_editing && !_meal.isDeleted && ingredients.isNotEmpty)
+            IconButton(
+              key: const ValueKey('meal-detail-edit'),
+              tooltip: 'Edit food amounts',
+              onPressed: _busy ? null : _beginEdit,
+              icon: const Icon(Icons.edit_outlined),
+            ),
+          if (!_editing && !_meal.isDeleted)
+            IconButton(
+              key: const ValueKey('meal-detail-delete'),
+              tooltip: 'Delete saved meal',
+              onPressed: _busy ? null : _deleteMeal,
+              icon: const Icon(Icons.delete_outline),
+            ),
+        ],
+      ),
+      body: ListView(
+        padding: const EdgeInsets.fromLTRB(20, 16, 20, 28),
+        children: [
+          const _DataLabel(label: 'SAVED MEAL'),
+          const SizedBox(height: 8),
+          Text(title, style: Theme.of(context).textTheme.headlineSmall),
+          if (_error != null) ...[
+            const SizedBox(height: 12),
+            _InlineMessage(message: _error!, isError: true),
+          ],
+          const SizedBox(height: 20),
+          _Panel(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const _DataLabel(label: 'MEASURED FOOD WEIGHT'),
+                const SizedBox(height: 8),
                 Text(
-                  '${_displayNumber(meal.unresolvedMassG)} g remains unassigned',
-                  style: Theme.of(context).textTheme.bodyMedium,
+                  '${_displayNumber(_meal.netMassG)} g',
+                  style: Theme.of(context).textTheme.headlineSmall,
+                  key: const ValueKey('meal-measured-mass'),
                 ),
-              ],
-              const SizedBox(height: 16),
-              const _DataLabel(label: 'NUTRITION ESTIMATE'),
-              const SizedBox(height: 5),
-              Text(
-                meal.nutritionComplete
-                    ? 'Estimated from saved reference records.'
-                    : 'Nutrition estimate incomplete',
-                style: Theme.of(context).textTheme.titleMedium,
-              ),
-              if (meal.nutritionComplete) ...[
-                const SizedBox(height: 7),
-                ...nutrients.map(
-                  (entry) => Padding(
-                    padding: const EdgeInsets.only(bottom: 3),
-                    child: Text(
-                      '${_nutrientLabel(entry.key)}: ${entry.value == null ? '—' : '${_displayNumber(entry.value!)} ${_nutrientUnit(entry.key)}'}',
-                    ),
-                  ),
-                ),
-              ] else ...[
                 const SizedBox(height: 5),
                 Text(
-                  'One or more nutrition values are unavailable. A complete meal total is not shown.',
+                  '${_displayNumber(_meal.unresolvedMassG)} g unassigned',
                   style: Theme.of(context).textTheme.bodyMedium,
                 ),
               ],
-              const SizedBox(height: 16),
-              const _DataLabel(label: 'FOOD ATTRIBUTION & SOURCES'),
-              const SizedBox(height: 6),
-              if (ingredients.isEmpty)
+            ),
+          ),
+          const SizedBox(height: 16),
+          _Panel(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const _DataLabel(label: 'NUTRITION ESTIMATE'),
+                const SizedBox(height: 8),
                 Text(
-                  'Ingredient details are unavailable.',
-                  style: Theme.of(context).textTheme.bodyMedium,
-                )
-              else
-                ...ingredients.map(
-                  (ingredient) => Padding(
-                    padding: const EdgeInsets.only(bottom: 10),
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFF6F5F5),
-                        borderRadius: BorderRadius.circular(14),
-                      ),
-                      child: Padding(
-                        padding: const EdgeInsets.all(12),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              ingredient.foodId,
-                              style: Theme.of(context).textTheme.titleMedium,
-                            ),
-                            const SizedBox(height: 3),
-                            Text(
-                              'Attributed ${_displayNumber(ingredient.massG)} g',
-                              style: Theme.of(context).textTheme.bodyMedium,
-                            ),
-                            const SizedBox(height: 5),
-                            Text(
-                              'Source: ${ingredient.source ?? 'Unavailable'}',
-                              style: Theme.of(context).textTheme.bodyMedium,
-                            ),
-                            Text(
-                              'Record: ${ingredient.sourceRecordId ?? 'Unavailable'}',
-                              style: Theme.of(context).textTheme.bodyMedium,
-                            ),
-                            if (ingredient.nutritionVersion != null)
-                              Text(
-                                'Nutrition version: ${ingredient.nutritionVersion}',
-                                style: Theme.of(context).textTheme.bodyMedium,
-                              ),
-                            const SizedBox(height: 5),
-                            Text(
-                              _ingredientNutrients(ingredient),
-                              style: Theme.of(context).textTheme.bodyMedium,
-                            ),
-                          ],
-                        ),
+                  _meal.nutritionComplete
+                      ? 'Estimated from saved reference records'
+                      : 'Nutrition estimate incomplete',
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+                if (_meal.nutritionComplete) ...[
+                  const SizedBox(height: 10),
+                  ...nutrients.map(
+                    (entry) => Padding(
+                      padding: const EdgeInsets.only(bottom: 5),
+                      child: Text(
+                        '${_nutrientLabel(entry.key)}: ${entry.value == null ? '—' : '${_displayNumber(entry.value!)} ${_nutrientUnit(entry.key)}'}',
+                        style: Theme.of(context).textTheme.bodyLarge,
                       ),
                     ),
                   ),
+                ] else ...[
+                  const SizedBox(height: 5),
+                  Text(
+                    'One or more nutrition values are unavailable. A complete meal total is not shown.',
+                    style: Theme.of(context).textTheme.bodyMedium,
+                  ),
+                ],
+              ],
+            ),
+          ),
+          const SizedBox(height: 22),
+          const _DataLabel(label: 'FOOD ATTRIBUTION & SOURCES'),
+          const SizedBox(height: 10),
+          if (ingredients.isEmpty)
+            const _InformationPanel(
+              icon: Icons.restaurant_outlined,
+              title: 'Ingredient details unavailable',
+              body: 'The saved record does not include editable food attribution.',
+            )
+          else
+            ...ingredients.map((ingredient) => _ingredientCard(ingredient)),
+          if (_editing) ...[
+            const SizedBox(height: 14),
+            _Panel(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const _DataLabel(label: 'MASS CHECK'),
+                  const SizedBox(height: 7),
+                  Text(
+                    _massSummary,
+                    style: Theme.of(context).textTheme.bodyMedium,
+                    key: const ValueKey('meal-edit-mass-summary'),
+                  ),
+                  if (_massValidationError case final message?) ...[
+                    const SizedBox(height: 7),
+                    Text(
+                      message,
+                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                        color: SnColors.warning,
+                        fontWeight: FontWeight.w600,
+                      ),
+                      key: const ValueKey('meal-edit-mass-error'),
+                    ),
+                  ],
+                  const SizedBox(height: 4),
+                  Text(
+                    'This correction keeps unassigned mass unchanged; attributed grams must stay within 0.5 g of their previous total.',
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                ],
+              ),
+            ),
+          ],
+          const SizedBox(height: 16),
+          Text(
+            'Total mass comes from the scale session. Food-level grams are attributed through the recorded session events; nutrition values are reference estimates.',
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
+        ],
+      ),
+      bottomNavigationBar: _editing
+          ? SafeArea(
+              top: false,
+              child: Container(
+                decoration: const BoxDecoration(
+                  color: SnColors.canvas,
+                  border: Border(top: BorderSide(color: SnColors.border)),
                 ),
-              const SizedBox(height: 6),
+                padding: const EdgeInsets.fromLTRB(20, 12, 20, 12),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton(
+                        key: const ValueKey('meal-edit-cancel'),
+                        onPressed: _busy ? null : _cancelEdit,
+                        child: const Text('Cancel'),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: FilledButton(
+                        key: const ValueKey('meal-edit-save'),
+                        onPressed: _canSaveEdit ? _saveEdit : null,
+                        child: _busy
+                            ? const SizedBox(
+                                width: 20,
+                                height: 20,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                ),
+                              )
+                            : const Text('Save changes'),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            )
+          : null,
+    );
+  }
+
+  String get _massSummary {
+    final total = _editedMassTotal;
+    if (total == null)
+      return 'Enter each ingredient amount to check the total.';
+    final unassigned = (_meal.netMassG - total).clamp(0, _meal.netMassG);
+    return 'Attributed ${_displayNumber(total)} g + unassigned ${_displayNumber(unassigned)} g = measured ${_displayNumber(_meal.netMassG)} g.';
+  }
+
+  Widget _ingredientCard(MealIngredient ingredient) => Padding(
+    padding: const EdgeInsets.only(bottom: 10),
+    child: DecoratedBox(
+      decoration: BoxDecoration(
+        color: SnColors.subtle,
+        borderRadius: BorderRadius.circular(SnRadius.card),
+        border: Border.all(color: SnColors.border),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              _foodLabel(ingredient.foodId),
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
+            const SizedBox(height: 9),
+            if (_editing)
+              TextField(
+                key: ValueKey('meal-edit-amount-${ingredient.foodId}'),
+                controller: _massControllers[ingredient.foodId],
+                enabled: !_busy,
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
+                ),
+                inputFormatters: [
+                  FilteringTextInputFormatter.allow(RegExp(r'[0-9.]')),
+                ],
+                decoration: InputDecoration(
+                  labelText: 'Attributed grams',
+                  suffixText: 'g',
+                ),
+              )
+            else
               Text(
-                'Total mass comes from the scale session. Food-level grams are attributed through the recorded session events; nutrition values are reference estimates.',
+                'Attributed ${_displayNumber(ingredient.massG)} g',
+                style: Theme.of(context).textTheme.bodyLarge,
+              ),
+            const SizedBox(height: 7),
+            Text(
+              'Source: ${ingredient.source ?? 'Unavailable'} · Record: ${ingredient.sourceRecordId ?? 'Unavailable'}',
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+            if (ingredient.nutritionVersion != null) ...[
+              const SizedBox(height: 4),
+              Text(
+                'Nutrition version: ${ingredient.nutritionVersion}',
                 style: Theme.of(context).textTheme.bodySmall,
               ),
             ],
-          ),
+            const SizedBox(height: 7),
+            Text(
+              _ingredientNutrients(ingredient),
+              style: Theme.of(context).textTheme.bodyMedium,
+            ),
+          ],
         ),
       ),
-      actions: [
-        TextButton(
-          key: const ValueKey('meal-detail-close'),
-          onPressed: () => Navigator.pop(context),
-          child: const Text('Close'),
-        ),
-      ],
-    );
-  }
+    ),
+  );
 
   String _ingredientNutrients(MealIngredient ingredient) {
     final entries =
@@ -1392,6 +1836,12 @@ class _SavedMealDetailDialog extends StatelessWidget {
         .join(' · ');
   }
 }
+
+String _foodLabel(String foodId) => foodId
+    .split(RegExp(r'[_-]+'))
+    .where((part) => part.isNotEmpty)
+    .map((part) => '${part[0].toUpperCase()}${part.substring(1)}')
+    .join(' ');
 
 String _nutrientLabel(String key) => key
     .split('_')
@@ -1641,15 +2091,7 @@ class _BrandMark extends StatelessWidget {
   Widget build(BuildContext context) {
     return Row(
       children: [
-        Container(
-          width: 48,
-          height: 48,
-          decoration: const BoxDecoration(
-            color: Color(0xFFF9E9EC),
-            shape: BoxShape.circle,
-          ),
-          child: const Icon(Icons.restaurant_rounded, color: Color(0xFFA80E26)),
-        ),
+        const SnPlateMark(size: 32),
         const SizedBox(width: 12),
         Text(
           'SMARTNUTRI',
@@ -1679,7 +2121,7 @@ class _PageTitle extends StatelessWidget {
       Text(
         eyebrow,
         style: Theme.of(context).textTheme.labelLarge
-            ?.copyWith(color: const Color(0xFFA80E26), letterSpacing: 1),
+            ?.copyWith(color: SnColors.pressed, letterSpacing: 1),
       ),
       const SizedBox(height: 7),
       Text(title, style: Theme.of(context).textTheme.displaySmall),
@@ -1698,16 +2140,9 @@ class _Panel extends StatelessWidget {
   Widget build(BuildContext context) => Container(
     padding: const EdgeInsets.all(18),
     decoration: BoxDecoration(
-      color: Colors.white,
-      borderRadius: BorderRadius.circular(22),
-      border: Border.all(color: const Color(0xFFE8E1DE)),
-      boxShadow: const [
-        BoxShadow(
-          color: Color(0x0A381D20),
-          blurRadius: 18,
-          offset: Offset(0, 6),
-        ),
-      ],
+      color: SnColors.canvas,
+      borderRadius: BorderRadius.circular(SnRadius.card),
+      border: Border.all(color: SnColors.border),
     ),
     child: child,
   );
@@ -1729,7 +2164,7 @@ class _InformationPanel extends StatelessWidget {
     child: Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Icon(icon, color: const Color(0xFFA80E26)),
+        Icon(icon, color: SnColors.pressed),
         const SizedBox(width: 12),
         Expanded(
           child: Column(
@@ -1842,14 +2277,14 @@ class _InlineMessage extends StatelessWidget {
   Widget build(BuildContext context) => Container(
     padding: const EdgeInsets.all(13),
     decoration: BoxDecoration(
-      color: isError ? const Color(0xFFFFF0EE) : const Color(0xFFF9E9EC),
-      borderRadius: BorderRadius.circular(14),
+      color: isError ? SnColors.faint : SnColors.soft,
+      borderRadius: BorderRadius.circular(SnRadius.field),
+      border: Border.all(color: SnColors.border),
     ),
     child: Text(
       message,
-      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-        color: isError ? const Color(0xFF8B1E18) : const Color(0xFFA80E26),
-      ),
+      style: Theme.of(context).textTheme.bodyMedium
+          ?.copyWith(color: isError ? SnColors.error : SnColors.pressed),
     ),
   );
 }
@@ -1882,7 +2317,7 @@ class _DataLabel extends StatelessWidget {
   Widget build(BuildContext context) => Text(
     label,
     style: Theme.of(context).textTheme.labelSmall?.copyWith(
-      color: const Color(0xFF63636F),
+      color: SnColors.muted,
       letterSpacing: 0.8,
       fontWeight: FontWeight.w700,
     ),
@@ -1898,15 +2333,15 @@ class _Pill extends StatelessWidget {
   Widget build(BuildContext context) => Container(
     padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
     decoration: BoxDecoration(
-      color: const Color(0xFFF9E9EC),
-      borderRadius: BorderRadius.circular(999),
+      color: SnColors.soft,
+      borderRadius: BorderRadius.circular(SnRadius.pill),
     ),
     child: Text(
       label,
       style: const TextStyle(
         fontSize: 9,
         fontWeight: FontWeight.w800,
-        color: Color(0xFFA80E26),
+        color: SnColors.pressed,
       ),
     ),
   );

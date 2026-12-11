@@ -26,11 +26,12 @@ Updated: 2026-12-11
 - Production API health now reports `model_not_ready`; isolated fixture mode reports `not_configured`. Connection settings and the connected profile display model readiness.
 - Added the handoff contract at `docs/architecture/model-handoff-contract.md`.
 - The owner-provided scale CAD source is `C:\Users\mahmo\Downloads\SmartNutri_Marina_Scaled.f3d`. Its embedded 1024x1024 preview was extracted with the existing local PyArrow Zstandard decoder, ZIP size/CRC verified, and exported as a pixel-identical PNG with EXIF metadata removed. The original F3D remains untouched. The preview is used in Welcome and connected hardware status; it is the archive preview, not a new Fusion render.
+- The owner later supplied `C:\Users\mahmo\Documents\Computer Vision Project\Smart Scale\SmartNutri — Crimson Editorial-project.zip`. Its README, artboard inventory, developer handoff, brand board, design system, states, and relevant app screens were inspected read-only through ZIP APIs. The source archive remains in the canonical checkout and was not copied into this worktree. Bundled JavaScript was not run and no remote requests were made.
 
 ## Completed batch: scale preview asset
 
 - Added the sanitized embedded preview at `mobile/smartnutri_app/assets/scale/scale_model_preview.png` and displayed it on Welcome and the connected hardware panel. The retained extraction copy is under ignored app-worktree output storage.
-- Flutter widget tests verify the asset resolves. This does not establish a fresh CAD render, physical scale appearance, or comparison to the unavailable design archive.
+- Flutter widget tests verify the asset resolves. This does not establish a fresh CAD render, physical scale appearance, or a pixel-level comparison against the supplied design archive.
 
 ## Completed batch: connected scan updates
 
@@ -42,20 +43,26 @@ Updated: 2026-12-11
 
 - Replaced the raw totals map with a readable saved-meal detail view: scale-session total, unassigned mass, per-food attributed grams, nutrient values, source record IDs, and nutrition version.
 - Aggregate nutrients appear only when the saved meal marks nutrition complete. Incomplete records show a clear explanation instead of partial totals.
+- Saved meal details now open as a focused page. Users can edit attributed ingredient masses with backend revision and idempotency checks, and delete only after confirmation and backend acknowledgement. The UI validates precision, nonnegative values, and total mass; edits preserve the existing unassigned mass and keep attributed mass within the backend's ±0.5 g tolerance. Conflicts refresh the record and require a deliberate re-review. Canonical food-label reassignment is not implemented.
+
+## Completed batch: Crimson Editorial alignment
+
+- Applied the handoff palette, spacing/radius values, field and CTA sizing, bordered card treatment, inset four-tab navigation, and the exact geometric plate mark to the shared Flutter theme and connected views.
+- The supplied archive references Manrope externally but includes no deployable local font file. No font was downloaded; the app uses the system Roboto fallback.
+- Static design source was inspected, but a rendered screenshot comparison was not completed because the browser host was unavailable. This is source-based implementation, not pixel-level visual verification.
 
 ## Verification
 
 - Python: 112 backend, acquisition and preprocessing tests passed; one existing Starlette/httpx deprecation warning. The manifest-specific rerun passed 14 tests after the full suite.
 - Python: the corrected schema-v3 migration test passed and preserves an existing account and session.
 - Python dependency check: `pip check` reported no broken requirements.
-- Flutter: all 11 app/client tests passed with `--no-pub`; `flutter analyze --no-pub` reported no issues.
+- Flutter: all 13 app/client tests passed with `--no-pub`; `flutter analyze --no-pub` reported no issues after formatting the design mark and connected screens.
 - `git diff --check` passes on the reviewed changes.
 
 ## Remaining evidence gates
 
-- Visual comparison against the supplied design artboards was not verified; the design archive is absent from the app worktree and the browser inspection attempt could not produce a usable screenshot. The F3D's embedded preview is now included in Flutter; a fresh Fusion render and physical device visual validation remain unverified.
+- Visual comparison against the supplied design artboards was not verified; the archive's static source was inspected, but the browser host could not produce a usable screenshot. The F3D's embedded preview is included in Flutter; a fresh Fusion render and physical device visual validation remain unverified.
 - Android APK build/install and phone UI validation are not verified; no Android device was available in the inspected device list.
 - The manifest gate is implemented, but no trusted published food model is configured or loaded; no inference was run.
 - The connected scan consumes the existing WebSocket contract, but the mobile app still cannot start a production session because no trusted camera/scale/model lifecycle is configured. Physical operation and end-to-end food logging remain unverified.
-- Saved-meal details are read-only in the app; correction and delete controls are not yet surfaced, although the backend routes exist.
 - S04-S15 and visual comparison with the supplied design archive remain incomplete.

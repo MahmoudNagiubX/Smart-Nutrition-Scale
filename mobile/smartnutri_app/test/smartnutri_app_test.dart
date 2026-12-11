@@ -289,12 +289,12 @@ void main() {
     expect(find.text('Your diary.'), findsOneWidget);
     expect(find.text('100 g meal'), findsOneWidget);
     await _tapVisible(tester, const ValueKey('meal-detail-meal-1'));
-    expect(find.text('Saved meal details'), findsOneWidget);
-    expect(find.text('100 g total'), findsOneWidget);
+    expect(find.text('Saved meal'), findsOneWidget);
+    expect(find.byKey(const ValueKey('meal-measured-mass')), findsOneWidget);
     expect(find.text('Attributed 100 g'), findsOneWidget);
     expect(find.text('Nutrition estimate incomplete'), findsOneWidget);
     expect(find.textContaining('40 kcal'), findsNothing);
-    await tester.tap(find.byKey(const ValueKey('meal-detail-close')));
+    await tester.pageBack();
     await tester.pumpAndSettle();
 
     await _tapVisible(tester, const ValueKey('connected-profile-tab'));
@@ -305,6 +305,137 @@ void main() {
     expect(find.text('Your plate, understood.'), findsOneWidget);
     expect(api.loggedOut, isTrue);
   });
+
+  testWidgets(
+    'meal corrections preserve measured mass and retry idempotently',
+    (tester) async {
+      final api = _FakeApi()
+        ..diaryMeal = _savedMeal(
+          netMassG: 100,
+          ingredientMasses: const {'apple': 60, 'banana': 40},
+        )
+        ..failNextEdit = true;
+      await tester.pumpWidget(
+        SmartNutriApp(
+          key: UniqueKey(),
+          api: api,
+          defaultApiEndpoint: 'https://smartnutri.test',
+        ),
+      );
+      await _tapVisible(tester, const ValueKey('welcome-sign-in'));
+      await tester.enterText(
+        find.byKey(const ValueKey('account-email')),
+        'owner@example.com',
+      );
+      await tester.enterText(
+        find.byKey(const ValueKey('account-password')),
+        'correct horse battery staple',
+      );
+      await _tapVisible(tester, const ValueKey('sign-in'));
+      await _tapVisible(tester, const ValueKey('connected-diary-tab'));
+      await _tapVisible(tester, const ValueKey('meal-detail-meal-1'));
+      await _tapVisible(tester, const ValueKey('meal-detail-edit'));
+
+      await tester.enterText(
+        find.byKey(const ValueKey('meal-edit-amount-apple')),
+        '55',
+      );
+      final bananaAmount = find.byKey(
+        const ValueKey('meal-edit-amount-banana'),
+      );
+      await tester.scrollUntilVisible(
+        bananaAmount,
+        180,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.enterText(bananaAmount, '50');
+      expect(
+        tester
+            .widget<FilledButton>(find.byKey(const ValueKey('meal-edit-save')))
+            .onPressed,
+        isNotNull,
+      );
+
+      await tester.tap(find.byKey(const ValueKey('meal-edit-save')));
+      await tester.pumpAndSettle();
+      expect(api.editCommands, isEmpty);
+      await tester.enterText(bananaAmount, '45');
+      await tester.tap(find.byKey(const ValueKey('meal-edit-save')));
+      await tester.pumpAndSettle();
+      expect(api.editCommands, hasLength(1));
+      final editError = find.text(
+        'The local service could not update this meal.',
+      );
+      await tester.scrollUntilVisible(
+        editError,
+        -180,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(editError, findsOneWidget);
+      expect(api.editCommands.single.ingredientsG, {'apple': 55, 'banana': 45});
+      final firstIdempotencyKey = api.editCommands.single.idempotencyKey;
+
+      await tester.tap(find.byKey(const ValueKey('meal-edit-save')));
+      await tester.pumpAndSettle();
+      expect(api.editCommands, hasLength(2));
+      expect(api.editCommands.last.idempotencyKey, firstIdempotencyKey);
+      expect(find.text('Meal changes saved'), findsOneWidget);
+      expect(
+        find.text('The local service could not update this meal.'),
+        findsNothing,
+      );
+      expect(api.diaryMeal!.revision, 3);
+      await tester.scrollUntilVisible(
+        find.text('Attributed 55 g'),
+        -180,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Attributed 55 g'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'deleting a saved meal requires confirmation and refreshes diary',
+    (tester) async {
+      final api = _FakeApi();
+      await tester.pumpWidget(
+        SmartNutriApp(
+          key: UniqueKey(),
+          api: api,
+          defaultApiEndpoint: 'https://smartnutri.test',
+        ),
+      );
+      await _tapVisible(tester, const ValueKey('welcome-sign-in'));
+      await tester.enterText(
+        find.byKey(const ValueKey('account-email')),
+        'owner@example.com',
+      );
+      await tester.enterText(
+        find.byKey(const ValueKey('account-password')),
+        'correct horse battery staple',
+      );
+      await _tapVisible(tester, const ValueKey('sign-in'));
+      await _tapVisible(tester, const ValueKey('connected-diary-tab'));
+      await _tapVisible(tester, const ValueKey('meal-detail-meal-1'));
+      await tester.tap(find.byKey(const ValueKey('meal-detail-delete')));
+      await tester.pumpAndSettle();
+      expect(find.text('Delete this meal?'), findsOneWidget);
+      expect(api.deleteCommands, isEmpty);
+      await tester.tap(find.byKey(const ValueKey('meal-delete-cancel')));
+      await tester.pumpAndSettle();
+      expect(find.text('Saved meal'), findsOneWidget);
+      expect(api.deleteCommands, isEmpty);
+
+      await tester.tap(find.byKey(const ValueKey('meal-detail-delete')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('meal-delete-confirm')));
+      await tester.pumpAndSettle();
+      expect(api.deleteCommands, hasLength(1));
+      expect(api.deleteCommands.single.expectedRevision, 2);
+      expect(api.diaryMeal!.isDeleted, isTrue);
+      expect(find.text('No saved meals yet'), findsOneWidget);
+    },
+  );
 }
 
 class _FakeApi extends Fake implements SmartNutriApi {
@@ -314,8 +445,13 @@ class _FakeApi extends Fake implements SmartNutriApi {
   String? registeredDisplayName;
   String timezoneName = 'Africa/Cairo';
   bool failNextSave = false;
+  bool failNextEdit = false;
+  bool failNextDelete = false;
+  SavedMeal? diaryMeal;
   MealSessionSnapshot? activeSession;
   int saveCount = 0;
+  final List<MealEditCommand> editCommands = [];
+  final List<MealDeleteCommand> deleteCommands = [];
   String? lastSaveTimezoneName;
   final List<MealSaveCommand> saveCommands = [];
   final StreamController<SessionUpdate> sessionUpdates =
@@ -413,12 +549,14 @@ class _FakeApi extends Fake implements SmartNutriApi {
   Future<MealSessionSnapshot?> currentSession() async => activeSession;
 
   @override
-  Future<List<SavedMeal>> history({int limit = 50, int offset = 0}) async => [
-    _savedMeal(),
-  ];
+  Future<List<SavedMeal>> history({int limit = 50, int offset = 0}) async {
+    final meal = diaryMeal ?? _savedMeal();
+    return meal.isDeleted ? [] : [meal];
+  }
 
   @override
-  Future<SavedMeal> meal(String mealId) async => _savedMeal(mealId: mealId);
+  Future<SavedMeal> meal(String mealId) async =>
+      diaryMeal ?? _savedMeal(mealId: mealId);
 
   @override
   Future<List<MealEvent>> events(
@@ -466,12 +604,56 @@ class _FakeApi extends Fake implements SmartNutriApi {
   }
 
   @override
-  Future<SavedMeal> editMeal(String mealId, MealEditCommand values) async =>
-      _savedMeal(mealId: mealId);
+  Future<SavedMeal> editMeal(String mealId, MealEditCommand values) async {
+    editCommands.add(values);
+    if (failNextEdit) {
+      failNextEdit = false;
+      throw const ApiClientException(
+        503,
+        'service_unavailable',
+        'The local service could not update this meal.',
+      );
+    }
+    final previous = diaryMeal ?? _savedMeal(mealId: mealId);
+    final total = values.ingredientsG.values.fold<double>(
+      0,
+      (sum, grams) => sum + grams,
+    );
+    diaryMeal = _savedMeal(
+      mealId: previous.mealId,
+      revision: previous.revision + 1,
+      netMassG: previous.netMassG,
+      unresolvedMassG: previous.netMassG - total,
+      ingredientMasses: values.ingredientsG,
+    );
+    return diaryMeal!;
+  }
 
   @override
-  Future<SavedMeal> deleteMeal(String mealId, MealDeleteCommand values) async =>
-      _savedMeal(mealId: mealId);
+  Future<SavedMeal> deleteMeal(String mealId, MealDeleteCommand values) async {
+    deleteCommands.add(values);
+    if (failNextDelete) {
+      failNextDelete = false;
+      throw const ApiClientException(
+        503,
+        'service_unavailable',
+        'The local service could not delete this meal.',
+      );
+    }
+    final previous = diaryMeal ?? _savedMeal(mealId: mealId);
+    diaryMeal = _savedMeal(
+      mealId: previous.mealId,
+      revision: previous.revision + 1,
+      netMassG: previous.netMassG,
+      unresolvedMassG: previous.unresolvedMassG,
+      ingredientMasses: {
+        for (final ingredient in previous.ingredients.values)
+          ingredient.foodId: ingredient.massG,
+      },
+      isDeleted: true,
+    );
+    return diaryMeal!;
+  }
 
   @override
   Stream<SessionUpdate> watchSession(
@@ -507,27 +689,35 @@ MealSessionSnapshot _snapshot() => const MealSessionSnapshot(
   attributedMassG: {},
 );
 
-SavedMeal _savedMeal({String mealId = 'meal-1'}) => SavedMeal(
+SavedMeal _savedMeal({
+  String mealId = 'meal-1',
+  int revision = 2,
+  double netMassG = 100,
+  double unresolvedMassG = 0,
+  Map<String, double> ingredientMasses = const {'apple': 100},
+  bool isDeleted = false,
+}) => SavedMeal(
   mealId: mealId,
   sessionId: 'session-1',
-  revision: 2,
+  revision: revision,
   savedAt: DateTime.utc(2026, 12, 9),
   timezoneName: 'Africa/Cairo',
-  netMassG: 100,
-  unresolvedMassG: 0,
+  netMassG: netMassG,
+  unresolvedMassG: unresolvedMassG,
   nutritionComplete: false,
-  ingredients: const {
-    'apple': MealIngredient(
-      foodId: 'apple',
-      massG: 100,
-      nutritionVersion: 'v1',
-      source: null,
-      sourceRecordId: null,
-      nutrientsPer100G: {},
-      nutrientsTotal: {},
-    ),
+  ingredients: {
+    for (final entry in ingredientMasses.entries)
+      entry.key: MealIngredient(
+        foodId: entry.key,
+        massG: entry.value,
+        nutritionVersion: 'v1',
+        source: null,
+        sourceRecordId: null,
+        nutrientsPer100G: const {},
+        nutrientsTotal: const {},
+      ),
   },
   nutrientTotals: const {'energy_kcal': 40},
   nutrientCoverageG: const {'energy_kcal': 100},
-  isDeleted: false,
+  isDeleted: isDeleted,
 );

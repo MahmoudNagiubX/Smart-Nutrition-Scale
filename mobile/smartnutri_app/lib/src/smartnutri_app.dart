@@ -2,16 +2,19 @@ import 'package:flutter/material.dart';
 
 import 'api_client.dart';
 import 'connected_screens.dart';
+import 'design_tokens.dart';
+import 'sn_bottom_nav.dart';
+import 'sn_plate_mark.dart';
 import 'secure_token_vault.dart';
 
-const _crimson = Color(0xFFC71932);
-const _crimsonPressed = Color(0xFFA80E26);
-const _warmBackground = Color(0xFFFFF9F6);
-const _surface = Color(0xFFFFFFFF);
-const _ink = Color(0xFF20212B);
-const _muted = Color(0xFF63636F);
-const _line = Color(0xFFE8E1DE);
-const _softCrimson = Color(0xFFF9E9EC);
+const _crimson = SnColors.primary;
+const _crimsonPressed = SnColors.pressed;
+const _warmBackground = SnColors.canvas;
+const _surface = SnColors.canvas;
+const _ink = SnColors.ink;
+const _muted = SnColors.secondary;
+const _line = SnColors.border;
+const _softCrimson = SnColors.soft;
 
 ThemeData _buildTheme() {
   final scheme =
@@ -24,86 +27,96 @@ ThemeData _buildTheme() {
         secondary: _crimsonPressed,
         surface: _surface,
         onSurface: _ink,
-        error: const Color(0xFFB42318),
+        error: SnColors.error,
       );
 
   return ThemeData(
     useMaterial3: true,
     colorScheme: scheme,
     scaffoldBackgroundColor: _warmBackground,
+    // Manrope is linked from Google Fonts in the design export only. Keep the
+    // Android system font until a licensed local font is available.
     fontFamily: 'Roboto',
     textTheme: const TextTheme(
       displaySmall: TextStyle(
         color: _ink,
-        fontSize: 32,
-        fontWeight: FontWeight.w700,
-        height: 1.08,
-        letterSpacing: -0.8,
+        fontSize: 40,
+        fontWeight: FontWeight.w800,
+        height: 1.15,
+        letterSpacing: -1.2,
       ),
       headlineSmall: TextStyle(
         color: _ink,
-        fontSize: 24,
-        fontWeight: FontWeight.w700,
-        height: 1.15,
-        letterSpacing: -0.35,
+        fontSize: 30,
+        fontWeight: FontWeight.w800,
+        height: 1.2,
+        letterSpacing: -0.8,
       ),
       titleLarge: TextStyle(
         color: _ink,
-        fontSize: 18,
+        fontSize: 20,
         fontWeight: FontWeight.w700,
-        height: 1.25,
+        height: 1.3,
       ),
       titleMedium: TextStyle(
         color: _ink,
-        fontSize: 15,
+        fontSize: 16,
         fontWeight: FontWeight.w600,
-        height: 1.3,
+        height: 1.4,
       ),
-      bodyLarge: TextStyle(color: _ink, fontSize: 16, height: 1.45),
-      bodyMedium: TextStyle(color: _muted, fontSize: 14, height: 1.45),
-      labelLarge: TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
+      bodyLarge: TextStyle(color: _ink, fontSize: 16, height: 1.5),
+      bodyMedium: TextStyle(color: _muted, fontSize: 15, height: 1.5),
+      bodySmall: TextStyle(
+        color: SnColors.muted,
+        fontSize: 12,
+        fontWeight: FontWeight.w500,
+        height: 1.45,
+      ),
+      labelLarge: TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
     ),
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
         backgroundColor: _crimson,
         foregroundColor: Colors.white,
-        disabledBackgroundColor: const Color(0xFFE5DADD),
-        disabledForegroundColor: _muted,
-        minimumSize: const Size.fromHeight(52),
+        disabledBackgroundColor: const Color(0xFFF1E1E3),
+        disabledForegroundColor: SnColors.muted,
+        minimumSize: const Size.fromHeight(56),
         textStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
       ),
     ),
     outlinedButtonTheme: OutlinedButtonThemeData(
       style: OutlinedButton.styleFrom(
         foregroundColor: _ink,
         side: const BorderSide(color: _line),
-        minimumSize: const Size.fromHeight(50),
+        minimumSize: const Size.fromHeight(52),
         textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
       ),
     ),
     inputDecorationTheme: InputDecorationTheme(
       filled: true,
-      fillColor: const Color(0xFFFFFDFC),
+      fillColor: SnColors.subtle,
       border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(SnRadius.field),
         borderSide: const BorderSide(color: _line),
       ),
       enabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(SnRadius.field),
         borderSide: const BorderSide(color: _line),
       ),
       focusedBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(SnRadius.field),
         borderSide: const BorderSide(color: _crimson, width: 1.5),
       ),
       labelStyle: const TextStyle(color: _muted),
     ),
     navigationBarTheme: NavigationBarThemeData(
-      height: 72,
-      backgroundColor: _surface,
+      height: 66,
+      backgroundColor: Colors.transparent,
+      elevation: 0,
       indicatorColor: _softCrimson,
+      indicatorShape: StadiumBorder(),
       labelTextStyle: WidgetStateProperty.resolveWith((states) {
         final selected = states.contains(WidgetState.selected);
         return TextStyle(
@@ -291,7 +304,7 @@ class _SmartNutriShellState extends State<SmartNutriShell> {
           ],
         ),
       ),
-      bottomNavigationBar: NavigationBar(
+      bottomNavigationBar: SnInsetNavigationBar(
         selectedIndex: _selectedTab,
         onDestinationSelected: (index) => setState(() => _selectedTab = index),
         destinations: const [
@@ -355,7 +368,7 @@ class _AppHeader extends StatelessWidget {
               const _StatusPill(
                 label: 'LOCAL PREVIEW',
                 color: _muted,
-                background: Color(0xFFF0ECEA),
+                background: SnColors.subtle,
               ),
             ],
           ),
@@ -436,9 +449,7 @@ class TodayScreen extends StatelessWidget {
                           ? 'FIXTURE PREVIEW'
                           : 'LIVE DATA UNAVAILABLE',
                       color: fixtureMode ? _crimsonPressed : _muted,
-                      background: fixtureMode
-                          ? _softCrimson
-                          : const Color(0xFFF0ECEA),
+                      background: fixtureMode ? _softCrimson : SnColors.subtle,
                     ),
                     const SizedBox(height: 10),
                     Text(
@@ -957,15 +968,8 @@ class _Surface extends StatelessWidget {
       padding: padding,
       decoration: BoxDecoration(
         color: _surface,
-        borderRadius: BorderRadius.circular(22),
+        borderRadius: BorderRadius.circular(SnRadius.card),
         border: Border.all(color: _line),
-        boxShadow: const [
-          BoxShadow(
-            color: Color(0x0A381D20),
-            blurRadius: 18,
-            offset: Offset(0, 6),
-          ),
-        ],
       ),
       child: child,
     );
@@ -1076,36 +1080,7 @@ class _PlateMark extends StatelessWidget {
   final double size;
 
   @override
-  Widget build(BuildContext context) {
-    return SizedBox.square(
-      dimension: size,
-      child: CustomPaint(painter: _PlatePainter()),
-    );
-  }
-}
-
-class _PlatePainter extends CustomPainter {
-  @override
-  void paint(Canvas canvas, Size size) {
-    final center = Offset(size.width / 2, size.height / 2);
-    final radius = size.shortestSide / 2;
-    final base = Paint()..color = const Color(0xFFF9E9EC);
-    final outer = Paint()
-      ..color = _crimson
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = size.width * 0.055;
-    final inner = Paint()
-      ..color = const Color(0xFFD98D99)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = size.width * 0.035;
-    canvas.drawCircle(center, radius * 0.94, base);
-    canvas.drawCircle(center, radius * 0.79, outer);
-    canvas.drawCircle(center, radius * 0.59, inner);
-    canvas.drawCircle(center, radius * 0.38, Paint()..color = Colors.white);
-  }
-
-  @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+  Widget build(BuildContext context) => SnPlateMark(size: size);
 }
 
 class _StepMarker extends StatelessWidget {
