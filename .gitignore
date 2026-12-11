@@ -12,6 +12,7 @@ __pycache__/
 /dist/
 /runs/
 /outputs/
+/mobile/smartnutri_app/outputs/
 /firmware/build/
 /mobile/build/
 .dart_tool/

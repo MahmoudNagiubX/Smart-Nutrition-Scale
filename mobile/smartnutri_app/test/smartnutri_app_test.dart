@@ -19,6 +19,20 @@ Future<void> _tapVisible(WidgetTester tester, Key key) async {
   await tester.pumpAndSettle();
 }
 
+Future<void> _tapVisibleAndPump(WidgetTester tester, Key key) async {
+  final target = find.byKey(key);
+  await tester.scrollUntilVisible(
+    target,
+    200,
+    scrollable: find.byType(Scrollable).first,
+    maxScrolls: 12,
+  );
+  await tester.pumpAndSettle();
+  await tester.tap(target);
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 100));
+}
+
 void main() {
   testWidgets('welcome routes into a validated create-account flow', (
     tester,
@@ -177,6 +191,172 @@ void main() {
     },
   );
 
+  testWidgets('connected scan resolves an unresolved event idempotently', (
+    tester,
+  ) async {
+    final api = _FakeApi()
+      ..activeSession = _liveSession(
+        revision: 8,
+        netMassG: 100,
+        status: 'review_required',
+        unresolvedMassG: 20,
+        attributedMassG: const {'apple_raw': 30},
+      )
+      ..sessionEvents = const [
+        MealEvent(
+          eventId: 'event-review',
+          kind: 'mass_change',
+          status: 'unresolved',
+          foodId: null,
+          deltaMassG: 20,
+          revision: 8,
+        ),
+      ]
+      ..failNextResolve = true;
+    await tester.pumpWidget(
+      SmartNutriApp(
+        key: UniqueKey(),
+        api: api,
+        defaultApiEndpoint: 'https://smartnutri.test',
+      ),
+    );
+    await _tapVisible(tester, const ValueKey('welcome-sign-in'));
+    await tester.enterText(
+      find.byKey(const ValueKey('account-email')),
+      'owner@example.com',
+    );
+    await tester.enterText(
+      find.byKey(const ValueKey('account-password')),
+      'correct horse battery staple',
+    );
+    await _tapVisible(tester, const ValueKey('sign-in'));
+    await _tapVisible(tester, const ValueKey('connected-scan-tab'));
+
+    await _tapVisibleAndPump(
+      tester,
+      const ValueKey('review-event-event-review'),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Review measured change'), findsOneWidget);
+    expect(
+      find.textContaining('Assign the full +20 g measured change'),
+      findsOneWidget,
+    );
+    await tester.tap(find.byKey(const ValueKey('catalog-food-apple_raw')));
+    await tester.pumpAndSettle();
+    expect(api.resolveCommands, hasLength(1));
+    expect(find.text('Retry assignment'), findsOneWidget);
+
+    await _tapVisibleAndPump(
+      tester,
+      const ValueKey('review-event-event-review'),
+    );
+    expect(api.resolveCommands, hasLength(2));
+    expect(
+      api.resolveCommands.last.idempotencyKey,
+      api.resolveCommands.first.idempotencyKey,
+    );
+    expect(api.resolveCommands.last.expectedRevision, 8);
+    expect(api.resolveCommands.last.foodId, 'apple_raw');
+    expect(api.activeSession?.status, 'ready');
+    expect(api.activeSession?.unresolvedMassG, 0);
+    expect(api.activeSession?.attributedMassG['apple_raw'], 50);
+    expect(
+      find.byKey(const ValueKey('review-event-event-review')),
+      findsNothing,
+    );
+
+    await tester.pumpWidget(const SizedBox());
+    await api.sessionUpdates.close();
+  });
+
+  testWidgets('review picker blocks removals beyond attributed food mass', (
+    tester,
+  ) async {
+    final api = _FakeApi()
+      ..activeSession = _liveSession(
+        revision: 12,
+        netMassG: 100,
+        status: 'review_required',
+        unresolvedMassG: -20,
+        attributedMassG: const {'apple_raw': 10, 'banana_raw': 30},
+      )
+      ..sessionEvents = const [
+        MealEvent(
+          eventId: 'event-removal',
+          kind: 'mass_change',
+          status: 'unresolved',
+          foodId: null,
+          deltaMassG: -20,
+          revision: 12,
+        ),
+      ]
+      ..catalogItems = const [
+        FoodCatalogItem(
+          foodId: 'apple_raw',
+          version: 'fdc-1',
+          source: 'USDA_FDC',
+          sourceRecordId: '123',
+          energyKcalPer100G: 52,
+        ),
+        FoodCatalogItem(
+          foodId: 'banana_raw',
+          version: 'fdc-2',
+          source: 'USDA_FDC',
+          sourceRecordId: '456',
+          energyKcalPer100G: 89,
+        ),
+      ];
+    await tester.pumpWidget(
+      SmartNutriApp(
+        key: UniqueKey(),
+        api: api,
+        defaultApiEndpoint: 'https://smartnutri.test',
+      ),
+    );
+    await _tapVisible(tester, const ValueKey('welcome-sign-in'));
+    await tester.enterText(
+      find.byKey(const ValueKey('account-email')),
+      'owner@example.com',
+    );
+    await tester.enterText(
+      find.byKey(const ValueKey('account-password')),
+      'correct horse battery staple',
+    );
+    await _tapVisible(tester, const ValueKey('sign-in'));
+    await _tapVisible(tester, const ValueKey('connected-scan-tab'));
+    await _tapVisibleAndPump(
+      tester,
+      const ValueKey('review-event-event-removal'),
+    );
+    await tester.pumpAndSettle();
+
+    expect(
+      tester
+          .widget<ListTile>(
+            find.byKey(const ValueKey('catalog-food-apple_raw')),
+          )
+          .enabled,
+      isFalse,
+    );
+    expect(
+      tester
+          .widget<ListTile>(
+            find.byKey(const ValueKey('catalog-food-banana_raw')),
+          )
+          .enabled,
+      isTrue,
+    );
+    await tester.tap(find.byKey(const ValueKey('catalog-food-banana_raw')));
+    await tester.pumpAndSettle();
+    expect(api.resolveCommands.single.foodId, 'banana_raw');
+    expect(api.activeSession?.unresolvedMassG, 0);
+    expect(api.activeSession?.attributedMassG['banana_raw'], 10);
+
+    await tester.pumpWidget(const SizedBox());
+    await api.sessionUpdates.close();
+  });
+
   testWidgets(
     'live scan clearly reports that no devices or backend are connected',
     (tester) async {
@@ -283,7 +463,26 @@ void main() {
     await _tapVisible(tester, const ValueKey('sign-in'));
     expect(find.text('Signed in to the local service.'), findsNothing);
     expect(find.text('TODAY · LIVE ACCOUNT'), findsOneWidget);
-    expect(find.text('40 kcal'), findsOneWidget);
+    expect(find.text('40 kcal'), findsNothing);
+    expect(
+      find.text('A complete energy total is unavailable.'),
+      findsOneWidget,
+    );
+
+    await _tapVisible(tester, const ValueKey('connected-today-open-scan'));
+    expect(find.text('No active meal session'), findsOneWidget);
+    await _tapVisible(tester, const ValueKey('connected-today-tab'));
+    await _tapVisible(tester, const ValueKey('connected-today-open-trends'));
+    expect(find.text('This week'), findsOneWidget);
+    expect(find.text('No saved meals this week'), findsOneWidget);
+    expect(api.dailyRequests, hasLength(7));
+    expect(
+      api.dailyRequests.every((request) => request.$2 == 'Africa/Cairo'),
+      isTrue,
+    );
+    expect(find.text('0 kcal'), findsNothing);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
 
     await _tapVisible(tester, const ValueKey('connected-diary-tab'));
     expect(find.text('Your diary.'), findsOneWidget);
@@ -300,6 +499,26 @@ void main() {
     await _tapVisible(tester, const ValueKey('connected-profile-tab'));
     expect(find.text('Test Owner'), findsOneWidget);
     expect(find.text('owner@example.com'), findsOneWidget);
+    for (final entry in const [
+      ('goal-energy', '2000'),
+      ('goal-protein', '80'),
+      ('goal-carbohydrate', '250'),
+      ('goal-fat', '70'),
+    ]) {
+      final field = find.byKey(ValueKey(entry.$1));
+      await tester.scrollUntilVisible(
+        field,
+        180,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.enterText(field, entry.$2);
+    }
+    await _tapVisible(tester, const ValueKey('save-goals'));
+    expect(api.goalUpdates, hasLength(1));
+    expect(api.goalUpdates.single.energyKcal, 2000);
+    expect(api.goalUpdates.single.proteinG, 80);
+    expect(api.goalUpdates.single.carbohydrateG, 250);
+    expect(api.goalUpdates.single.fatG, 70);
     await _tapVisible(tester, const ValueKey('connected-logout'));
     await tester.pumpAndSettle();
     expect(find.text('Your plate, understood.'), findsOneWidget);
@@ -445,15 +664,29 @@ class _FakeApi extends Fake implements SmartNutriApi {
   String? registeredDisplayName;
   String timezoneName = 'Africa/Cairo';
   bool failNextSave = false;
+  bool failNextResolve = false;
   bool failNextEdit = false;
   bool failNextDelete = false;
   SavedMeal? diaryMeal;
   MealSessionSnapshot? activeSession;
+  List<MealEvent> sessionEvents = const [];
   int saveCount = 0;
   final List<MealEditCommand> editCommands = [];
   final List<MealDeleteCommand> deleteCommands = [];
+  final List<GoalUpdate> goalUpdates = [];
+  final List<(DateTime?, String?)> dailyRequests = [];
   String? lastSaveTimezoneName;
   final List<MealSaveCommand> saveCommands = [];
+  final List<EventResolutionCommand> resolveCommands = [];
+  List<FoodCatalogItem> catalogItems = const [
+    FoodCatalogItem(
+      foodId: 'apple_raw',
+      version: 'fdc-1',
+      source: 'USDA_FDC',
+      sourceRecordId: '123',
+      energyKcalPer100G: 52,
+    ),
+  ];
   final StreamController<SessionUpdate> sessionUpdates =
       StreamController<SessionUpdate>.broadcast();
 
@@ -511,30 +744,50 @@ class _FakeApi extends Fake implements SmartNutriApi {
       GoalSettings(configured: false, timezoneName: timezoneName);
 
   @override
-  Future<GoalSettings> updateGoals(GoalUpdate values) async => GoalSettings(
-    configured: true,
-    timezoneName: values.timezoneName,
-    energyKcal: values.energyKcal,
-    proteinG: values.proteinG,
-    carbohydrateG: values.carbohydrateG,
-    fatG: values.fatG,
-    fiberG: values.fiberG,
-    sodiumMg: values.sodiumMg,
-  );
+  Future<GoalSettings> updateGoals(GoalUpdate values) async {
+    goalUpdates.add(values);
+    return GoalSettings(
+      configured: true,
+      timezoneName: values.timezoneName,
+      energyKcal: values.energyKcal,
+      proteinG: values.proteinG,
+      carbohydrateG: values.carbohydrateG,
+      fatG: values.fatG,
+      fiberG: values.fiberG,
+      sodiumMg: values.sodiumMg,
+    );
+  }
 
   @override
   Future<DailySummary> dailySummary({
     DateTime? localDay,
     String? timezone,
-  }) async => const DailySummary(
-    localDay: '2026-12-09',
-    timezoneName: 'Africa/Cairo',
-    mealCount: 1,
-    netMassG: 100,
-    nutrientTotals: {'energy_kcal': 40},
-    nutrientCoverageG: {},
-    nutritionComplete: false,
-  );
+  }) async {
+    if (localDay != null) {
+      dailyRequests.add((localDay, timezone));
+      return DailySummary(
+        localDay:
+            '${localDay.year.toString().padLeft(4, '0')}-'
+            '${localDay.month.toString().padLeft(2, '0')}-'
+            '${localDay.day.toString().padLeft(2, '0')}',
+        timezoneName: timezone ?? timezoneName,
+        mealCount: 0,
+        netMassG: 0,
+        nutrientTotals: const {},
+        nutrientCoverageG: const {},
+        nutritionComplete: true,
+      );
+    }
+    return const DailySummary(
+      localDay: '2026-12-09',
+      timezoneName: 'Africa/Cairo',
+      mealCount: 1,
+      netMassG: 100,
+      nutrientTotals: {'energy_kcal': 40},
+      nutrientCoverageG: {},
+      nutritionComplete: false,
+    );
+  }
 
   @override
   Future<List<DeviceState>> devices() async => const [];
@@ -543,7 +796,10 @@ class _FakeApi extends Fake implements SmartNutriApi {
   Future<List<FoodCatalogItem>> catalog({
     String query = '',
     int limit = 50,
-  }) async => const [];
+  }) async => catalogItems
+      .where((food) => food.foodId.toLowerCase().contains(query.toLowerCase()))
+      .take(limit)
+      .toList();
 
   @override
   Future<MealSessionSnapshot?> currentSession() async => activeSession;
@@ -562,7 +818,8 @@ class _FakeApi extends Fake implements SmartNutriApi {
   Future<List<MealEvent>> events(
     String sessionId, {
     int afterRevision = 0,
-  }) async => const [];
+  }) async =>
+      sessionEvents.where((event) => event.revision > afterRevision).toList();
 
   @override
   Future<MealSessionSnapshot> startSession(SessionStartCommand values) async =>
@@ -585,7 +842,49 @@ class _FakeApi extends Fake implements SmartNutriApi {
     String sessionId,
     String eventId,
     EventResolutionCommand values,
-  ) async => _snapshot();
+  ) async {
+    resolveCommands.add(values);
+    if (failNextResolve) {
+      failNextResolve = false;
+      throw const ApiClientException(
+        503,
+        'service_unavailable',
+        'The local service could not resolve this event.',
+      );
+    }
+    final session = activeSession!;
+    final event = sessionEvents.singleWhere((item) => item.eventId == eventId);
+    activeSession = MealSessionSnapshot(
+      sessionId: session.sessionId,
+      userId: session.userId,
+      deviceId: session.deviceId,
+      status: 'ready',
+      revision: session.revision + 1,
+      tareAcknowledged: session.tareAcknowledged,
+      netMassG: session.netMassG,
+      unresolvedMassG: session.unresolvedMassG - event.deltaMassG,
+      attributedMassG: {
+        ...session.attributedMassG,
+        values.foodId:
+            (session.attributedMassG[values.foodId] ?? 0) + event.deltaMassG,
+      },
+    );
+    sessionEvents = [
+      for (final item in sessionEvents)
+        if (item.eventId == eventId)
+          MealEvent(
+            eventId: item.eventId,
+            kind: item.kind,
+            status: 'committed',
+            foodId: values.foodId,
+            deltaMassG: item.deltaMassG,
+            revision: activeSession!.revision,
+          )
+        else
+          item,
+    ];
+    return activeSession!;
+  }
 
   @override
   Future<SavedMeal> saveMeal(String sessionId, MealSaveCommand values) async {
@@ -665,16 +964,19 @@ class _FakeApi extends Fake implements SmartNutriApi {
 MealSessionSnapshot _liveSession({
   required int revision,
   required double netMassG,
+  String status = 'ready',
+  double unresolvedMassG = 0,
+  Map<String, double>? attributedMassG,
 }) => MealSessionSnapshot(
   sessionId: 'session-live',
   userId: 'user-1',
   deviceId: 'scale-1',
-  status: 'ready',
+  status: status,
   revision: revision,
   tareAcknowledged: true,
   netMassG: netMassG,
-  unresolvedMassG: 0,
-  attributedMassG: {'apple': netMassG},
+  unresolvedMassG: unresolvedMassG,
+  attributedMassG: attributedMassG ?? {'apple': netMassG},
 );
 
 MealSessionSnapshot _snapshot() => const MealSessionSnapshot(

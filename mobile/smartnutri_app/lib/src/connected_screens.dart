@@ -639,6 +639,7 @@ class ConnectedSmartNutriShell extends StatefulWidget {
 
 class _ConnectedSmartNutriShellState extends State<ConnectedSmartNutriShell> {
   int _selectedTab = 0;
+  final Set<int> _visitedTabs = {0};
   int _reloadKey = 0;
 
   void _refresh() => setState(() => _reloadKey++);
@@ -646,7 +647,12 @@ class _ConnectedSmartNutriShellState extends State<ConnectedSmartNutriShell> {
   @override
   Widget build(BuildContext context) {
     final pages = <Widget>[
-      ConnectedTodayScreen(api: widget.api, reloadKey: _reloadKey),
+      ConnectedTodayScreen(
+        api: widget.api,
+        reloadKey: _reloadKey,
+        onOpenScan: () => _selectTab(1),
+        onOpenTrends: _openTrends,
+      ),
       ConnectedScanScreen(api: widget.api, onSaved: _refresh),
       ConnectedDiaryScreen(
         api: widget.api,
@@ -656,15 +662,24 @@ class _ConnectedSmartNutriShellState extends State<ConnectedSmartNutriShell> {
       ConnectedProfileScreen(
         api: widget.api,
         user: widget.user,
+        reloadKey: _reloadKey,
         onLogout: widget.onLogout,
         onUpdated: _refresh,
       ),
     ];
+    final retainedPages = List<Widget>.generate(
+      pages.length,
+      (index) =>
+          _visitedTabs.contains(index) ? pages[index] : const SizedBox.shrink(),
+      growable: false,
+    );
     return Scaffold(
-      body: SafeArea(child: pages[_selectedTab]),
+      body: SafeArea(
+        child: IndexedStack(index: _selectedTab, children: retainedPages),
+      ),
       bottomNavigationBar: SnInsetNavigationBar(
         selectedIndex: _selectedTab,
-        onDestinationSelected: (index) => setState(() => _selectedTab = index),
+        onDestinationSelected: _selectTab,
         destinations: const [
           NavigationDestination(
             key: ValueKey('connected-today-tab'),
@@ -694,17 +709,37 @@ class _ConnectedSmartNutriShellState extends State<ConnectedSmartNutriShell> {
       ),
     );
   }
+
+  void _selectTab(int index) {
+    if (index < 0 || index > 3) return;
+    setState(() {
+      _selectedTab = index;
+      _visitedTabs.add(index);
+    });
+  }
+
+  void _openTrends() {
+    Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (_) => ConnectedTrendsScreen(api: widget.api),
+      ),
+    );
+  }
 }
 
 class ConnectedTodayScreen extends StatelessWidget {
   const ConnectedTodayScreen({
     required this.api,
     required this.reloadKey,
+    required this.onOpenScan,
+    required this.onOpenTrends,
     super.key,
   });
 
   final SmartNutriApi api;
   final int reloadKey;
+  final VoidCallback onOpenScan;
+  final VoidCallback onOpenTrends;
 
   @override
   Widget build(BuildContext context) {
@@ -720,6 +755,7 @@ class ConnectedTodayScreen extends StatelessWidget {
         const SizedBox(height: 18),
         _ReloadFutureBuilder<(DailySummary, GoalSettings)>(
           load: () async => (await api.dailySummary(), await api.goals()),
+          reloadKey: reloadKey,
           builder: (context, snapshot, retry) {
             if (snapshot.hasError) return _LoadError(onRetry: retry);
             if (!snapshot.hasData)
@@ -727,27 +763,79 @@ class ConnectedTodayScreen extends StatelessWidget {
             final (daily, goals) = snapshot.data!;
             final energy = daily.energyKcal;
             final target = goals.energyKcal;
+            final nutritionReady =
+                daily.mealCount > 0 && daily.nutritionComplete;
+            final canShowProgress =
+                nutritionReady &&
+                energy != null &&
+                target != null &&
+                target > 0;
             return Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 _Panel(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+                  child: Row(
                     children: [
-                      const _DataLabel(label: 'ENERGY RECORDED'),
-                      const SizedBox(height: 7),
-                      Text(
-                        energy == null
-                            ? 'Unknown'
-                            : '${_displayNumber(energy)} kcal',
-                        style: Theme.of(context).textTheme.headlineSmall,
+                      SizedBox.square(
+                        dimension: 106,
+                        child: Stack(
+                          alignment: Alignment.center,
+                          children: [
+                            CircularProgressIndicator(
+                              value: canShowProgress
+                                  ? (energy / target).clamp(0, 1).toDouble()
+                                  : 0,
+                              strokeWidth: 9,
+                              backgroundColor: SnColors.subtle,
+                              color: canShowProgress
+                                  ? SnColors.primary
+                                  : SnColors.border,
+                            ),
+                            if (canShowProgress)
+                              Text('${(energy / target * 100).round()}%')
+                            else
+                              const SnPlateMark(
+                                size: 34,
+                                color: SnColors.muted,
+                              ),
+                          ],
+                        ),
                       ),
-                      const SizedBox(height: 4),
-                      Text(
-                        target == null
-                            ? 'No personal energy goal set'
-                            : 'Personal goal: ${_displayNumber(target)} kcal',
-                        style: Theme.of(context).textTheme.bodyMedium,
+                      const SizedBox(width: 18),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const _DataLabel(label: 'ENERGY CONSUMED'),
+                            const SizedBox(height: 7),
+                            Text(
+                              nutritionReady && energy != null
+                                  ? '${_displayNumber(energy)} kcal'
+                                  : '—',
+                              style: Theme.of(context).textTheme.headlineSmall,
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              target == null
+                                  ? 'No personal energy goal set'
+                                  : 'Daily target: ${_displayNumber(target)} kcal',
+                              style: Theme.of(context).textTheme.bodyMedium,
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              daily.mealCount == 0
+                                  ? 'No saved meals today'
+                                  : !daily.nutritionComplete
+                                  ? 'A complete energy total is unavailable.'
+                                  : energy == null
+                                  ? 'Energy is unavailable for today.'
+                                  : target == null || target <= 0
+                                  ? 'Set a positive target to see progress.'
+                                  : _energyRemaining(energy, target),
+                              style: Theme.of(context).textTheme.bodySmall,
+                            ),
+                          ],
+                        ),
                       ),
                     ],
                   ),
@@ -765,18 +853,41 @@ class ConnectedTodayScreen extends StatelessWidget {
                     Expanded(
                       child: _MetricCard(
                         label: 'MEASURED MASS',
-                        value: '${_displayNumber(daily.netMassG)} g',
+                        value: daily.mealCount == 0
+                            ? '—'
+                            : '${_displayNumber(daily.netMassG)} g',
                       ),
                     ),
                   ],
                 ),
                 const SizedBox(height: 12),
-                _InlineMessage(
-                  message: daily.nutritionComplete
-                      ? 'Nutrition values are complete for the saved items returned today.'
-                      : 'Some nutrition values are unknown. Missing values remain unknown in the total.',
-                  isError: false,
+                if (nutritionReady)
+                  _MacroSummary(daily: daily)
+                else
+                  _InlineMessage(
+                    message: daily.mealCount == 0
+                        ? 'Your daily summary will appear after a meal is saved.'
+                        : 'Some nutrition values are unknown. Complete totals remain hidden.',
+                    isError: false,
+                  ),
+                const SizedBox(height: 12),
+                FilledButton.icon(
+                  key: const ValueKey('connected-today-open-scan'),
+                  onPressed: onOpenScan,
+                  icon: const Icon(Icons.center_focus_strong_rounded),
+                  label: const Text('Open Scan'),
                 ),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: TextButton.icon(
+                    key: const ValueKey('connected-today-open-trends'),
+                    onPressed: onOpenTrends,
+                    icon: const Icon(Icons.insights_outlined),
+                    label: const Text('This week'),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                _DeviceStatusCard(api: api),
               ],
             );
           },
@@ -784,6 +895,294 @@ class ConnectedTodayScreen extends StatelessWidget {
       ],
     );
   }
+}
+
+String _energyRemaining(double energy, double target) {
+  final difference = target - energy;
+  if (difference >= 0) {
+    return '${_displayNumber(difference)} kcal to personal target';
+  }
+  return '${_displayNumber(difference.abs())} kcal above personal target';
+}
+
+class _MacroSummary extends StatelessWidget {
+  const _MacroSummary({required this.daily});
+
+  final DailySummary daily;
+
+  @override
+  Widget build(BuildContext context) {
+    String value(String key) {
+      final amount = daily.nutrientTotals[key];
+      return amount == null ? '—' : '${_displayNumber(amount)} g';
+    }
+
+    return Row(
+      children: [
+        Expanded(
+          child: _MetricCard(label: 'PROTEIN', value: value('protein_g')),
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          child: _MetricCard(label: 'CARBS', value: value('carbohydrate_g')),
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          child: _MetricCard(label: 'FAT', value: value('fat_g')),
+        ),
+      ],
+    );
+  }
+}
+
+class _DeviceStatusCard extends StatelessWidget {
+  const _DeviceStatusCard({required this.api});
+
+  final SmartNutriApi api;
+
+  @override
+  Widget build(BuildContext context) => _ReloadFutureBuilder<ServiceHealth>(
+    load: api.health,
+    builder: (context, snapshot, retry) {
+      if (snapshot.hasError) return _LoadError(onRetry: retry);
+      if (!snapshot.hasData)
+        return const _LoadingPanel(label: 'Checking device readiness…');
+      final health = snapshot.data!;
+      return _Panel(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const _DataLabel(label: 'SYSTEM READINESS'),
+            const SizedBox(height: 8),
+            _StateLine(label: 'Backend', state: health.api),
+            _StateLine(label: 'Camera', state: health.camera),
+            _StateLine(label: 'Scale', state: health.scale),
+            _StateLine(label: 'Food model', state: health.detector),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton.icon(
+                key: const ValueKey('connected-today-refresh-health'),
+                onPressed: retry,
+                icon: const Icon(Icons.refresh_rounded),
+                label: const Text('Check again'),
+              ),
+            ),
+          ],
+        ),
+      );
+    },
+  );
+}
+
+class ConnectedTrendsScreen extends StatefulWidget {
+  const ConnectedTrendsScreen({required this.api, super.key});
+
+  final SmartNutriApi api;
+
+  @override
+  State<ConnectedTrendsScreen> createState() => _ConnectedTrendsScreenState();
+}
+
+class _ConnectedTrendsScreenState extends State<ConnectedTrendsScreen> {
+  static const _choices = ['Energy', 'Protein', 'Carbs', 'Fat'];
+  late Future<(List<DailySummary>, GoalSettings)> _week;
+  String _selectedMetric = 'Energy';
+
+  @override
+  void initState() {
+    super.initState();
+    _week = _loadWeek();
+  }
+
+  Future<(List<DailySummary>, GoalSettings)> _loadWeek() async {
+    final goals = await widget.api.goals();
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final days = List.generate(
+      7,
+      (index) => today.subtract(Duration(days: 6 - index)),
+    );
+    final summaries = await Future.wait(
+      days.map(
+        (day) => widget.api.dailySummary(
+          localDay: day,
+          timezone: goals.timezoneName,
+        ),
+      ),
+    );
+    return (summaries, goals);
+  }
+
+  String get _nutrientKey => switch (_selectedMetric) {
+    'Protein' => 'protein_g',
+    'Carbs' => 'carbohydrate_g',
+    'Fat' => 'fat_g',
+    _ => 'energy_kcal',
+  };
+
+  String get _unit => _selectedMetric == 'Energy' ? 'kcal' : 'g';
+
+  double? _target(GoalSettings goals) => switch (_selectedMetric) {
+    'Protein' => goals.proteinG,
+    'Carbs' => goals.carbohydrateG,
+    'Fat' => goals.fatG,
+    _ => goals.energyKcal,
+  };
+
+  double? _completeValue(DailySummary day) {
+    if (day.mealCount == 0 || !day.nutritionComplete) return null;
+    return day.nutrientTotals[_nutrientKey];
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('This week')),
+    body: FutureBuilder<(List<DailySummary>, GoalSettings)>(
+      future: _week,
+      builder: (context, snapshot) {
+        if (snapshot.hasError) return _LoadError(onRetry: _reload);
+        if (!snapshot.hasData)
+          return const _LoadingPanel(label: 'Loading saved days…');
+        final (days, goals) = snapshot.data!;
+        final target = _target(goals);
+        final values = days.map(_completeValue).toList(growable: false);
+        final observed = values.whereType<double>().toList(growable: false);
+        final maximum =
+            <double>[
+              if (target != null && target > 0) target,
+              ...observed,
+            ].fold<double>(
+              0,
+              (largest, value) => value > largest ? value : largest,
+            );
+        final scaleMaximum = maximum > 0 ? maximum : 1.0;
+
+        return ListView(
+          padding: const EdgeInsets.fromLTRB(20, 16, 20, 28),
+          children: [
+            const _PageTitle(
+              eyebrow: 'SAVED MEALS ONLY',
+              title: 'Your week.',
+              description: 'Each day is requested in your account timezone.',
+            ),
+            const SizedBox(height: 18),
+            Wrap(
+              spacing: 8,
+              children: _choices
+                  .map(
+                    (choice) => ChoiceChip(
+                      key: ValueKey('trend-metric-$choice'),
+                      label: Text(choice),
+                      selected: _selectedMetric == choice,
+                      onSelected: (_) =>
+                          setState(() => _selectedMetric = choice),
+                    ),
+                  )
+                  .toList(growable: false),
+            ),
+            const SizedBox(height: 14),
+            _Panel(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    target == null || target <= 0
+                        ? 'No daily ${_selectedMetric.toLowerCase()} target set'
+                        : 'Daily target: ${_displayNumber(target)} $_unit',
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    'A bar appears only for days with saved meals and a complete nutrient total.',
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                  const SizedBox(height: 16),
+                  SizedBox(
+                    height: 176,
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: List.generate(days.length, (index) {
+                        final day = days[index];
+                        final value = values[index];
+                        final ratio = value == null
+                            ? 0.0
+                            : (value / scaleMaximum).clamp(0, 1).toDouble();
+                        return Expanded(
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 3),
+                            child: Column(
+                              children: [
+                                SizedBox(
+                                  height: 28,
+                                  child: FittedBox(
+                                    fit: BoxFit.scaleDown,
+                                    child: Text(
+                                      day.mealCount == 0
+                                          ? '—'
+                                          : value == null
+                                          ? 'Incomplete'
+                                          : _displayNumber(value),
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .bodySmall,
+                                    ),
+                                  ),
+                                ),
+                                Expanded(
+                                  child: Align(
+                                    alignment: Alignment.bottomCenter,
+                                    child: FractionallySizedBox(
+                                      heightFactor: ratio,
+                                      widthFactor: 0.68,
+                                      alignment: Alignment.bottomCenter,
+                                      child: DecoratedBox(
+                                        decoration: BoxDecoration(
+                                          color: SnColors.primary,
+                                          borderRadius: BorderRadius.circular(
+                                            10,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(height: 8),
+                                Text(
+                                  _weekday(day.localDay),
+                                  style: Theme.of(context).textTheme.bodySmall,
+                                ),
+                              ],
+                            ),
+                          ),
+                        );
+                      }),
+                    ),
+                  ),
+                  if (days.every((day) => day.mealCount == 0)) ...[
+                    const SizedBox(height: 8),
+                    const _InformationPanel(
+                      icon: Icons.insights_outlined,
+                      title: 'No saved meals this week',
+                      body: 'Daily totals appear here after meals are saved.',
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ],
+        );
+      },
+    ),
+  );
+
+  void _reload() => setState(() => _week = _loadWeek());
+}
+
+String _weekday(String day) {
+  final date = DateTime.tryParse(day);
+  if (date == null) return '—';
+  return const ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'][date.weekday -
+      1];
 }
 
 class ConnectedScanScreen extends StatefulWidget {
@@ -802,6 +1201,7 @@ class ConnectedScanScreen extends StatefulWidget {
 
 class _ConnectedScanScreenState extends State<ConnectedScanScreen> {
   bool _saving = false;
+  String? _resolvingEventId;
   bool _liveConnected = false;
   String? _liveError;
   String? _watchingSessionId;
@@ -809,6 +1209,9 @@ class _ConnectedScanScreenState extends State<ConnectedScanScreen> {
   String? _savedSessionId;
   MealSessionSnapshot? _liveSession;
   final Map<String, MealEvent> _liveEvents = {};
+  final Map<String, _PendingEventResolution> _pendingResolutions = {};
+  int _sessionReloadGeneration = 0;
+  int _eventReloadGeneration = 0;
   StreamSubscription<SessionUpdate>? _sessionSubscription;
   String? _pendingSaveSessionId;
   MealSaveCommand? _pendingSaveCommand;
@@ -822,6 +1225,7 @@ class _ConnectedScanScreenState extends State<ConnectedScanScreen> {
       _watchingSessionId = null;
       _liveSession = null;
       _liveEvents.clear();
+      _pendingResolutions.clear();
       _savedSessionId = null;
       _pendingSaveSessionId = null;
       _pendingSaveCommand = null;
@@ -841,6 +1245,7 @@ class _ConnectedScanScreenState extends State<ConnectedScanScreen> {
     _lastRevision = initialRevision;
     _liveSession = null;
     _liveEvents.clear();
+    _pendingResolutions.clear();
     _liveConnected = false;
     _liveError = null;
     _savedSessionId = null;
@@ -963,6 +1368,138 @@ class _ConnectedScanScreenState extends State<ConnectedScanScreen> {
     }
   }
 
+  Future<void> _refreshReviewState(String sessionId) async {
+    try {
+      final snapshot = await widget.api.currentSession();
+      final latestEvents = await widget.api.events(sessionId);
+      if (!mounted || _watchingSessionId != sessionId) return;
+      setState(() {
+        if (snapshot != null && snapshot.sessionId == sessionId) {
+          if (_liveSession == null ||
+              snapshot.revision >= _liveSession!.revision) {
+            _liveSession = snapshot;
+          }
+        } else {
+          _liveSession = null;
+          _watchingSessionId = null;
+          unawaited(_sessionSubscription?.cancel());
+          _sessionSubscription = null;
+        }
+        for (final event in latestEvents) {
+          _liveEvents[event.eventId] = event;
+          if (event.status != 'unresolved') {
+            _pendingResolutions.remove(event.eventId);
+          }
+        }
+        _sessionReloadGeneration++;
+        _eventReloadGeneration++;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _sessionReloadGeneration++;
+        _eventReloadGeneration++;
+      });
+    }
+  }
+
+  Future<void> _reviewEvent(
+    MealSessionSnapshot session,
+    MealEvent event,
+  ) async {
+    if (_resolvingEventId != null ||
+        session.status != 'review_required' ||
+        event.status != 'unresolved' ||
+        event.deltaMassG == 0) {
+      return;
+    }
+
+    setState(() => _resolvingEventId = event.eventId);
+    try {
+      var pending = _pendingResolutions[event.eventId];
+      if (pending != null &&
+          pending.command.expectedRevision != session.revision) {
+        _pendingResolutions.remove(event.eventId);
+        pending = null;
+      }
+      if (pending == null) {
+        final selectedFood = await showDialog<FoodCatalogItem>(
+          context: context,
+          builder: (context) => _FoodCatalogPicker(
+            api: widget.api,
+            deltaMassG: event.deltaMassG,
+            attributedMassG: session.attributedMassG,
+          ),
+        );
+        if (!mounted || selectedFood == null) return;
+        final suffix =
+            '${DateTime.now().microsecondsSinceEpoch}-${Random.secure().nextInt(1 << 20)}';
+        pending = _PendingEventResolution(
+          command: EventResolutionCommand(
+            foodId: selectedFood.foodId,
+            resolutionId: 'resolve-$suffix',
+            idempotencyKey: 'resolve-key-$suffix',
+            expectedRevision: session.revision,
+            resolvedAt: DateTime.now().toUtc(),
+          ),
+        );
+        _pendingResolutions[event.eventId] = pending;
+      }
+
+      final updated = await widget.api.resolveEvent(
+        session.sessionId,
+        event.eventId,
+        pending.command,
+      );
+      if (updated.sessionId != session.sessionId) {
+        throw const FormatException(
+          'The service returned a different session.',
+        );
+      }
+      _pendingResolutions.remove(event.eventId);
+      if (mounted &&
+          (_liveSession == null ||
+              updated.revision >= _liveSession!.revision)) {
+        setState(() => _liveSession = updated);
+      }
+      await _refreshReviewState(session.sessionId);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Measured change assigned. Review the updated meal.'),
+          ),
+        );
+      }
+    } on ApiClientException catch (error) {
+      await _refreshReviewState(session.sessionId);
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(error.message)));
+      }
+    } on FormatException {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('The service returned an invalid session.'),
+          ),
+        );
+      }
+    } catch (_) {
+      await _refreshReviewState(session.sessionId);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'The review could not be confirmed. Refresh the session before trying again.',
+            ),
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _resolvingEventId = null);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return ListView(
@@ -976,9 +1513,10 @@ class _ConnectedScanScreenState extends State<ConnectedScanScreen> {
         const SizedBox(height: 18),
         _ReloadFutureBuilder<MealSessionSnapshot?>(
           load: widget.api.currentSession,
+          reloadKey: '${widget.api.endpoint}:$_sessionReloadGeneration',
           builder: (context, snapshot, retry) {
             if (snapshot.hasError) return _LoadError(onRetry: retry);
-            if (!snapshot.hasData)
+            if (snapshot.connectionState != ConnectionState.done)
               return const _LoadingPanel(label: 'Checking the active session…');
             final session = snapshot.data;
             if (session == null) {
@@ -1073,6 +1611,7 @@ class _ConnectedScanScreenState extends State<ConnectedScanScreen> {
                 const SizedBox(height: 12),
                 _ReloadFutureBuilder<List<MealEvent>>(
                   load: () => widget.api.events(session.sessionId),
+                  reloadKey: '${session.sessionId}:$_eventReloadGeneration',
                   builder: (context, events, retry) {
                     if (events.hasError) return _LoadError(onRetry: retry);
                     if (!events.hasData) {
@@ -1090,9 +1629,9 @@ class _ConnectedScanScreenState extends State<ConnectedScanScreen> {
                       }
                     }
                     final byId = <String, MealEvent>{
+                      ..._liveEvents,
                       for (final event in events.data ?? <MealEvent>[])
                         event.eventId: event,
-                      ..._liveEvents,
                     };
                     if (byId.isEmpty) {
                       return const _InformationPanel(
@@ -1115,18 +1654,68 @@ class _ConnectedScanScreenState extends State<ConnectedScanScreen> {
                             style: Theme.of(context).textTheme.titleLarge,
                           ),
                           const SizedBox(height: 8),
-                          ...displayedEvents.map(
-                            (event) => ListTile(
-                              contentPadding: EdgeInsets.zero,
-                              title: Text(event.foodId ?? 'Unresolved event'),
-                              subtitle: Text(
-                                '${event.kind} · ${event.status} · revision ${event.revision}',
+                          ...displayedEvents.map((event) {
+                            final canReview =
+                                current.status == 'review_required' &&
+                                event.status == 'unresolved' &&
+                                event.deltaMassG != 0;
+                            final isResolving =
+                                _resolvingEventId == event.eventId;
+                            final canRetry =
+                                _pendingResolutions[event.eventId]
+                                    ?.command
+                                    .expectedRevision ==
+                                current.revision;
+                            return Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 4),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  ListTile(
+                                    contentPadding: EdgeInsets.zero,
+                                    title: Text(
+                                      event.foodId ??
+                                          (event.status == 'unresolved'
+                                              ? 'Unassigned measured change'
+                                              : event.kind),
+                                    ),
+                                    subtitle: Text(
+                                      '${event.kind} · ${event.status} · revision ${event.revision}',
+                                    ),
+                                    trailing: Text(
+                                      '${event.deltaMassG > 0 ? '+' : ''}${_displayNumber(event.deltaMassG)} g',
+                                    ),
+                                  ),
+                                  if (canReview)
+                                    Align(
+                                      alignment: Alignment.centerRight,
+                                      child: TextButton.icon(
+                                        key: ValueKey(
+                                          'review-event-${event.eventId}',
+                                        ),
+                                        onPressed: _resolvingEventId == null
+                                            ? () => _reviewEvent(current, event)
+                                            : null,
+                                        icon: isResolving
+                                            ? const Icon(
+                                                Icons.hourglass_top_rounded,
+                                              )
+                                            : const Icon(
+                                                Icons.fact_check_outlined,
+                                              ),
+                                        label: Text(
+                                          isResolving
+                                              ? 'Reviewing…'
+                                              : canRetry
+                                              ? 'Retry assignment'
+                                              : 'Review measured change',
+                                        ),
+                                      ),
+                                    ),
+                                ],
                               ),
-                              trailing: Text(
-                                '${_displayNumber(event.deltaMassG)} g',
-                              ),
-                            ),
-                          ),
+                            );
+                          }),
                         ],
                       ),
                     );
@@ -1139,6 +1728,156 @@ class _ConnectedScanScreenState extends State<ConnectedScanScreen> {
       ],
     );
   }
+}
+
+class _PendingEventResolution {
+  const _PendingEventResolution({required this.command});
+
+  final EventResolutionCommand command;
+}
+
+class _FoodCatalogPicker extends StatefulWidget {
+  const _FoodCatalogPicker({
+    required this.api,
+    required this.deltaMassG,
+    required this.attributedMassG,
+  });
+
+  final SmartNutriApi api;
+  final double deltaMassG;
+  final Map<String, double> attributedMassG;
+
+  @override
+  State<_FoodCatalogPicker> createState() => _FoodCatalogPickerState();
+}
+
+class _FoodCatalogPickerState extends State<_FoodCatalogPicker> {
+  final TextEditingController _queryController = TextEditingController();
+  List<FoodCatalogItem> _foods = const [];
+  bool _loading = true;
+  String? _error;
+  int _requestGeneration = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_search());
+  }
+
+  @override
+  void dispose() {
+    _queryController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _search() async {
+    final generation = ++_requestGeneration;
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final foods = await widget.api.catalog(
+        query: _queryController.text.trim(),
+        limit: 50,
+      );
+      if (!mounted || generation != _requestGeneration) return;
+      setState(() {
+        _foods = foods;
+        _loading = false;
+      });
+    } on ApiClientException catch (error) {
+      if (!mounted || generation != _requestGeneration) return;
+      setState(() {
+        _error = error.message;
+        _loading = false;
+      });
+    } catch (_) {
+      if (!mounted || generation != _requestGeneration) return;
+      setState(() {
+        _error = 'The verified catalog could not be loaded.';
+        _loading = false;
+      });
+    }
+  }
+
+  bool _wouldGoNegative(FoodCatalogItem food) =>
+      widget.deltaMassG + (widget.attributedMassG[food.foodId] ?? 0) < -0.0005;
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: const Text('Review measured change'),
+    content: SizedBox(
+      width: 480,
+      height: 420,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Assign the full ${widget.deltaMassG > 0 ? '+' : ''}${_displayNumber(widget.deltaMassG)} g measured change to one verified food. The measured mass will not be changed.',
+            style: Theme.of(context).textTheme.bodyMedium,
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            controller: _queryController,
+            textInputAction: TextInputAction.search,
+            onSubmitted: (_) => _search(),
+            decoration: InputDecoration(
+              labelText: 'Search verified food IDs',
+              suffixIcon: IconButton(
+                tooltip: 'Search catalog',
+                onPressed: _loading ? null : _search,
+                icon: const Icon(Icons.search),
+              ),
+            ),
+          ),
+          const SizedBox(height: 8),
+          if (_error != null)
+            Expanded(
+              child: Center(child: Text(_error!, textAlign: TextAlign.center)),
+            )
+          else if (_loading)
+            const Expanded(child: Center(child: CircularProgressIndicator()))
+          else if (_foods.isEmpty)
+            const Expanded(
+              child: Center(
+                child: Text('No verified catalog foods match this search.'),
+              ),
+            )
+          else
+            Expanded(
+              child: ListView.separated(
+                itemCount: _foods.length,
+                separatorBuilder: (_, _) => const Divider(height: 1),
+                itemBuilder: (context, index) {
+                  final food = _foods[index];
+                  final insufficientMass = _wouldGoNegative(food);
+                  final energy = food.energyKcalPer100G;
+                  return ListTile(
+                    key: ValueKey('catalog-food-${food.foodId}'),
+                    enabled: !insufficientMass,
+                    title: Text(food.foodId),
+                    subtitle: Text(
+                      '${food.source} · ${food.sourceRecordId ?? 'verified record'} · ${energy == null ? 'energy unavailable' : '${_displayNumber(energy)} kcal / 100 g'}${insufficientMass ? '\nAttributed mass is insufficient for this removal.' : ''}',
+                    ),
+                    isThreeLine: insufficientMass,
+                    onTap: insufficientMass
+                        ? null
+                        : () => Navigator.of(context).pop(food),
+                  );
+                },
+              ),
+            ),
+        ],
+      ),
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.of(context).pop(),
+        child: const Text('Cancel'),
+      ),
+    ],
+  );
 }
 
 class ConnectedDiaryScreen extends StatelessWidget {
@@ -1167,6 +1906,7 @@ class ConnectedDiaryScreen extends StatelessWidget {
         const SizedBox(height: 18),
         _ReloadFutureBuilder<List<SavedMeal>>(
           load: () => api.history(),
+          reloadKey: reloadKey,
           builder: (context, snapshot, retry) {
             if (snapshot.hasError) return _LoadError(onRetry: retry);
             if (!snapshot.hasData)
@@ -1861,6 +2601,7 @@ class ConnectedProfileScreen extends StatelessWidget {
   const ConnectedProfileScreen({
     required this.api,
     required this.user,
+    required this.reloadKey,
     required this.onLogout,
     required this.onUpdated,
     super.key,
@@ -1868,6 +2609,7 @@ class ConnectedProfileScreen extends StatelessWidget {
 
   final SmartNutriApi api;
   final ApiUser user;
+  final int reloadKey;
   final Future<void> Function() onLogout;
   final VoidCallback onUpdated;
 
@@ -1908,6 +2650,7 @@ class ConnectedProfileScreen extends StatelessWidget {
         _ReloadFutureBuilder<List<Object>>(
           load: () =>
               Future.wait<Object>([api.health(), api.devices(), api.goals()]),
+          reloadKey: reloadKey,
           builder: (context, snapshot, retry) {
             if (snapshot.hasError) return _LoadError(onRetry: retry);
             if (!snapshot.hasData)
@@ -1983,6 +2726,8 @@ class _GoalsForm extends StatefulWidget {
 class _GoalsFormState extends State<_GoalsForm> {
   late final TextEditingController _energyController;
   late final TextEditingController _proteinController;
+  late final TextEditingController _carbohydrateController;
+  late final TextEditingController _fatController;
   bool _busy = false;
   String? _message;
 
@@ -1995,6 +2740,10 @@ class _GoalsFormState extends State<_GoalsForm> {
     _proteinController = TextEditingController(
       text: _goalText(widget.goals.proteinG),
     );
+    _carbohydrateController = TextEditingController(
+      text: _goalText(widget.goals.carbohydrateG),
+    );
+    _fatController = TextEditingController(text: _goalText(widget.goals.fatG));
   }
 
   Future<void> _save() async {
@@ -2012,8 +2761,8 @@ class _GoalsFormState extends State<_GoalsForm> {
         timezoneName: widget.goals.timezoneName,
         energyKcal: parse(_energyController),
         proteinG: parse(_proteinController),
-        carbohydrateG: widget.goals.carbohydrateG,
-        fatG: widget.goals.fatG,
+        carbohydrateG: parse(_carbohydrateController),
+        fatG: parse(_fatController),
         fiberG: widget.goals.fiberG,
         sodiumMg: widget.goals.sodiumMg,
       );
@@ -2039,6 +2788,8 @@ class _GoalsFormState extends State<_GoalsForm> {
   void dispose() {
     _energyController.dispose();
     _proteinController.dispose();
+    _carbohydrateController.dispose();
+    _fatController.dispose();
     super.dispose();
   }
 
@@ -2051,7 +2802,7 @@ class _GoalsFormState extends State<_GoalsForm> {
           Text('Daily targets', style: Theme.of(context).textTheme.titleLarge),
           const SizedBox(height: 4),
           Text(
-            'Leave a target empty when you do not want one.',
+            'Targets are optional. Leave any field empty to keep that target unset; values are personal tracking goals, not nutrition advice.',
             style: Theme.of(context).textTheme.bodyMedium,
           ),
           const SizedBox(height: 12),
@@ -2067,6 +2818,20 @@ class _GoalsFormState extends State<_GoalsForm> {
             controller: _proteinController,
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
             decoration: const InputDecoration(labelText: 'Protein · g'),
+          ),
+          const SizedBox(height: 10),
+          TextField(
+            key: const ValueKey('goal-carbohydrate'),
+            controller: _carbohydrateController,
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            decoration: const InputDecoration(labelText: 'Carbohydrates · g'),
+          ),
+          const SizedBox(height: 10),
+          TextField(
+            key: const ValueKey('goal-fat'),
+            controller: _fatController,
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            decoration: const InputDecoration(labelText: 'Fat · g'),
           ),
           if (_message != null) ...[
             const SizedBox(height: 8),
@@ -2207,10 +2972,12 @@ class _ReloadFutureBuilder<T> extends StatefulWidget {
   const _ReloadFutureBuilder({
     required this.load,
     required this.builder,
+    this.reloadKey,
     super.key,
   });
 
   final Future<T> Function() load;
+  final Object? reloadKey;
   final Widget Function(
     BuildContext context,
     AsyncSnapshot<T> snapshot,
@@ -2235,7 +3002,7 @@ class _ReloadFutureBuilderState<T> extends State<_ReloadFutureBuilder<T>> {
   @override
   void didUpdateWidget(covariant _ReloadFutureBuilder<T> oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.load != widget.load) _future = widget.load();
+    if (oldWidget.reloadKey != widget.reloadKey) _future = widget.load();
   }
 
   void _retry() => setState(() => _future = widget.load());

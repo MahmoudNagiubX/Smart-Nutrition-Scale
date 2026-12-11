@@ -51,18 +51,27 @@ Updated: 2026-12-11
 - The supplied archive references Manrope externally but includes no deployable local font file. No font was downloaded; the app uses the system Roboto fallback.
 - Static design source was inspected, but a rendered screenshot comparison was not completed because the browser host was unavailable. This is source-based implementation, not pixel-level visual verification.
 
+## Completed batch: daily summaries, trends and event review
+
+- Today now shows saved-meal energy against the owner's own target, complete macro totals only, a scan action, a weekly trends entry, and separately reported backend/camera/scale/model readiness. Empty days and incomplete nutrition do not appear as zero intake.
+- Added optional energy, protein, carbohydrate and fat goals. The seven-day Trends page requests each date in the account timezone, plots only complete saved-day values, and leaves no-meal or incomplete days blank.
+- Connected tabs retain their visited state, and their data futures reload only when the relevant key changes. The scan event list refreshes from the authoritative event endpoint after a resolution and lets an unresolved signed mass change be assigned to a verified catalog food ID.
+- Review uses the current session revision and an idempotency key, reuses that command after a failed response, refreshes the session after a result, and disables negative mass assignments that exceed the food's currently attributed mass. The backend remains authoritative for taxonomy and conservation checks.
+- The catalog currently exposes food IDs and verified record provenance but no display names or preparation details. Review does not yet provide preparation clarification or a portion correction stepper, so S10 remains partial. No live scale/camera/model session was started.
+
 ## Verification
 
 - Python: 112 backend, acquisition and preprocessing tests passed; one existing Starlette/httpx deprecation warning. The manifest-specific rerun passed 14 tests after the full suite.
 - Python: the corrected schema-v3 migration test passed and preserves an existing account and session.
 - Python dependency check: `pip check` reported no broken requirements.
-- Flutter: all 13 app/client tests passed with `--no-pub`; `flutter analyze --no-pub` reported no issues after formatting the design mark and connected screens.
+- Flutter: all 15 app/client tests passed with `flutter test --no-pub`, including idempotent review retry and negative-removal bounds. `flutter analyze --no-pub` reported no issues (186.4 s cold run).
+- Offline `flutter build apk --debug --no-pub` failed while compiling the Flutter SDK included Gradle plugin at `packages/flutter_tools/gradle/build.gradle.kts`, with unresolved Kotlin DSL references including `JvmTarget`, `gradlePlugin`, `validatePlugins` and `KotlinCompile`. No APK was produced. No dependency or tool changes, package restore, or network access occurred. `flutter devices` listed Windows, Chrome and Edge only; no Android target was available.
 - `git diff --check` passes on the reviewed changes.
 
 ## Remaining evidence gates
 
 - Visual comparison against the supplied design artboards was not verified; the archive's static source was inspected, but the browser host could not produce a usable screenshot. The F3D's embedded preview is included in Flutter; a fresh Fusion render and physical device visual validation remain unverified.
-- Android APK build/install and phone UI validation are not verified; no Android device was available in the inspected device list.
+- Android APK build/install and phone UI validation remain blocked: the offline APK build failed in the Flutter included Gradle plugin, and no Android device was available in the inspected device list.
 - The manifest gate is implemented, but no trusted published food model is configured or loaded; no inference was run.
 - The connected scan consumes the existing WebSocket contract, but the mobile app still cannot start a production session because no trusted camera/scale/model lifecycle is configured. Physical operation and end-to-end food logging remain unverified.
-- S04-S15 and visual comparison with the supplied design archive remain incomplete.
+- S05, S07-S10, S12 and S14-S15 remain partial or unverified. Event review supports verified-ID attribution of an unresolved signed change, but it lacks human-readable food/preparation details and the planned correction stepper. A fresh Fusion render, physical device validation, and visual comparison against the supplied artboards remain unverified.
