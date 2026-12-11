@@ -59,12 +59,21 @@ Updated: 2026-12-11
 - Review uses the current session revision and an idempotency key, reuses that command after a failed response, refreshes the session after a result, and disables negative mass assignments that exceed the food's currently attributed mass. The backend remains authoritative for taxonomy and conservation checks.
 - The catalog currently exposes food IDs and verified record provenance but no display names or preparation details. Review does not yet provide preparation clarification or a portion correction stepper, so S10 remains partial. No live scale/camera/model session was started.
 
+## Completed batch: live nutrition summaries and food illustrations
+
+- Active meal snapshots now carry each attributed ingredient's current verified nutrition record, source/version provenance, per-food totals, nutrient coverage, and service-computed aggregate totals. Nutrition is marked complete only when every tracked nutrient is present and no measured mass remains unresolved.
+- The typed Flutter session parser consumes those fields. The scan page displays measured ingredient masses, per-food energy estimates and record IDs, and shows aggregate nutrition only when the backend marks the snapshot complete.
+- Added locally authored vector illustrations for explicitly mapped candidate food IDs and an explanatory plate layout. Illustration placement does not encode mass, model support, or recognition confidence; unmapped IDs use a neutral review icon. Human-readable names and preparation qualifiers cover only the local registry, not the full canonical taxonomy.
+- Focused backend tests passed: 35 tests across meal service and API. Flutter tests passed: 18 total; `flutter analyze --no-pub` reported no issues (142.1 s). No package restore, dependency change, download, detector load, camera/scale operation, or APK build occurred in this batch.
+- This is a code-level interface update; production nutrition records remain unconfigured, and visual comparison against the supplied design archive and physical/mobile device validation remain unverified.
+
 ## Verification
 
 - Python: 112 backend, acquisition and preprocessing tests passed; one existing Starlette/httpx deprecation warning. The manifest-specific rerun passed 14 tests after the full suite.
 - Python: the corrected schema-v3 migration test passed and preserves an existing account and session.
 - Python dependency check: `pip check` reported no broken requirements.
-- Flutter: all 15 app/client tests passed with `flutter test --no-pub`, including idempotent review retry and negative-removal bounds. `flutter analyze --no-pub` reported no issues (186.4 s cold run).
+- Flutter: all 18 app/client tests passed with `flutter test --no-pub`, including typed session nutrition parsing, vector lookup/fallback, idempotent review retry, and negative-removal bounds. Latest `flutter analyze --no-pub` reported no issues (142.1 s).
+- Active-session snapshot/API nutrition checks: 35 focused backend tests passed across `tests/backend/test_meal_service.py` and `tests/backend/test_api.py`; one existing Starlette/httpx deprecation warning.
 - Offline `flutter build apk --debug --no-pub` failed while compiling the Flutter SDK included Gradle plugin at `packages/flutter_tools/gradle/build.gradle.kts`, with unresolved Kotlin DSL references including `JvmTarget`, `gradlePlugin`, `validatePlugins` and `KotlinCompile`. No APK was produced. No dependency or tool changes, package restore, or network access occurred. `flutter devices` listed Windows, Chrome and Edge only; no Android target was available.
 - `git diff --check` passes on the reviewed changes.
 

@@ -367,6 +367,27 @@ def test_saved_meal_with_tolerated_unresolved_mass_is_marked_incomplete(system):
     assert totals.nutrition_complete is False
 
 
+def test_active_session_snapshot_includes_verified_nutrition_and_null_coverage(system):
+    _register_illustrative_nutrition(system.service, system.contracts)
+    _, snapshot = system.rig.apply(
+        "event-live-nutrition",
+        25,
+        after_boxes=[("strawberry_raw", (20, 20, 80, 80))],
+    )
+
+    ingredient = snapshot.ingredients["strawberry_raw"]
+    assert ingredient.mass_g == Decimal("25.000")
+    assert ingredient.nutrition_version == "fixture-v1"
+    assert ingredient.source_record_id == "fixture:strawberry"
+    assert ingredient.nutrients_total["energy_kcal"] == Decimal("8.000")
+    assert ingredient.nutrients_total["fiber_g"] is None
+    assert snapshot.nutrient_totals["energy_kcal"] == Decimal("8.000")
+    assert snapshot.nutrient_totals["fiber_g"] is None
+    assert snapshot.nutrient_coverage_g["energy_kcal"] == Decimal("25.000")
+    assert snapshot.nutrient_coverage_g["fiber_g"] == Decimal("0.000")
+    assert snapshot.nutrition_complete is False
+
+
 def test_reimporting_an_older_nutrition_version_does_not_revert_the_current_record(system):
     _register_illustrative_nutrition(system.service, system.contracts)
     system.service.import_nutrition_record(

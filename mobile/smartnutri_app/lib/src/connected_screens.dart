@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'api_client.dart';
 import 'api_models.dart';
 import 'design_tokens.dart';
+import 'food_illustrations.dart';
 import 'sn_bottom_nav.dart';
 import 'sn_plate_mark.dart';
 
@@ -1584,6 +1585,8 @@ class _ConnectedScanScreenState extends State<ConnectedScanScreen> {
                   ),
                 ),
                 const SizedBox(height: 12),
+                _ActiveMealSummary(session: current),
+                const SizedBox(height: 12),
                 if (_savedSessionId == current.sessionId)
                   const _InformationPanel(
                     icon: Icons.check_circle_outline_rounded,
@@ -1672,6 +1675,9 @@ class _ConnectedScanScreenState extends State<ConnectedScanScreen> {
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   ListTile(
+                                    key: ValueKey(
+                                      'session-event-${event.eventId}',
+                                    ),
                                     contentPadding: EdgeInsets.zero,
                                     title: Text(
                                       event.foodId ??
@@ -1724,6 +1730,139 @@ class _ConnectedScanScreenState extends State<ConnectedScanScreen> {
               ],
             );
           },
+        ),
+      ],
+    );
+  }
+}
+
+class _ActiveMealSummary extends StatelessWidget {
+  const _ActiveMealSummary({required this.session});
+
+  final MealSessionSnapshot session;
+
+  @override
+  Widget build(BuildContext context) {
+    final ingredients = session.ingredients.entries.toList(growable: false)
+      ..sort((left, right) => left.key.compareTo(right.key));
+    final massByFood = ingredients.isEmpty
+        ? session.attributedMassG
+        : {for (final entry in ingredients) entry.key: entry.value.massG};
+    final massEntries = massByFood.entries.toList(growable: false)
+      ..sort((left, right) => left.key.compareTo(right.key));
+    return _Panel(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const _DataLabel(label: 'MEASURED INGREDIENTS'),
+          const SizedBox(height: 10),
+          Center(child: SnFoodPlate(ingredients: massByFood, size: 232)),
+          const SizedBox(height: 4),
+          Text(
+            'Illustrative placement only; the scale provides the grams.',
+            textAlign: TextAlign.center,
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
+          const SizedBox(height: 12),
+          if (massByFood.isEmpty)
+            Text(
+              'No confirmed food additions yet.',
+              textAlign: TextAlign.center,
+              style: Theme.of(context).textTheme.bodyMedium,
+            )
+          else
+            ...massEntries.map((entry) {
+              final ingredient = session.ingredients[entry.key];
+              final energy = ingredient?.energyKcal;
+              final provenance = ingredient?.sourceRecordId;
+              return Padding(
+                padding: const EdgeInsets.symmetric(vertical: 5),
+                child: Row(
+                  children: [
+                    SnFoodVector(foodId: entry.key, size: 42),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            foodDisplayName(entry.key),
+                            style: Theme.of(context).textTheme.titleSmall,
+                          ),
+                          if (foodIllustrationFor(entry.key) != null)
+                            Text(
+                              entry.key,
+                              style: Theme.of(context).textTheme.bodySmall,
+                            ),
+                          Text(
+                            energy == null
+                                ? 'Energy unavailable'
+                                : 'Estimated ${_displayNumber(energy)} kcal',
+                            style: Theme.of(context).textTheme.bodySmall,
+                          ),
+                          if (provenance != null)
+                            Text(
+                              'Record $provenance',
+                              style: Theme.of(context).textTheme.bodySmall,
+                            ),
+                        ],
+                      ),
+                    ),
+                    Text(
+                      '${_displayNumber(entry.value)} g',
+                      style: Theme.of(context).textTheme.titleSmall,
+                    ),
+                  ],
+                ),
+              );
+            }),
+          const SizedBox(height: 10),
+          if (session.nutritionComplete)
+            _SessionNutritionSummary(session: session)
+          else if (massByFood.isNotEmpty)
+            _InlineMessage(
+              message: session.unresolvedMassG.abs() > 0.0005
+                  ? 'Complete nutrition totals stay hidden while mass is unresolved.'
+                  : 'Complete nutrition totals are unavailable from the current verified records.',
+              isError: false,
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _SessionNutritionSummary extends StatelessWidget {
+  const _SessionNutritionSummary({required this.session});
+
+  final MealSessionSnapshot session;
+
+  @override
+  Widget build(BuildContext context) {
+    String amount(String key, String unit) {
+      final value = session.nutrientTotals[key];
+      return value == null ? '—' : '${_displayNumber(value)} $unit';
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const _DataLabel(label: 'ESTIMATED NUTRITION'),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 12,
+          runSpacing: 6,
+          children: [
+            Text('Energy ${amount('energy_kcal', 'kcal')}'),
+            Text('Protein ${amount('protein_g', 'g')}'),
+            Text('Carbs ${amount('carbohydrate_g', 'g')}'),
+            Text('Fat ${amount('fat_g', 'g')}'),
+          ],
+        ),
+        const SizedBox(height: 6),
+        Text(
+          'Calculated by the local service from the current verified nutrition records.',
+          style: Theme.of(context).textTheme.bodySmall,
         ),
       ],
     );
@@ -1856,9 +1995,10 @@ class _FoodCatalogPickerState extends State<_FoodCatalogPicker> {
                   return ListTile(
                     key: ValueKey('catalog-food-${food.foodId}'),
                     enabled: !insufficientMass,
-                    title: Text(food.foodId),
+                    leading: SnFoodVector(foodId: food.foodId, size: 38),
+                    title: Text(foodDisplayName(food.foodId)),
                     subtitle: Text(
-                      '${food.source} · ${food.sourceRecordId ?? 'verified record'} · ${energy == null ? 'energy unavailable' : '${_displayNumber(energy)} kcal / 100 g'}${insufficientMass ? '\nAttributed mass is insufficient for this removal.' : ''}',
+                      '${food.foodId} · ${food.source} · ${food.sourceRecordId ?? 'verified record'} · ${energy == null ? 'energy unavailable' : '${_displayNumber(energy)} kcal / 100 g'}${insufficientMass ? '\nAttributed mass is insufficient for this removal.' : ''}',
                     ),
                     isThreeLine: insufficientMass,
                     onTap: insufficientMass
@@ -1993,12 +2133,42 @@ class _MealHistoryCard extends StatelessWidget {
               ],
             ),
             const SizedBox(height: 7),
-            Text(
-              ingredients.isEmpty
-                  ? 'Ingredient details unavailable'
-                  : ingredients.keys.join(' · '),
-              style: Theme.of(context).textTheme.bodyMedium,
-            ),
+            if (ingredients.isEmpty)
+              Text(
+                'Ingredient details unavailable',
+                style: Theme.of(context).textTheme.bodyMedium,
+              )
+            else
+              Row(
+                children: [
+                  SnFoodPlate(
+                    size: 112,
+                    ingredients: {
+                      for (final ingredient in ingredients.values)
+                        ingredient.foodId: ingredient.massG,
+                    },
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          ingredients.values
+                              .map((item) => _foodLabel(item.foodId))
+                              .join(' · '),
+                          style: Theme.of(context).textTheme.bodyMedium,
+                        ),
+                        const SizedBox(height: 5),
+                        Text(
+                          'Illustrative placement. Recorded grams and sources are shown in saved details.',
+                          style: Theme.of(context).textTheme.bodySmall,
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
             const SizedBox(height: 12),
             Align(
               alignment: Alignment.centerLeft,
@@ -2340,6 +2510,23 @@ class _SavedMealDetailScreenState extends State<_SavedMealDetailScreen> {
           const _DataLabel(label: 'SAVED MEAL'),
           const SizedBox(height: 8),
           Text(title, style: Theme.of(context).textTheme.headlineSmall),
+          if (ingredients.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            Center(
+              child: SnFoodPlate(
+                ingredients: {
+                  for (final item in ingredients) item.foodId: item.massG,
+                },
+                size: 232,
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              'Illustrative placement; measured masses and sources appear below.',
+              textAlign: TextAlign.center,
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+          ],
           if (_error != null) ...[
             const SizedBox(height: 12),
             _InlineMessage(message: _error!, isError: true),
@@ -2512,9 +2699,27 @@ class _SavedMealDetailScreenState extends State<_SavedMealDetailScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
-              _foodLabel(ingredient.foodId),
-              style: Theme.of(context).textTheme.titleMedium,
+            Row(
+              children: [
+                SnFoodVector(foodId: ingredient.foodId, size: 44),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        _foodLabel(ingredient.foodId),
+                        style: Theme.of(context).textTheme.titleMedium,
+                      ),
+                      if (foodIllustrationFor(ingredient.foodId) != null)
+                        Text(
+                          ingredient.foodId,
+                          style: Theme.of(context).textTheme.bodySmall,
+                        ),
+                    ],
+                  ),
+                ),
+              ],
             ),
             const SizedBox(height: 9),
             if (_editing)
@@ -2577,11 +2782,7 @@ class _SavedMealDetailScreenState extends State<_SavedMealDetailScreen> {
   }
 }
 
-String _foodLabel(String foodId) => foodId
-    .split(RegExp(r'[_-]+'))
-    .where((part) => part.isNotEmpty)
-    .map((part) => '${part[0].toUpperCase()}${part.substring(1)}')
-    .join(' ');
+String _foodLabel(String foodId) => foodDisplayName(foodId);
 
 String _nutrientLabel(String key) => key
     .split('_')

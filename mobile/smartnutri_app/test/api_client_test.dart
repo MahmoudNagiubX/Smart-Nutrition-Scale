@@ -16,6 +16,44 @@ void main() {
     api.close();
   });
 
+  test('active session parses ingredient nutrients and completeness', () {
+    final snapshot = MealSessionSnapshot.fromJson({
+      'session_id': 'session-1',
+      'user_id': 'user-1',
+      'device_id': 'scale-1',
+      'status': 'ready',
+      'revision': 3,
+      'tare_acknowledged': true,
+      'net_mass_g': 100,
+      'unresolved_mass_g': 0,
+      'attributed_mass_g': {'apple_raw': 100},
+      'ingredients': {
+        'apple_raw': {
+          'food_id': 'apple_raw',
+          'mass_g': 100,
+          'nutrition_version': 'fdc-v1',
+          'source': 'USDA_FDC',
+          'source_record_id': '123',
+          'nutrients_per_100g': {'energy_kcal': 52, 'protein_g': null},
+          'nutrients_total': {'energy_kcal': 52, 'protein_g': null},
+        },
+      },
+      'nutrient_totals': {'energy_kcal': 52, 'protein_g': null},
+      'nutrient_coverage_g': {'energy_kcal': 100, 'protein_g': 0},
+      'nutrition_complete': false,
+    });
+
+    expect(snapshot.ingredients['apple_raw']?.massG, 100);
+    expect(snapshot.ingredients['apple_raw']?.energyKcal, 52);
+    expect(
+      snapshot.ingredients['apple_raw']?.nutrientsTotal['protein_g'],
+      isNull,
+    );
+    expect(snapshot.nutrientTotals['energy_kcal'], 52);
+    expect(snapshot.nutrientTotals['protein_g'], isNull);
+    expect(snapshot.nutritionComplete, isFalse);
+  });
+
   test('login stores an origin-bound token, uses bearer headers and revokes it', () async {
     final requests = <String>[];
     Map<String, dynamic>? registrationBody;

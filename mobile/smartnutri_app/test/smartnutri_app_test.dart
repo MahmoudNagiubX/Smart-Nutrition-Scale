@@ -118,7 +118,47 @@ void main() {
     'connected scan follows service revisions and saves in the account timezone',
     (tester) async {
       final api = _FakeApi()
-        ..activeSession = _liveSession(revision: 2, netMassG: 100)
+        ..activeSession = _liveSession(
+          revision: 2,
+          netMassG: 100,
+          ingredients: const {
+            'apple': MealIngredient(
+              foodId: 'apple',
+              massG: 100,
+              nutritionVersion: 'fixture-v1',
+              source: 'fixture',
+              sourceRecordId: 'fixture:apple',
+              nutrientsPer100G: {
+                'energy_kcal': 52,
+                'protein_g': 0.3,
+                'carbohydrate_g': 13.8,
+                'fat_g': 0.2,
+                'fiber_g': 2.4,
+                'sugar_g': 10.4,
+                'sodium_mg': 1,
+              },
+              nutrientsTotal: {
+                'energy_kcal': 52,
+                'protein_g': 0.3,
+                'carbohydrate_g': 13.8,
+                'fat_g': 0.2,
+                'fiber_g': 2.4,
+                'sugar_g': 10.4,
+                'sodium_mg': 1,
+              },
+            ),
+          },
+          nutrientTotals: const {
+            'energy_kcal': 52,
+            'protein_g': 0.3,
+            'carbohydrate_g': 13.8,
+            'fat_g': 0.2,
+            'fiber_g': 2.4,
+            'sugar_g': 10.4,
+            'sodium_mg': 1,
+          },
+          nutritionComplete: true,
+        )
         ..timezoneName = 'America/New_York';
       await tester.pumpWidget(
         SmartNutriApp(
@@ -139,6 +179,8 @@ void main() {
       await _tapVisible(tester, const ValueKey('sign-in'));
       await _tapVisible(tester, const ValueKey('connected-scan-tab'));
       expect(find.text('Revision 2 · 100 g'), findsOneWidget);
+      expect(find.byKey(const ValueKey('plate-food-apple')), findsOneWidget);
+      expect(find.text('Energy 52 kcal'), findsOneWidget);
 
       final snapshot = _liveSession(revision: 4, netMassG: 150);
       api.activeSession = snapshot;
@@ -166,7 +208,13 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.text('Revision 5 · 225 g'), findsOneWidget);
-      expect(find.text('apple'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('session-event-event-5')),
+          matching: find.text('apple'),
+        ),
+        findsOneWidget,
+      );
       api.sessionUpdates.add(
         SessionUpdate(type: 'snapshot', revision: 4, snapshot: snapshot),
       );
@@ -490,6 +538,11 @@ void main() {
     await _tapVisible(tester, const ValueKey('meal-detail-meal-1'));
     expect(find.text('Saved meal'), findsOneWidget);
     expect(find.byKey(const ValueKey('meal-measured-mass')), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('Attributed 100 g'),
+      180,
+      scrollable: find.byType(Scrollable).first,
+    );
     expect(find.text('Attributed 100 g'), findsOneWidget);
     expect(find.text('Nutrition estimate incomplete'), findsOneWidget);
     expect(find.textContaining('40 kcal'), findsNothing);
@@ -555,10 +608,13 @@ void main() {
       await _tapVisible(tester, const ValueKey('meal-detail-meal-1'));
       await _tapVisible(tester, const ValueKey('meal-detail-edit'));
 
-      await tester.enterText(
-        find.byKey(const ValueKey('meal-edit-amount-apple')),
-        '55',
+      final appleAmount = find.byKey(const ValueKey('meal-edit-amount-apple'));
+      await tester.scrollUntilVisible(
+        appleAmount,
+        180,
+        scrollable: find.byType(Scrollable).first,
       );
+      await tester.enterText(appleAmount, '55');
       final bananaAmount = find.byKey(
         const ValueKey('meal-edit-amount-banana'),
       );
@@ -863,6 +919,10 @@ class _FakeApi extends Fake implements SmartNutriApi {
       tareAcknowledged: session.tareAcknowledged,
       netMassG: session.netMassG,
       unresolvedMassG: session.unresolvedMassG - event.deltaMassG,
+      ingredients: session.ingredients,
+      nutrientTotals: session.nutrientTotals,
+      nutrientCoverageG: session.nutrientCoverageG,
+      nutritionComplete: session.nutritionComplete,
       attributedMassG: {
         ...session.attributedMassG,
         values.foodId:
@@ -967,6 +1027,10 @@ MealSessionSnapshot _liveSession({
   String status = 'ready',
   double unresolvedMassG = 0,
   Map<String, double>? attributedMassG,
+  Map<String, MealIngredient> ingredients = const {},
+  Map<String, double?> nutrientTotals = const {},
+  Map<String, double> nutrientCoverageG = const {},
+  bool nutritionComplete = false,
 }) => MealSessionSnapshot(
   sessionId: 'session-live',
   userId: 'user-1',
@@ -977,6 +1041,10 @@ MealSessionSnapshot _liveSession({
   netMassG: netMassG,
   unresolvedMassG: unresolvedMassG,
   attributedMassG: attributedMassG ?? {'apple': netMassG},
+  ingredients: ingredients,
+  nutrientTotals: nutrientTotals,
+  nutrientCoverageG: nutrientCoverageG,
+  nutritionComplete: nutritionComplete,
 );
 
 MealSessionSnapshot _snapshot() => const MealSessionSnapshot(

@@ -222,6 +222,10 @@ class MealSessionSnapshot {
     required this.netMassG,
     required this.unresolvedMassG,
     required this.attributedMassG,
+    this.ingredients = const {},
+    this.nutrientTotals = const {},
+    this.nutrientCoverageG = const {},
+    this.nutritionComplete = false,
   });
 
   final String sessionId;
@@ -233,19 +237,34 @@ class MealSessionSnapshot {
   final double netMassG;
   final double unresolvedMassG;
   final Map<String, double> attributedMassG;
+  final Map<String, MealIngredient> ingredients;
+  final Map<String, double?> nutrientTotals;
+  final Map<String, double> nutrientCoverageG;
+  final bool nutritionComplete;
 
-  factory MealSessionSnapshot.fromJson(JsonMap json) => MealSessionSnapshot(
-    sessionId: _text(json['session_id'], 'session_id'),
-    userId: _text(json['user_id'], 'user_id'),
-    deviceId: _text(json['device_id'], 'device_id'),
-    status: _text(json['status'], 'status'),
-    revision: _integer(json['revision'], 'revision'),
-    tareAcknowledged: _boolean(json['tare_acknowledged']),
-    netMassG: _number(json['net_mass_g']) ?? 0,
-    unresolvedMassG: _number(json['unresolved_mass_g']) ?? 0,
-    attributedMassG: _object(json['attributed_mass_g'])
-        .map((key, value) => MapEntry(key, _number(value) ?? 0)),
-  );
+  factory MealSessionSnapshot.fromJson(JsonMap json) {
+    Map<String, double?> nutrientValues(Object? value) =>
+        _object(value).map((key, item) => MapEntry(key, _number(item)));
+    return MealSessionSnapshot(
+      sessionId: _text(json['session_id'], 'session_id'),
+      userId: _text(json['user_id'], 'user_id'),
+      deviceId: _text(json['device_id'], 'device_id'),
+      status: _text(json['status'], 'status'),
+      revision: _integer(json['revision'], 'revision'),
+      tareAcknowledged: _boolean(json['tare_acknowledged']),
+      netMassG: _number(json['net_mass_g']) ?? 0,
+      unresolvedMassG: _number(json['unresolved_mass_g']) ?? 0,
+      attributedMassG: _object(json['attributed_mass_g'])
+          .map((key, value) => MapEntry(key, _number(value) ?? 0)),
+      ingredients: _object(json['ingredients']).map(
+        (key, value) => MapEntry(key, MealIngredient.fromJson(_object(value))),
+      ),
+      nutrientTotals: nutrientValues(json['nutrient_totals']),
+      nutrientCoverageG: _object(json['nutrient_coverage_g'])
+          .map((key, value) => MapEntry(key, _number(value) ?? 0)),
+      nutritionComplete: _boolean(json['nutrition_complete']),
+    );
+  }
 }
 
 class MealEvent {

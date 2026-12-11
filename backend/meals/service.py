@@ -145,10 +145,52 @@ def _observation_payload(value: MealObservation) -> dict[str, object]:
 
 
 def _snapshot_from_row(connection: sqlite3.Connection, row: sqlite3.Row) -> MealSnapshot:
-    ingredients = connection.execute(
+    ingredient_rows = connection.execute(
         "SELECT food_id, mass_mg FROM session_ingredients WHERE session_id=? ORDER BY food_id",
         (row["session_id"],),
     ).fetchall()
+    ingredients: dict[str, IngredientSnapshot] = {}
+    nutrient_sums = {key: Decimal(0) for key in NUTRIENT_KEYS}
+    nutrient_coverage = {key: 0 for key in NUTRIENT_KEYS}
+    nutrient_any = {key: False for key in NUTRIENT_KEYS}
+    nutrition_complete = bool(ingredient_rows) and row["unresolved_mass_mg"] == 0
+    for item in ingredient_rows:
+        record = connection.execute(
+            "SELECT version,source,source_record_id,nutrients_json FROM nutrition_records "
+            "WHERE source_mode=? AND food_id=? AND is_current=1 AND verified=1",
+            (row["source_mode"], item["food_id"]),
+        ).fetchone()
+        if record is None:
+            per_100 = {key: None for key in NUTRIENT_KEYS}
+            version = source = source_record_id = None
+        else:
+            per_100 = decode_nutrients(record["nutrients_json"])
+            version = record["version"]
+            source = record["source"]
+            source_record_id = record["source_record_id"]
+        totals = nutrient_totals(per_100, item["mass_mg"])
+        ingredient = IngredientSnapshot(
+            food_id=item["food_id"],
+            mass_g=milligrams_to_grams(item["mass_mg"]),
+            nutrition_version=version,
+            source=source,
+            source_record_id=source_record_id,
+            nutrients_per_100g=per_100,
+            nutrients_total=totals,
+        )
+        ingredients[item["food_id"]] = ingredient
+        for key in NUTRIENT_KEYS:
+            value = totals[key]
+            if value is None:
+                nutrition_complete = False
+            else:
+                nutrient_sums[key] += value
+                nutrient_coverage[key] += item["mass_mg"]
+                nutrient_any[key] = True
+    combined_totals = {
+        key: None if not nutrient_any[key] else nutrient_sums[key].quantize(Decimal("0.001"))
+        for key in NUTRIENT_KEYS
+    }
     return MealSnapshot(
         session_id=row["session_id"],
         user_id=row["owner_user_id"],
@@ -160,7 +202,16 @@ def _snapshot_from_row(connection: sqlite3.Connection, row: sqlite3.Row) -> Meal
         tare_acknowledged=row["tare_event_id"] is not None,
         net_mass_g=milligrams_to_grams(row["net_mass_mg"]),
         unresolved_mass_g=milligrams_to_grams(row["unresolved_mass_mg"]),
-        attributed_mass_g={item["food_id"]: milligrams_to_grams(item["mass_mg"]) for item in ingredients},
+        attributed_mass_g={
+            item["food_id"]: milligrams_to_grams(item["mass_mg"])
+            for item in ingredient_rows
+        },
+        ingredients=ingredients,
+        nutrient_totals=combined_totals,
+        nutrient_coverage_g={
+            key: milligrams_to_grams(value) for key, value in nutrient_coverage.items()
+        },
+        nutrition_complete=nutrition_complete,
         latest_boot_id=row["last_boot_id"],
         latest_weight_sequence=row["last_sequence"],
     )

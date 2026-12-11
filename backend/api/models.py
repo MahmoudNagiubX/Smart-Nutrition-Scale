@@ -195,6 +195,16 @@ class MealDeleteInput(StrictModel):
     deleted_at: AwareDatetime
 
 
+class IngredientOut(StrictModel):
+    food_id: str
+    mass_g: float
+    nutrition_version: str | None
+    source: str | None
+    source_record_id: str | None
+    nutrients_per_100g: dict[str, float | None]
+    nutrients_total: dict[str, float | None]
+
+
 class SnapshotOut(StrictModel):
     session_id: str
     user_id: str
@@ -207,6 +217,10 @@ class SnapshotOut(StrictModel):
     net_mass_g: float
     unresolved_mass_g: float
     attributed_mass_g: dict[str, float]
+    ingredients: dict[str, IngredientOut] = Field(default_factory=dict)
+    nutrient_totals: dict[str, float | None] = Field(default_factory=dict)
+    nutrient_coverage_g: dict[str, float] = Field(default_factory=dict)
+    nutrition_complete: bool = False
     latest_boot_id: str | None
     latest_weight_sequence: int
 
@@ -219,16 +233,6 @@ class EventOut(StrictModel):
     delta_mass_g: float
     revision: int
     resolves_event_id: str | None
-
-
-class IngredientOut(StrictModel):
-    food_id: str
-    mass_g: float
-    nutrition_version: str | None
-    source: str | None
-    source_record_id: str | None
-    nutrients_per_100g: dict[str, float | None]
-    nutrients_total: dict[str, float | None]
 
 
 class SavedMealOut(StrictModel):

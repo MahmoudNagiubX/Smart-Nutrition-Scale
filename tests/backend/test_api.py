@@ -276,6 +276,11 @@ def test_authenticated_fixture_meal_slice_history_goals_and_user_isolation(api):
     assert event.status_code == 200, event.text
     assert event.json()["revision"] == 3
     assert event.json()["attributed_mass_g"] == {"apple": 100.0}
+    assert event.json()["ingredients"]["apple"]["mass_g"] == 100.0
+    assert event.json()["ingredients"]["apple"]["nutrition_version"] == "fixture-nutrition-v1"
+    assert event.json()["ingredients"]["apple"]["nutrients_total"]["energy_kcal"] == 52.0
+    assert event.json()["nutrient_totals"]["energy_kcal"] == 52.0
+    assert event.json()["nutrition_complete"] is False
 
     stale = client.post(
         "/api/v1/sessions/session-1/tare",
