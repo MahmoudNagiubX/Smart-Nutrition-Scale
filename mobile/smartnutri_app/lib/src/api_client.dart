@@ -46,6 +46,7 @@ abstract interface class SmartNutriApi {
   Future<GoalSettings> updateGoals(GoalUpdate values);
   Future<DailySummary> dailySummary({DateTime? localDay, String? timezone});
   Future<List<DeviceState>> devices();
+  Future<void> registerDevice(String deviceId);
   Future<List<FoodCatalogItem>> catalog({String query = '', int limit = 50});
   Future<MealSessionSnapshot?> currentSession();
   Future<List<SavedMeal>> history({int limit = 50, int offset = 0});
@@ -294,6 +295,16 @@ class SmartNutriApiClient implements SmartNutriApi {
     '/api/v1/devices',
     authenticated: true,
   ).then((items) => items.map(DeviceState.fromJson).toList(growable: false));
+
+  @override
+  Future<void> registerDevice(String deviceId) async {
+    await _request(
+      'POST',
+      '/api/v1/devices',
+      body: {'device_id': deviceId},
+      authenticated: true,
+    );
+  }
 
   @override
   Future<List<FoodCatalogItem>> catalog({

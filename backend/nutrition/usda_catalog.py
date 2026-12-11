@@ -26,6 +26,7 @@ _PACKAGE_SHA256 = "f0ec1fd181ceaeecd2b28dfc40828221860eeb6559f4bb6435ccb0bbca068
 _ARCHIVE_SHA256 = "b80817294b8850530aaedf2e515c02593b1824f763a0ff356e5c2081643e6fd0"
 _SOURCE = "USDA FoodData Central"
 _SOURCE_VERSION = "usda-sr-legacy-2018-04-b8081729-provisional"
+USDA_CATALOG_VERSION = _SOURCE_VERSION
 _NUTRIENTS = {
     1008: ("energy_kcal", "Energy", "KCAL"),
     1003: ("protein_g", "Protein", "G"),

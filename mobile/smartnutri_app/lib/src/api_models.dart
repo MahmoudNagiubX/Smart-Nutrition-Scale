@@ -191,6 +191,11 @@ class FoodCatalogItem {
     required this.source,
     required this.sourceRecordId,
     required this.energyKcalPer100G,
+    this.fdcId,
+    this.sourceDescription,
+    this.preparation,
+    this.ediblePortionAssumption,
+    this.mappingStatus,
   });
 
   final String foodId;
@@ -198,6 +203,11 @@ class FoodCatalogItem {
   final String source;
   final String? sourceRecordId;
   final double? energyKcalPer100G;
+  final int? fdcId;
+  final String? sourceDescription;
+  final String? preparation;
+  final String? ediblePortionAssumption;
+  final String? mappingStatus;
 
   factory FoodCatalogItem.fromJson(JsonMap json) {
     final nutrients = _object(json['nutrients_per_100g']);
@@ -207,6 +217,11 @@ class FoodCatalogItem {
       source: _text(json['source'], 'source'),
       sourceRecordId: json['source_record_id'] as String?,
       energyKcalPer100G: _number(nutrients['energy_kcal']),
+      fdcId: json['fdc_id'] is int ? json['fdc_id'] as int : null,
+      sourceDescription: json['source_description'] as String?,
+      preparation: json['preparation'] as String?,
+      ediblePortionAssumption: json['edible_portion_assumption'] as String?,
+      mappingStatus: json['mapping_status'] as String?,
     );
   }
 }
@@ -226,6 +241,7 @@ class MealSessionSnapshot {
     this.nutrientTotals = const {},
     this.nutrientCoverageG = const {},
     this.nutritionComplete = false,
+    this.latestWeightSequence = 0,
   });
 
   final String sessionId;
@@ -241,6 +257,7 @@ class MealSessionSnapshot {
   final Map<String, double?> nutrientTotals;
   final Map<String, double> nutrientCoverageG;
   final bool nutritionComplete;
+  final int latestWeightSequence;
 
   factory MealSessionSnapshot.fromJson(JsonMap json) {
     Map<String, double?> nutrientValues(Object? value) =>
@@ -263,6 +280,9 @@ class MealSessionSnapshot {
       nutrientCoverageG: _object(json['nutrient_coverage_g'])
           .map((key, value) => MapEntry(key, _number(value) ?? 0)),
       nutritionComplete: _boolean(json['nutrition_complete']),
+      latestWeightSequence: json['latest_weight_sequence'] is int
+          ? json['latest_weight_sequence'] as int
+          : 0,
     );
   }
 }

@@ -519,6 +519,7 @@ void main() {
 
     await _tapVisible(tester, const ValueKey('connected-today-open-scan'));
     expect(find.text('No active meal session'), findsOneWidget);
+    expect(find.byKey(const ValueKey('fixture-start-session')), findsNothing);
     await _tapVisible(tester, const ValueKey('connected-today-tab'));
     await _tapVisible(tester, const ValueKey('connected-today-open-trends'));
     expect(find.text('This week'), findsOneWidget);
@@ -577,6 +578,72 @@ void main() {
     expect(find.text('Your plate, understood.'), findsOneWidget);
     expect(api.loggedOut, isTrue);
   });
+
+  testWidgets(
+    'fixture scan starts, tares and submits repeated plus distinct sourced foods',
+    (tester) async {
+      final api = _FakeApi()..mode = 'fixture';
+      await tester.pumpWidget(
+        SmartNutriApp(
+          key: UniqueKey(),
+          api: api,
+          defaultApiEndpoint: 'https://smartnutri.test',
+        ),
+      );
+      await _tapVisible(tester, const ValueKey('welcome-sign-in'));
+      await tester.enterText(
+        find.byKey(const ValueKey('account-email')),
+        'owner@example.com',
+      );
+      await tester.enterText(
+        find.byKey(const ValueKey('account-password')),
+        'correct horse battery staple',
+      );
+      await _tapVisible(tester, const ValueKey('sign-in'));
+      await _tapVisible(tester, const ValueKey('connected-today-open-scan'));
+
+      expect(find.text('FIXTURE DEMO'), findsOneWidget);
+      await _tapVisible(tester, const ValueKey('fixture-start-session'));
+      expect(api.registeredDeviceIds, ['fixture-scale']);
+      expect(api.sessionStartCommands, hasLength(1));
+      expect(api.sessionStartCommands.single.taxonomyVersion, 'fdc-1');
+      await _tapVisible(tester, const ValueKey('fixture-tare'));
+      expect(api.tareCommands.single.emptyPlateVerified, isTrue);
+      expect(api.tareCommands.single.weight.calibratedGrams, 0);
+
+      await _tapVisible(tester, const ValueKey('fixture-add-apple-100g'));
+      await _tapVisible(tester, const ValueKey('fixture-add-apple-50g'));
+      await _tapVisible(tester, const ValueKey('fixture-add-strawberry-80g'));
+
+      expect(api.fixtureObservationCommands, hasLength(3));
+      expect(
+        api.fixtureObservationCommands
+            .map((command) => command.afterWeight.calibratedGrams)
+            .toList(),
+        [100, 150, 230],
+      );
+      expect(
+        api.fixtureObservationCommands
+            .map(
+              (command) => command.afterFrames.first.detections.single.foodId,
+            )
+            .toList(),
+        ['apple_raw', 'apple_raw', 'strawberry_raw'],
+      );
+      expect(
+        api.fixtureObservationCommands.every(
+          (command) =>
+              command.beforeFrames.every((frame) => frame.detections.isEmpty),
+        ),
+        isTrue,
+      );
+      expect(api.activeSession!.netMassG, 230);
+      expect(api.activeSession!.attributedMassG, {
+        'apple_raw': 150,
+        'strawberry_raw': 80,
+      });
+    },
+  );
 
   testWidgets(
     'meal corrections preserve measured mass and retry idempotently',
@@ -715,6 +782,7 @@ void main() {
 
 class _FakeApi extends Fake implements SmartNutriApi {
   String? _endpoint;
+  String mode = 'production';
   bool loggedOut = false;
   int registrationCount = 0;
   String? registeredDisplayName;
@@ -734,6 +802,10 @@ class _FakeApi extends Fake implements SmartNutriApi {
   String? lastSaveTimezoneName;
   final List<MealSaveCommand> saveCommands = [];
   final List<EventResolutionCommand> resolveCommands = [];
+  final List<String> registeredDeviceIds = [];
+  final List<SessionStartCommand> sessionStartCommands = [];
+  final List<TareCommand> tareCommands = [];
+  final List<MealObservationCommand> fixtureObservationCommands = [];
   List<FoodCatalogItem> catalogItems = const [
     FoodCatalogItem(
       foodId: 'apple_raw',
@@ -787,12 +859,12 @@ class _FakeApi extends Fake implements SmartNutriApi {
   );
 
   @override
-  Future<ServiceHealth> health() async => const ServiceHealth(
+  Future<ServiceHealth> health() async => ServiceHealth(
     api: 'available',
-    mode: 'production',
+    mode: mode,
     camera: 'not_configured',
     scale: 'not_configured',
-    detector: 'model_not_ready',
+    detector: mode == 'fixture' ? 'not_configured' : 'model_not_ready',
   );
 
   @override
@@ -849,6 +921,11 @@ class _FakeApi extends Fake implements SmartNutriApi {
   Future<List<DeviceState>> devices() async => const [];
 
   @override
+  Future<void> registerDevice(String deviceId) async {
+    registeredDeviceIds.add(deviceId);
+  }
+
+  @override
   Future<List<FoodCatalogItem>> catalog({
     String query = '',
     int limit = 50,
@@ -878,20 +955,81 @@ class _FakeApi extends Fake implements SmartNutriApi {
       sessionEvents.where((event) => event.revision > afterRevision).toList();
 
   @override
-  Future<MealSessionSnapshot> startSession(SessionStartCommand values) async =>
-      _snapshot();
+  Future<MealSessionSnapshot> startSession(SessionStartCommand values) async {
+    sessionStartCommands.add(values);
+    activeSession = MealSessionSnapshot(
+      sessionId: values.sessionId,
+      userId: 'user-1',
+      deviceId: values.deviceId,
+      status: 'awaiting_tare',
+      revision: 1,
+      tareAcknowledged: false,
+      netMassG: 0,
+      unresolvedMassG: 0,
+      attributedMassG: const {},
+    );
+    return activeSession!;
+  }
 
   @override
   Future<MealSessionSnapshot> acknowledgeTare(
     String sessionId,
     TareCommand values,
-  ) async => _snapshot();
+  ) async {
+    tareCommands.add(values);
+    final current = activeSession!;
+    activeSession = MealSessionSnapshot(
+      sessionId: sessionId,
+      userId: current.userId,
+      deviceId: current.deviceId,
+      status: 'ready',
+      revision: current.revision + 1,
+      tareAcknowledged: true,
+      netMassG: 0,
+      unresolvedMassG: 0,
+      attributedMassG: const {},
+      latestWeightSequence: values.weight.sequence,
+    );
+    return activeSession!;
+  }
 
   @override
   Future<MealSessionSnapshot> submitObservation(
     String sessionId,
     MealObservationCommand values,
-  ) async => _snapshot();
+  ) async {
+    fixtureObservationCommands.add(values);
+    final current = activeSession!;
+    final before = values.beforeWeight.calibratedGrams ?? current.netMassG;
+    final after = values.afterWeight.calibratedGrams ?? before;
+    final detections = values.afterFrames
+        .expand((frame) => frame.detections)
+        .toList(growable: false);
+    final changedFood = detections.isEmpty ? null : detections.first.foodId;
+    final attributed = Map<String, double>.from(current.attributedMassG);
+    if (changedFood != null) {
+      attributed.update(
+        changedFood,
+        (mass) => mass + after - before,
+        ifAbsent: () => after - before,
+      );
+    }
+    activeSession = MealSessionSnapshot(
+      sessionId: sessionId,
+      userId: current.userId,
+      deviceId: current.deviceId,
+      status: changedFood == null ? 'review_required' : 'ready',
+      revision: current.revision + 1,
+      tareAcknowledged: true,
+      netMassG: after,
+      unresolvedMassG: changedFood == null
+          ? current.unresolvedMassG + after - before
+          : current.unresolvedMassG,
+      attributedMassG: attributed,
+      latestWeightSequence: values.afterWeight.sequence,
+    );
+    return activeSession!;
+  }
 
   @override
   Future<MealSessionSnapshot> resolveEvent(
@@ -1045,18 +1183,6 @@ MealSessionSnapshot _liveSession({
   nutrientTotals: nutrientTotals,
   nutrientCoverageG: nutrientCoverageG,
   nutritionComplete: nutritionComplete,
-);
-
-MealSessionSnapshot _snapshot() => const MealSessionSnapshot(
-  sessionId: 'session-1',
-  userId: 'user-1',
-  deviceId: 'scale-1',
-  status: 'awaiting_tare',
-  revision: 1,
-  tareAcknowledged: false,
-  netMassG: 0,
-  unresolvedMassG: 0,
-  attributedMassG: {},
 );
 
 SavedMeal _savedMeal({

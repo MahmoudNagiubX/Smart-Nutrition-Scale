@@ -1201,7 +1201,10 @@ class ConnectedScanScreen extends StatefulWidget {
 }
 
 class _ConnectedScanScreenState extends State<ConnectedScanScreen> {
+  late Future<ServiceHealth> _healthFuture;
   bool _saving = false;
+  bool _fixtureBusy = false;
+  String? _fixtureActionError;
   String? _resolvingEventId;
   bool _liveConnected = false;
   String? _liveError;
@@ -1216,11 +1219,21 @@ class _ConnectedScanScreenState extends State<ConnectedScanScreen> {
   StreamSubscription<SessionUpdate>? _sessionSubscription;
   String? _pendingSaveSessionId;
   MealSaveCommand? _pendingSaveCommand;
+  SessionStartCommand? _pendingFixtureStart;
+  final Map<String, TareCommand> _pendingFixtureTares = {};
+  final Map<String, MealObservationCommand> _pendingFixtureObservations = {};
+
+  @override
+  void initState() {
+    super.initState();
+    _healthFuture = widget.api.health();
+  }
 
   @override
   void didUpdateWidget(covariant ConnectedScanScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.api != widget.api) {
+      _healthFuture = widget.api.health();
       unawaited(_sessionSubscription?.cancel());
       _sessionSubscription = null;
       _watchingSessionId = null;
@@ -1230,6 +1243,10 @@ class _ConnectedScanScreenState extends State<ConnectedScanScreen> {
       _savedSessionId = null;
       _pendingSaveSessionId = null;
       _pendingSaveCommand = null;
+      _pendingFixtureStart = null;
+      _pendingFixtureTares.clear();
+      _pendingFixtureObservations.clear();
+      _fixtureActionError = null;
     }
   }
 
@@ -1237,6 +1254,274 @@ class _ConnectedScanScreenState extends State<ConnectedScanScreen> {
   void dispose() {
     unawaited(_sessionSubscription?.cancel());
     super.dispose();
+  }
+
+  Future<void> _startFixtureSession() async {
+    if (_fixtureBusy) return;
+    setState(() {
+      _fixtureBusy = true;
+      _fixtureActionError = null;
+    });
+    try {
+      if ((await widget.api.health()).mode != 'fixture') {
+        throw const FormatException('Fixture actions require the fixture API.');
+      }
+      final catalog = await widget.api.catalog(limit: 100);
+      if (catalog.isEmpty ||
+          catalog.map((item) => item.version).toSet().length != 1) {
+        throw const FormatException(
+          'The fixture catalog is empty or has mixed versions.',
+        );
+      }
+      await widget.api.registerDevice('fixture-scale');
+      final suffix =
+          '${DateTime.now().microsecondsSinceEpoch}-${Random.secure().nextInt(1 << 20)}';
+      final command = _pendingFixtureStart ??= SessionStartCommand(
+        deviceId: 'fixture-scale',
+        sessionId: 'fixture-session-$suffix',
+        taxonomyVersion: catalog.first.version,
+        idempotencyKey: 'fixture-start-$suffix',
+        startedAt: DateTime.now().toUtc(),
+      );
+      final started = await widget.api.startSession(command);
+      if (started.sessionId != command.sessionId) {
+        throw const FormatException(
+          'The service returned a different fixture session.',
+        );
+      }
+      _pendingFixtureStart = null;
+      _watchSession(started.sessionId, started.revision);
+      if (mounted) {
+        setState(() {
+          _liveSession = started;
+          _sessionReloadGeneration++;
+          _eventReloadGeneration++;
+        });
+      }
+    } catch (error) {
+      await _refreshFixtureSession();
+      _reportFixtureFailure(error);
+    } finally {
+      if (mounted) setState(() => _fixtureBusy = false);
+    }
+  }
+
+  Future<void> _tareFixtureSession(MealSessionSnapshot session) async {
+    if (_fixtureBusy || session.status != 'awaiting_tare') return;
+    setState(() {
+      _fixtureBusy = true;
+      _fixtureActionError = null;
+    });
+    try {
+      final sequence = session.latestWeightSequence + 1;
+      final command = _pendingFixtureTares.putIfAbsent(session.sessionId, () {
+        final suffix =
+            '${session.sessionId}-${DateTime.now().microsecondsSinceEpoch}';
+        return TareCommand(
+          eventId: 'fixture-tare-$suffix',
+          idempotencyKey: 'fixture-tare-key-$suffix',
+          expectedRevision: session.revision,
+          weight: _fixtureWeight(
+            sequence,
+            0,
+            DateTime.now().toUtc().add(Duration(milliseconds: sequence * 100)),
+          ),
+          emptyPlateVerified: true,
+          tareAcknowledged: true,
+        );
+      });
+      final updated = await widget.api.acknowledgeTare(
+        session.sessionId,
+        command,
+      );
+      if (updated.sessionId != session.sessionId) {
+        throw const FormatException(
+          'The service returned a different fixture session.',
+        );
+      }
+      _pendingFixtureTares.remove(session.sessionId);
+      _adoptFixtureSnapshot(updated);
+    } catch (error) {
+      await _refreshFixtureSession();
+      _reportFixtureFailure(error);
+    } finally {
+      if (mounted) setState(() => _fixtureBusy = false);
+    }
+  }
+
+  Future<void> _addFixtureFood(
+    MealSessionSnapshot session,
+    String foodId,
+    double addedMassG,
+  ) async {
+    if (_fixtureBusy ||
+        !session.tareAcknowledged ||
+        session.status != 'ready') {
+      return;
+    }
+    setState(() {
+      _fixtureBusy = true;
+      _fixtureActionError = null;
+    });
+    try {
+      final actionKey = '${session.sessionId}|$foodId|$addedMassG';
+      final command = _pendingFixtureObservations.putIfAbsent(actionKey, () {
+        final firstWeightSequence = session.latestWeightSequence + 1;
+        final newTotalG = session.netMassG + addedMassG;
+        final now = DateTime.now().toUtc().add(
+          Duration(milliseconds: session.latestWeightSequence * 100),
+        );
+        final frameStart = session.latestWeightSequence * 4 + 1;
+        final eventId =
+            'fixture-add-${session.sessionId}-${firstWeightSequence}-${foodId}-${addedMassG.toInt()}g';
+        return MealObservationCommand(
+          eventId: eventId,
+          idempotencyKey: 'fixture-add-key-$eventId',
+          deviceId: session.deviceId,
+          expectedRevision: session.revision,
+          beforeWeight: _fixtureWeight(
+            firstWeightSequence,
+            session.netMassG,
+            now,
+          ),
+          captureWeights: [
+            _fixtureWeight(
+              firstWeightSequence + 1,
+              newTotalG,
+              now.add(const Duration(milliseconds: 100)),
+            ),
+            _fixtureWeight(
+              firstWeightSequence + 2,
+              newTotalG,
+              now.add(const Duration(milliseconds: 200)),
+            ),
+          ],
+          afterWeight: _fixtureWeight(
+            firstWeightSequence + 3,
+            newTotalG,
+            now.add(const Duration(milliseconds: 300)),
+          ),
+          beforeFrames: [
+            _fixtureFrame(
+              frameStart,
+              now.add(const Duration(milliseconds: 40)),
+            ),
+            _fixtureFrame(
+              frameStart + 1,
+              now.add(const Duration(milliseconds: 80)),
+            ),
+          ],
+          afterFrames: [
+            _fixtureFrame(
+              frameStart + 2,
+              now.add(const Duration(milliseconds: 220)),
+              foodId: foodId,
+            ),
+            _fixtureFrame(
+              frameStart + 3,
+              now.add(const Duration(milliseconds: 260)),
+              foodId: foodId,
+            ),
+          ],
+        );
+      });
+      final updated = await widget.api.submitObservation(
+        session.sessionId,
+        command,
+      );
+      if (updated.sessionId != session.sessionId) {
+        throw const FormatException(
+          'The service returned a different fixture session.',
+        );
+      }
+      _pendingFixtureObservations.remove(actionKey);
+      _adoptFixtureSnapshot(updated);
+    } catch (error) {
+      await _refreshFixtureSession();
+      _reportFixtureFailure(error);
+    } finally {
+      if (mounted) setState(() => _fixtureBusy = false);
+    }
+  }
+
+  WeightReading _fixtureWeight(
+    int sequence,
+    double massG,
+    DateTime receivedAt,
+  ) => WeightReading(
+    deviceId: 'fixture-scale',
+    bootId: 'fixture-scale-boot',
+    sequence: sequence,
+    deviceMonotonicMs: sequence * 1000,
+    hostReceivedAt: receivedAt,
+    rawCounts: (massG * 100).round(),
+    filteredCounts: massG * 100,
+    calibratedGrams: massG,
+    stabilityState: 'stable',
+    calibrationStatus: 'valid',
+    calibrationVersion: 'fixture-cal-v1',
+    tareStatus: 'tared',
+  );
+
+  CameraFrame _fixtureFrame(
+    int sequence,
+    DateTime capturedAt, {
+    String? foodId,
+  }) {
+    final bootId = 'fixture-camera-boot';
+    final frameId = '$bootId:$sequence';
+    return CameraFrame(
+      cameraId: 'fixture-camera',
+      bootId: bootId,
+      sequence: sequence,
+      frameId: frameId,
+      capturedAt: capturedAt,
+      width: 200,
+      height: 200,
+      detections: foodId == null
+          ? const []
+          : [
+              FoodDetection(
+                foodId: foodId,
+                box: const [20, 20, 80, 80],
+                score: 0.99,
+                frameId: frameId,
+                capturedAt: capturedAt,
+              ),
+            ],
+    );
+  }
+
+  void _adoptFixtureSnapshot(MealSessionSnapshot updated) {
+    if (!mounted) return;
+    if (_watchingSessionId != updated.sessionId) {
+      _watchSession(updated.sessionId, updated.revision);
+    }
+    setState(() {
+      _liveSession = updated;
+      _sessionReloadGeneration++;
+      _eventReloadGeneration++;
+    });
+  }
+
+  Future<void> _refreshFixtureSession() async {
+    try {
+      final snapshot = await widget.api.currentSession();
+      if (!mounted || snapshot == null) return;
+      _adoptFixtureSnapshot(snapshot);
+    } catch (_) {
+      // Keep the original command so an explicit retry reuses its idempotency key.
+    }
+  }
+
+  void _reportFixtureFailure(Object error) {
+    if (!mounted) return;
+    final message = error is ApiClientException
+        ? error.message
+        : 'The fixture action could not be confirmed. Refresh before retrying.';
+    setState(() => _fixtureActionError = message);
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(message)));
   }
 
   void _watchSession(String sessionId, int initialRevision) {
@@ -1503,235 +1788,418 @@ class _ConnectedScanScreenState extends State<ConnectedScanScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(22, 26, 22, 28),
-      children: [
-        const _PageTitle(
-          eyebrow: 'MEAL SESSION · LIVE SERVICE',
-          title: 'Add to your plate.',
-          description: 'Only service-confirmed weight and event state can enter a real meal.',
-        ),
-        const SizedBox(height: 18),
-        _ReloadFutureBuilder<MealSessionSnapshot?>(
-          load: widget.api.currentSession,
-          reloadKey: '${widget.api.endpoint}:$_sessionReloadGeneration',
-          builder: (context, snapshot, retry) {
-            if (snapshot.hasError) return _LoadError(onRetry: retry);
-            if (snapshot.connectionState != ConnectionState.done)
-              return const _LoadingPanel(label: 'Checking the active session…');
-            final session = snapshot.data;
-            if (session == null) {
-              return const _InformationPanel(
-                icon: Icons.scale_outlined,
-                title: 'No active meal session',
-                body: 'A registered scale and camera source are not connected. Tare and food-entry controls stay unavailable until the backend receives validated measurements.',
-              );
-            }
-            _watchSession(session.sessionId, session.revision);
-            final live = _liveSession;
-            final current =
-                live != null &&
-                    live.sessionId == session.sessionId &&
-                    live.revision >= session.revision
-                ? live
-                : session;
-            final status = current.status;
-            final tareAcknowledged = current.tareAcknowledged;
-            final unresolved = current.unresolvedMassG;
-            final net = current.netMassG;
-            final canSave =
-                tareAcknowledged &&
-                net > 0 &&
-                unresolved.abs() <= 0.5 &&
-                (status == 'ready' || status == 'review_required');
-            return Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                _Panel(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const _DataLabel(label: 'SERVICE SESSION'),
-                      const SizedBox(height: 8),
-                      Text(
-                        status.replaceAll('_', ' '),
-                        style: Theme.of(context).textTheme.titleLarge,
+    return FutureBuilder<ServiceHealth>(
+      future: _healthFuture,
+      builder: (context, healthSnapshot) {
+        final isFixture = healthSnapshot.data?.mode == 'fixture';
+        return ListView(
+          padding: const EdgeInsets.fromLTRB(22, 26, 22, 28),
+          children: [
+            _PageTitle(
+              eyebrow: isFixture
+                  ? 'FIXTURE MODE · SYNTHETIC INPUTS'
+                  : 'MEAL SESSION · LIVE SERVICE',
+              title: 'Add to your plate.',
+              description: isFixture
+                  ? 'Explore the meal flow with labelled fixture measurements and real sourced nutrition records.'
+                  : 'Only service-confirmed weight and event state can enter a real meal.',
+            ),
+            const SizedBox(height: 18),
+            if (isFixture) ...[
+              _Panel(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Icon(
+                      Icons.science_outlined,
+                      color: Theme.of(context).colorScheme.primary,
+                    ),
+                    const SizedBox(width: 12),
+                    const Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          _DataLabel(label: 'FIXTURE DEMO'),
+                          SizedBox(height: 5),
+                          Text(
+                            'Weight and food detections below are synthetic. No physical scale or camera is contacted.',
+                          ),
+                        ],
                       ),
-                      const SizedBox(height: 8),
-                      Text(
-                        'Revision ${current.revision} · ${_displayNumber(net)} g',
-                        style: Theme.of(context).textTheme.bodyMedium,
-                      ),
-                      Text(
-                        '${_displayNumber(unresolved)} g unresolved',
-                        style: Theme.of(context).textTheme.bodyMedium,
-                      ),
-                      _StateLine(
-                        label: 'Live updates',
-                        state: _liveError != null
-                            ? 'unavailable'
-                            : _liveConnected
-                            ? 'connected'
-                            : 'connecting',
-                      ),
-                      if (_liveError != null) ...[
-                        const SizedBox(height: 4),
-                        Text(
-                          _liveError!,
-                          style: Theme.of(context).textTheme.bodyMedium,
-                        ),
-                      ],
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
-                const SizedBox(height: 12),
-                _ActiveMealSummary(session: current),
-                const SizedBox(height: 12),
-                if (_savedSessionId == current.sessionId)
-                  const _InformationPanel(
-                    icon: Icons.check_circle_outline_rounded,
-                    title: 'Meal saved',
-                    body: 'The local service confirmed this meal was saved.',
-                  )
-                else if (status == 'awaiting_tare')
-                  const _InformationPanel(
-                    icon: Icons.pan_tool_alt_outlined,
-                    title: 'Waiting for a verified tare',
-                    body: 'The service has no validated live scale source. This app will not send a guessed zero or create a tare from a button press.',
-                  )
-                else if (canSave)
-                  FilledButton.icon(
-                    key: const ValueKey('save-live-meal'),
-                    onPressed: _saving ? null : () => _save(current),
-                    icon: const Icon(Icons.bookmark_add_outlined),
-                    label: Text(_saving ? 'Saving…' : 'Save verified meal'),
-                  )
-                else
-                  const _InlineMessage(
-                    message: 'The current revision still needs a valid review or has unresolved mass. The service will decide whether saving is allowed.',
-                    isError: false,
-                  ),
-                const SizedBox(height: 12),
-                _ReloadFutureBuilder<List<MealEvent>>(
-                  load: () => widget.api.events(session.sessionId),
-                  reloadKey: '${session.sessionId}:$_eventReloadGeneration',
-                  builder: (context, events, retry) {
-                    if (events.hasError) return _LoadError(onRetry: retry);
-                    if (!events.hasData) {
-                      if (events.connectionState != ConnectionState.done) {
-                        return const _LoadingPanel(
-                          label: 'Loading meal events…',
-                        );
-                      }
-                      if (_liveEvents.isEmpty) {
-                        return const _InformationPanel(
-                          icon: Icons.event_note_outlined,
-                          title: 'No confirmed food events yet',
-                          body: 'This session has no saved detection and weight events to review.',
-                        );
-                      }
-                    }
-                    final byId = <String, MealEvent>{
-                      ..._liveEvents,
-                      for (final event in events.data ?? <MealEvent>[])
-                        event.eventId: event,
-                    };
-                    if (byId.isEmpty) {
-                      return const _InformationPanel(
-                        icon: Icons.event_note_outlined,
-                        title: 'No confirmed food events yet',
-                        body: 'This session has no saved detection and weight events to review.',
-                      );
-                    }
-                    final displayedEvents = byId.values.toList()
-                      ..sort(
-                        (left, right) =>
-                            left.revision.compareTo(right.revision),
-                      );
+              ),
+              const SizedBox(height: 12),
+            ],
+            if (_fixtureActionError != null) ...[
+              _InlineMessage(message: _fixtureActionError!, isError: true),
+              const SizedBox(height: 12),
+            ],
+            _ReloadFutureBuilder<MealSessionSnapshot?>(
+              load: widget.api.currentSession,
+              reloadKey: '${widget.api.endpoint}:$_sessionReloadGeneration',
+              builder: (context, snapshot, retry) {
+                if (snapshot.hasError) return _LoadError(onRetry: retry);
+                if (snapshot.connectionState != ConnectionState.done)
+                  return const _LoadingPanel(
+                    label: 'Checking the active session…',
+                  );
+                final session = snapshot.data;
+                if (session == null) {
+                  if (isFixture) {
                     return _Panel(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            'Recent service events',
+                            'No fixture meal is active.',
                             style: Theme.of(context).textTheme.titleLarge,
                           ),
                           const SizedBox(height: 8),
-                          ...displayedEvents.map((event) {
-                            final canReview =
-                                current.status == 'review_required' &&
-                                event.status == 'unresolved' &&
-                                event.deltaMassG != 0;
-                            final isResolving =
-                                _resolvingEventId == event.eventId;
-                            final canRetry =
-                                _pendingResolutions[event.eventId]
-                                    ?.command
-                                    .expectedRevision ==
-                                current.revision;
-                            return Padding(
-                              padding: const EdgeInsets.symmetric(vertical: 4),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  ListTile(
-                                    key: ValueKey(
-                                      'session-event-${event.eventId}',
+                          const Text(
+                            'Starting this demo registers a fixture scale and creates a separate synthetic session in the fixture database.',
+                          ),
+                          const SizedBox(height: 14),
+                          FilledButton.icon(
+                            key: const ValueKey('fixture-start-session'),
+                            onPressed: _fixtureBusy
+                                ? null
+                                : _startFixtureSession,
+                            icon: _fixtureBusy
+                                ? const SizedBox(
+                                    width: 18,
+                                    height: 18,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
                                     ),
-                                    contentPadding: EdgeInsets.zero,
-                                    title: Text(
-                                      event.foodId ??
-                                          (event.status == 'unresolved'
-                                              ? 'Unassigned measured change'
-                                              : event.kind),
-                                    ),
-                                    subtitle: Text(
-                                      '${event.kind} · ${event.status} · revision ${event.revision}',
-                                    ),
-                                    trailing: Text(
-                                      '${event.deltaMassG > 0 ? '+' : ''}${_displayNumber(event.deltaMassG)} g',
-                                    ),
-                                  ),
-                                  if (canReview)
-                                    Align(
-                                      alignment: Alignment.centerRight,
-                                      child: TextButton.icon(
-                                        key: ValueKey(
-                                          'review-event-${event.eventId}',
-                                        ),
-                                        onPressed: _resolvingEventId == null
-                                            ? () => _reviewEvent(current, event)
-                                            : null,
-                                        icon: isResolving
-                                            ? const Icon(
-                                                Icons.hourglass_top_rounded,
-                                              )
-                                            : const Icon(
-                                                Icons.fact_check_outlined,
-                                              ),
-                                        label: Text(
-                                          isResolving
-                                              ? 'Reviewing…'
-                                              : canRetry
-                                              ? 'Retry assignment'
-                                              : 'Review measured change',
-                                        ),
-                                      ),
-                                    ),
-                                ],
-                              ),
-                            );
-                          }),
+                                  )
+                                : const Icon(Icons.play_arrow_rounded),
+                            label: Text(
+                              _fixtureBusy
+                                  ? 'Starting…'
+                                  : 'Start fixture session',
+                            ),
+                          ),
                         ],
                       ),
                     );
-                  },
-                ),
-              ],
-            );
-          },
-        ),
-      ],
+                  }
+                  return const _InformationPanel(
+                    icon: Icons.scale_outlined,
+                    title: 'No active meal session',
+                    body: 'A registered scale and camera source are not connected. Tare and food-entry controls stay unavailable until the backend receives validated measurements.',
+                  );
+                }
+                _watchSession(session.sessionId, session.revision);
+                final live = _liveSession;
+                final current =
+                    live != null &&
+                        live.sessionId == session.sessionId &&
+                        live.revision >= session.revision
+                    ? live
+                    : session;
+                final status = current.status;
+                final tareAcknowledged = current.tareAcknowledged;
+                final unresolved = current.unresolvedMassG;
+                final net = current.netMassG;
+                final canSave =
+                    tareAcknowledged &&
+                    net > 0 &&
+                    unresolved.abs() <= 0.5 &&
+                    (status == 'ready' || status == 'review_required');
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    _Panel(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const _DataLabel(label: 'SERVICE SESSION'),
+                          const SizedBox(height: 8),
+                          Text(
+                            status.replaceAll('_', ' '),
+                            style: Theme.of(context).textTheme.titleLarge,
+                          ),
+                          const SizedBox(height: 8),
+                          Text(
+                            'Revision ${current.revision} · ${_displayNumber(net)} g',
+                            style: Theme.of(context).textTheme.bodyMedium,
+                          ),
+                          Text(
+                            '${_displayNumber(unresolved)} g unresolved',
+                            style: Theme.of(context).textTheme.bodyMedium,
+                          ),
+                          _StateLine(
+                            label: 'Live updates',
+                            state: _liveError != null
+                                ? 'unavailable'
+                                : _liveConnected
+                                ? 'connected'
+                                : 'connecting',
+                          ),
+                          if (_liveError != null) ...[
+                            const SizedBox(height: 4),
+                            Text(
+                              _liveError!,
+                              style: Theme.of(context).textTheme.bodyMedium,
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    _ActiveMealSummary(session: current),
+                    const SizedBox(height: 12),
+                    if (isFixture && status == 'awaiting_tare')
+                      _Panel(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Fixture empty-plate tare',
+                              style: Theme.of(context).textTheme.titleMedium,
+                            ),
+                            const SizedBox(height: 6),
+                            const Text(
+                              'This sends a labelled synthetic zero reading to the fixture service.',
+                            ),
+                            const SizedBox(height: 12),
+                            FilledButton.icon(
+                              key: const ValueKey('fixture-tare'),
+                              onPressed: _fixtureBusy
+                                  ? null
+                                  : () => _tareFixtureSession(current),
+                              icon: _fixtureBusy
+                                  ? const SizedBox(
+                                      width: 18,
+                                      height: 18,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                      ),
+                                    )
+                                  : const Icon(Icons.scale_outlined),
+                              label: Text(
+                                _fixtureBusy
+                                    ? 'Applying…'
+                                    : 'Apply fixture tare',
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    if (isFixture &&
+                        status == 'ready' &&
+                        tareAcknowledged &&
+                        _savedSessionId != current.sessionId)
+                      _Panel(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Add a fixture food',
+                              style: Theme.of(context).textTheme.titleMedium,
+                            ),
+                            const SizedBox(height: 6),
+                            const Text(
+                              'Each action submits a synthetic stable weight change and two matching demo detections.',
+                            ),
+                            const SizedBox(height: 10),
+                            FilledButton.tonal(
+                              key: const ValueKey('fixture-add-apple-100g'),
+                              onPressed: _fixtureBusy
+                                  ? null
+                                  : () => _addFixtureFood(
+                                      current,
+                                      'apple_raw',
+                                      100,
+                                    ),
+                              child: const Text('Add 100 g raw apple'),
+                            ),
+                            FilledButton.tonal(
+                              key: const ValueKey('fixture-add-apple-50g'),
+                              onPressed: _fixtureBusy
+                                  ? null
+                                  : () => _addFixtureFood(
+                                      current,
+                                      'apple_raw',
+                                      50,
+                                    ),
+                              child: const Text('Add 50 g raw apple again'),
+                            ),
+                            FilledButton.tonal(
+                              key: const ValueKey('fixture-add-strawberry-80g'),
+                              onPressed: _fixtureBusy
+                                  ? null
+                                  : () => _addFixtureFood(
+                                      current,
+                                      'strawberry_raw',
+                                      80,
+                                    ),
+                              child: const Text('Add 80 g strawberry'),
+                            ),
+                          ],
+                        ),
+                      ),
+                    if (isFixture &&
+                        (status == 'awaiting_tare' || status == 'ready'))
+                      const SizedBox(height: 12),
+                    if (_savedSessionId == current.sessionId)
+                      const _InformationPanel(
+                        icon: Icons.check_circle_outline_rounded,
+                        title: 'Meal saved',
+                        body:
+                            'The local service confirmed this meal was saved.',
+                      )
+                    else if (status == 'awaiting_tare' && !isFixture)
+                      const _InformationPanel(
+                        icon: Icons.pan_tool_alt_outlined,
+                        title: 'Waiting for a verified tare',
+                        body: 'The service has no validated live scale source. This app will not send a guessed zero or create a tare from a button press.',
+                      )
+                    else if (status == 'awaiting_tare')
+                      const SizedBox.shrink()
+                    else if (canSave)
+                      FilledButton.icon(
+                        key: const ValueKey('save-live-meal'),
+                        onPressed: _saving ? null : () => _save(current),
+                        icon: const Icon(Icons.bookmark_add_outlined),
+                        label: Text(_saving ? 'Saving…' : 'Save verified meal'),
+                      )
+                    else
+                      const _InlineMessage(
+                        message: 'The current revision still needs a valid review or has unresolved mass. The service will decide whether saving is allowed.',
+                        isError: false,
+                      ),
+                    const SizedBox(height: 12),
+                    _ReloadFutureBuilder<List<MealEvent>>(
+                      load: () => widget.api.events(session.sessionId),
+                      reloadKey: '${session.sessionId}:$_eventReloadGeneration',
+                      builder: (context, events, retry) {
+                        if (events.hasError) return _LoadError(onRetry: retry);
+                        if (!events.hasData) {
+                          if (events.connectionState != ConnectionState.done) {
+                            return const _LoadingPanel(
+                              label: 'Loading meal events…',
+                            );
+                          }
+                          if (_liveEvents.isEmpty) {
+                            return const _InformationPanel(
+                              icon: Icons.event_note_outlined,
+                              title: 'No confirmed food events yet',
+                              body: 'This session has no saved detection and weight events to review.',
+                            );
+                          }
+                        }
+                        final byId = <String, MealEvent>{
+                          ..._liveEvents,
+                          for (final event in events.data ?? <MealEvent>[])
+                            event.eventId: event,
+                        };
+                        if (byId.isEmpty) {
+                          return const _InformationPanel(
+                            icon: Icons.event_note_outlined,
+                            title: 'No confirmed food events yet',
+                            body: 'This session has no saved detection and weight events to review.',
+                          );
+                        }
+                        final displayedEvents = byId.values.toList()
+                          ..sort(
+                            (left, right) =>
+                                left.revision.compareTo(right.revision),
+                          );
+                        return _Panel(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'Recent service events',
+                                style: Theme.of(context).textTheme.titleLarge,
+                              ),
+                              const SizedBox(height: 8),
+                              ...displayedEvents.map((event) {
+                                final canReview =
+                                    current.status == 'review_required' &&
+                                    event.status == 'unresolved' &&
+                                    event.deltaMassG != 0;
+                                final isResolving =
+                                    _resolvingEventId == event.eventId;
+                                final canRetry =
+                                    _pendingResolutions[event.eventId]
+                                        ?.command
+                                        .expectedRevision ==
+                                    current.revision;
+                                return Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    vertical: 4,
+                                  ),
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      ListTile(
+                                        key: ValueKey(
+                                          'session-event-${event.eventId}',
+                                        ),
+                                        contentPadding: EdgeInsets.zero,
+                                        title: Text(
+                                          event.foodId ??
+                                              (event.status == 'unresolved'
+                                                  ? 'Unassigned measured change'
+                                                  : event.kind),
+                                        ),
+                                        subtitle: Text(
+                                          '${event.kind} · ${event.status} · revision ${event.revision}',
+                                        ),
+                                        trailing: Text(
+                                          '${event.deltaMassG > 0 ? '+' : ''}${_displayNumber(event.deltaMassG)} g',
+                                        ),
+                                      ),
+                                      if (canReview)
+                                        Align(
+                                          alignment: Alignment.centerRight,
+                                          child: TextButton.icon(
+                                            key: ValueKey(
+                                              'review-event-${event.eventId}',
+                                            ),
+                                            onPressed: _resolvingEventId == null
+                                                ? () => _reviewEvent(
+                                                    current,
+                                                    event,
+                                                  )
+                                                : null,
+                                            icon: isResolving
+                                                ? const Icon(
+                                                    Icons.hourglass_top_rounded,
+                                                  )
+                                                : const Icon(
+                                                    Icons.fact_check_outlined,
+                                                  ),
+                                            label: Text(
+                                              isResolving
+                                                  ? 'Reviewing…'
+                                                  : canRetry
+                                                  ? 'Retry assignment'
+                                                  : 'Review measured change',
+                                            ),
+                                          ),
+                                        ),
+                                    ],
+                                  ),
+                                );
+                              }),
+                            ],
+                          ),
+                        );
+                      },
+                    ),
+                  ],
+                );
+              },
+            ),
+          ],
+        );
+      },
     );
   }
 }
@@ -1992,15 +2460,29 @@ class _FoodCatalogPickerState extends State<_FoodCatalogPicker> {
                   final food = _foods[index];
                   final insufficientMass = _wouldGoNegative(food);
                   final energy = food.energyKcalPer100G;
+                  final provenance = <String>[
+                    food.foodId,
+                    if (food.mappingStatus == 'provisional')
+                      'provisional canonical mapping',
+                    food.source,
+                    food.sourceRecordId ?? 'verified record',
+                    if (food.preparation != null) food.preparation!,
+                    if (food.sourceDescription != null) food.sourceDescription!,
+                    if (food.ediblePortionAssumption != null)
+                      food.ediblePortionAssumption!,
+                    energy == null
+                        ? 'energy unavailable'
+                        : '${_displayNumber(energy)} kcal / 100 g',
+                  ].join(' · ');
                   return ListTile(
                     key: ValueKey('catalog-food-${food.foodId}'),
                     enabled: !insufficientMass,
                     leading: SnFoodVector(foodId: food.foodId, size: 38),
                     title: Text(foodDisplayName(food.foodId)),
                     subtitle: Text(
-                      '${food.foodId} · ${food.source} · ${food.sourceRecordId ?? 'verified record'} · ${energy == null ? 'energy unavailable' : '${_displayNumber(energy)} kcal / 100 g'}${insufficientMass ? '\nAttributed mass is insufficient for this removal.' : ''}',
+                      '$provenance${insufficientMass ? '\nAttributed mass is insufficient for this removal.' : ''}',
                     ),
-                    isThreeLine: insufficientMass,
+                    isThreeLine: insufficientMass || food.preparation != null,
                     onTap: insufficientMass
                         ? null
                         : () => Navigator.of(context).pop(food),
