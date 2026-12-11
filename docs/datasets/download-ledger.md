@@ -1,6 +1,6 @@
 # Download and dependency ledger
 
-Updated: 2026-12-09
+Updated: 2026-12-11
 
 This ledger records observed local artifacts separately from confirmed network transfers. A wheel or duplicate cache file proves only local presence; it does not prove how many times it crossed the network. The owner-reported 17 GB cannot be reconstructed exactly from local files. The current policy permits identified downloads up to 500,000,000 bytes after a credible size estimate; dependency installation still requires specific approval under `AGENTS.md`.
 
@@ -12,6 +12,10 @@ This ledger records observed local artifacts separately from confirmed network t
 | Ultralytics 8.4.230 resolver incident: 23 unique wheel bodies | 68,263,735 | A `pip install --dry-run` unexpectedly fetched complete wheel bodies. Canceled with exit 1; no package installed. All source temp files and verified cache copies are preserved. Exact network wire bytes are unavailable. |
 | Resolver package metadata sidecars: 24 files | 491,999 | Preserved with the wheels. These are metadata files, not duplicate package wheels. |
 | YOLO26s checkpoint, revision `4558807` | 20,422,725 | Downloaded from the authorized pinned Hugging Face source with zero retries. Size and SHA-256 verified; archive CRC passed. |
+
+## 2026-12-11 AIcrowd archive requests
+
+The signed-in AIcrowd listing showed `public_training_set_release_2.1.tar.gz` (54,392 images, 323 categories; listing-rounded 3.1 GB) and `public_validation_set_2.1.tar.gz` (946 images, 323 categories; listing-rounded 57 MB). One browser request was made for each approved archive. The dataset host returned HTTP 500 for both; neither appeared as a completed browser download, and no matching local archive was found. The archive payload and exact wire bytes are unknown, so these are not recorded as completed downloads. No retry was made. The listing sizes are rounded; exact compressed and extracted sizes remain unverified. The owner can provide the files in `C:\Users\mahmo\Documents\Computer Vision Project\Datasets\MyFoodRepo-v2.1\archives\` for offline audit.
 
 ## 2026-12-09 approved local runtime batches
 
@@ -75,7 +79,7 @@ The owner reported approximately 17 GB already consumed. The available local rec
 
 | Artifact/source | Version or purpose | Local evidence and size | Future transfer estimate | Status |
 |---|---|---|---|---|
-| MyFoodRepo / AIcrowd | v2.1 dataset | No data in the checked workspace. The account-gated release size and exact archive are unknown. | Unknown, including extracted size/retries. | Not downloaded. Rights, source-image terms, release identity, exact local root, taxonomy, and owner approval required. |
+| MyFoodRepo / AIcrowd | v2.1 dataset | Signed-in listing showed rounded sizes of 3.1 GB training and 57 MB validation; no archive is local. One browser request each returned HTTP 500. Exact payload and wire bytes are unknown. | Listing-rounded total ~3.16 GB; exact compressed and extracted sizes unknown. | Not received. No retries. Await local files for offline audit; rights, source-image terms, and final taxonomy remain gates. |
 | FoodSeg103 | Default semantic-segmentation source | No data in the checked workspace. A prior metadata-only HEAD attempt timed out without a body; the archive size is unknown. | Unknown, including extracted size/retries. | Not downloaded. Upstream image rights, exact release/taxonomy, and owner approval required. |
 | Nutrition5k | Methodology reference | No dataset access or local data recorded. | Not applicable to current scope. | Not selected as a third training dataset. |
 | YOLO26s checkpoint | `yolo26s.pt` | No local checkpoint. Prior metadata-only measurement reported 20,422,725 bytes; it was not rechecked online in this phase. | Not current/verified; transitive runtime is separate. | Not downloaded. Source, current hash, exact terms, runtime, and owner approval required. |
