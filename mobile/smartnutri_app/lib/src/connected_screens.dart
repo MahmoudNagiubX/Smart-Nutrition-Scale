@@ -203,7 +203,7 @@ class _SmartNutriLandingState extends State<SmartNutriLanding> {
                             : 'local service';
                         setDialogState(() {
                           status =
-                              'Connected to the $mode. API: ${health.api}; camera: ${health.camera}; scale: ${health.scale}.';
+                              'Connected to the $mode. API: ${health.api}; camera: ${health.camera}; scale: ${health.scale}; detector: ${health.detector}.';
                           failed = false;
                         });
                       } on ApiClientException catch (error) {
@@ -1156,6 +1156,7 @@ class ConnectedProfileScreen extends StatelessWidget {
                       _StateLine(label: 'API', state: health.api),
                       _StateLine(label: 'Camera', state: health.camera),
                       _StateLine(label: 'Scale', state: health.scale),
+                      _StateLine(label: 'Model', state: health.detector),
                       const SizedBox(height: 8),
                       Text(
                         devices.isEmpty

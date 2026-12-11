@@ -373,6 +373,7 @@ def test_websocket_auth_event_order_and_reconnect_snapshot(api):
 
 def test_request_body_is_bounded_and_production_rejects_fixture_mode(api, tmp_path):
     _app, client = api
+    assert client.get("/api/v1/health").json()["detector"] == "not_configured"
     too_large = client.post("/api/v1/auth/login", content=b"{" + b" " * 1_100_000)
     assert too_large.status_code == 413
 
@@ -381,7 +382,9 @@ def test_request_body_is_bounded_and_production_rejects_fixture_mode(api, tmp_pa
         allow_insecure_test_transport=True,
     )
     with TestClient(production) as production_client:
-        assert production_client.get("/api/v1/health").json()["mode"] == "production"
+        health = production_client.get("/api/v1/health").json()
+        assert health["mode"] == "production"
+        assert health["detector"] == "model_not_ready"
         token = _account(production_client)
         response = production_client.post(
             "/api/v1/sessions",

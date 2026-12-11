@@ -78,6 +78,22 @@ void main() {
     expect(find.byTooltip('Hide password'), findsOneWidget);
   });
 
+  testWidgets('connection check reports the backend model readiness', (
+    tester,
+  ) async {
+    await tester.pumpWidget(SmartNutriApp(key: UniqueKey(), api: _FakeApi()));
+    await _tapVisible(tester, const ValueKey('welcome-connection-settings'));
+    await tester.tap(find.byKey(const ValueKey('test-service-connection')));
+    await tester.pumpAndSettle();
+
+    expect(
+      find.text(
+        'Connected to the local service. API: available; camera: not_configured; scale: not_configured; detector: model_not_ready.',
+      ),
+      findsOneWidget,
+    );
+  });
+
   testWidgets(
     'live scan clearly reports that no devices or backend are connected',
     (tester) async {
@@ -252,7 +268,7 @@ class _FakeApi extends Fake implements SmartNutriApi {
     mode: 'production',
     camera: 'not_configured',
     scale: 'not_configured',
-    detector: 'not_configured',
+    detector: 'model_not_ready',
   );
 
   @override

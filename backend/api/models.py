@@ -52,7 +52,9 @@ class HealthOut(StrictModel):
     host: Literal["loopback"]
     camera: Literal["not_configured"]
     scale: Literal["not_configured"]
-    detector: Literal["not_configured", "local_checkpoint_available"]
+    detector: Literal[
+        "not_configured", "local_checkpoint_available", "model_not_ready", "ready"
+    ]
 
 
 class DeviceOut(StrictModel):

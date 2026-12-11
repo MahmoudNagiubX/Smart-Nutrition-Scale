@@ -354,7 +354,7 @@ def create_app(
             host="loopback",
             camera="not_configured",
             scale="not_configured",
-            detector="not_configured",
+            detector="not_configured" if source_mode == "fixture" else "model_not_ready",
         )
 
     @app.post(

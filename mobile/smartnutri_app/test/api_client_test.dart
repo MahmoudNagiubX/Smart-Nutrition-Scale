@@ -76,7 +76,7 @@ void main() {
               'host': 'loopback',
               'camera': 'not_configured',
               'scale': 'not_configured',
-              'detector': 'local_checkpoint_available',
+              'detector': 'model_not_ready',
             }),
           );
           break;
@@ -218,7 +218,7 @@ void main() {
         contains('sign in'),
       );
       expect(registrationBody?['display_name'], 'New User');
-      expect((await api.health()).detector, 'local_checkpoint_available');
+      expect((await api.health()).detector, 'model_not_ready');
       expect((await api.goals()).energyKcal, 1800);
       final daily = await api.dailySummary();
       expect(daily.energyKcal, 52);

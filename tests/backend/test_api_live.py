@@ -44,7 +44,7 @@ def test_loopback_uvicorn_startup_auth_and_openapi(tmp_path):
                 "host": "loopback",
                 "camera": "not_configured",
                 "scale": "not_configured",
-                "detector": "not_configured",
+                "detector": "model_not_ready",
             }
             registration = client.post(
                 "/api/v1/auth/register",
