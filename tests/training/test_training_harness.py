@@ -155,6 +155,31 @@ def test_training_cli_dry_run_never_imports_ultralytics(tmp_path: Path, monkeypa
     assert report["execution_ready"] is True
 
 
+def test_training_cli_reuses_its_validated_plan_for_the_run(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
+    config, _ = make_training_assets(tmp_path)
+    config_path = tmp_path / "training.json"
+    config_path.write_text(json.dumps(config.to_dict()), encoding="utf-8")
+    plan = SimpleNamespace(run_gates=())
+    validations: list[TrainingConfig] = []
+    captured: dict[str, object] = {}
+    monkeypatch.setenv("SMARTNUTRI_ALLOW_TRAINING", "1")
+    monkeypatch.setattr(
+        train_module,
+        "validate_training_config",
+        lambda value: validations.append(value) or plan,
+    )
+    monkeypatch.setattr(
+        train_module,
+        "run_training",
+        lambda value, *, plan: captured.update(config=value, plan=plan) or value.output_dir,
+    )
+
+    assert train_module.main(["--config", str(config_path), "--run"]) == 0
+    assert len(validations) == 1
+    assert captured == {"config": config, "plan": plan}
+    assert json.loads(capsys.readouterr().out)["training_status"] == "COMPLETED"
+
+
 def test_direct_training_runner_requires_explicit_environment_gate(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     config, _ = make_training_assets(tmp_path)
     monkeypatch.delenv("SMARTNUTRI_ALLOW_TRAINING", raising=False)

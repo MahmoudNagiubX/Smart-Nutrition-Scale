@@ -11,7 +11,7 @@ from unittest.mock import patch
 
 from training.augmentation.camera_training import install_camera_photometric_augmentation
 from training.class_weights import install_training_class_weights
-from training.config import ConfigurationError, TrainingConfig, _no_reparse_points, validate_training_config
+from training.config import ConfigurationError, TrainingConfig, TrainingPlan, _no_reparse_points, validate_training_config
 
 
 _OFFLINE_ENV = {
@@ -25,10 +25,11 @@ _OFFLINE_ENV = {
 }
 
 
-def run_training(config: TrainingConfig) -> Path:
+def run_training(config: TrainingConfig, *, plan: TrainingPlan | None = None) -> Path:
     if os.environ.get("SMARTNUTRI_ALLOW_TRAINING") != "1":
         raise ConfigurationError("actual training requires SMARTNUTRI_ALLOW_TRAINING=1")
-    plan = validate_training_config(config)
+    if plan is None:
+        plan = validate_training_config(config)
     if plan.run_gates:
         raise ConfigurationError("training is gated: " + "; ".join(plan.run_gates))
     _no_reparse_points(config.output_dir.parent)
@@ -129,7 +130,7 @@ def main(argv: list[str] | None = None) -> int:
             return 0
         if os.environ.get("SMARTNUTRI_ALLOW_TRAINING") != "1":
             raise ConfigurationError("actual training requires SMARTNUTRI_ALLOW_TRAINING=1 in addition to all verified gates")
-        output = run_training(config)
+        output = run_training(config, plan=plan)
         print(json.dumps({"training_status": "COMPLETED", "output_dir": str(output)}, sort_keys=True))
         return 0
     except (ConfigurationError, OSError, json.JSONDecodeError, TypeError, ValueError) as exc:
