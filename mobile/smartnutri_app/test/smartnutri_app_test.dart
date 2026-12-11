@@ -288,6 +288,14 @@ void main() {
     await _tapVisible(tester, const ValueKey('connected-diary-tab'));
     expect(find.text('Your diary.'), findsOneWidget);
     expect(find.text('100 g meal'), findsOneWidget);
+    await _tapVisible(tester, const ValueKey('meal-detail-meal-1'));
+    expect(find.text('Saved meal details'), findsOneWidget);
+    expect(find.text('100 g total'), findsOneWidget);
+    expect(find.text('Attributed 100 g'), findsOneWidget);
+    expect(find.text('Nutrition estimate incomplete'), findsOneWidget);
+    expect(find.textContaining('40 kcal'), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('meal-detail-close')));
+    await tester.pumpAndSettle();
 
     await _tapVisible(tester, const ValueKey('connected-profile-tab'));
     expect(find.text('Test Owner'), findsOneWidget);

@@ -11,6 +11,7 @@ Updated: 2026-12-11
 - Account onboarding batch commit: `267b8000b54783f4d1413327c5e5f577f8f28b66`.
 - Model handoff batch commit: `ee58c2938ffb07d217354220ef9b941a7bbc5ee7`.
 - Scale preview asset batch commit: `b46311332943fa2edb181a2ae41632b2990b84f8`.
+- Live session client batch commit: `ad4ab342fdfeda4a7053a5b16c5cdec0df1f0da4`.
 
 ## Completed batch: account onboarding
 
@@ -37,6 +38,11 @@ Updated: 2026-12-11
 - Meal save reads the account's configured timezone, reuses one idempotency command across retries for that session, and displays success only after the service confirms the save.
 - No physical scale, camera, or detector was opened. Production source routes remain fail-closed until trusted adapters are configured.
 
+## Completed batch: saved meal details
+
+- Replaced the raw totals map with a readable saved-meal detail view: scale-session total, unassigned mass, per-food attributed grams, nutrient values, source record IDs, and nutrition version.
+- Aggregate nutrients appear only when the saved meal marks nutrition complete. Incomplete records show a clear explanation instead of partial totals.
+
 ## Verification
 
 - Python: 112 backend, acquisition and preprocessing tests passed; one existing Starlette/httpx deprecation warning. The manifest-specific rerun passed 14 tests after the full suite.
@@ -51,4 +57,5 @@ Updated: 2026-12-11
 - Android APK build/install and phone UI validation are not verified; no Android device was available in the inspected device list.
 - The manifest gate is implemented, but no trusted published food model is configured or loaded; no inference was run.
 - The connected scan consumes the existing WebSocket contract, but the mobile app still cannot start a production session because no trusted camera/scale/model lifecycle is configured. Physical operation and end-to-end food logging remain unverified.
+- Saved-meal details are read-only in the app; correction and delete controls are not yet surfaced, although the backend routes exist.
 - S04-S15 and visual comparison with the supplied design archive remain incomplete.

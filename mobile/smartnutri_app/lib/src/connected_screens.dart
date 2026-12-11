@@ -1186,6 +1186,22 @@ class _MealHistoryCard extends StatelessWidget {
   final SmartNutriApi api;
   final SavedMeal meal;
 
+  Future<void> _openDetails(BuildContext context) async {
+    try {
+      final detail = await api.meal(meal.mealId);
+      if (!context.mounted) return;
+      await showDialog<void>(
+        context: context,
+        builder: (context) => _SavedMealDetailDialog(meal: detail),
+      );
+    } on ApiClientException catch (error) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(error.message)));
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final ingredients = meal.ingredients;
@@ -1217,46 +1233,8 @@ class _MealHistoryCard extends StatelessWidget {
             Align(
               alignment: Alignment.centerLeft,
               child: TextButton.icon(
-                onPressed: () async {
-                  try {
-                    final detail = await api.meal(meal.mealId);
-                    if (context.mounted)
-                      await showDialog<void>(
-                        context: context,
-                        builder: (context) => AlertDialog(
-                          title: const Text('Nutrition provenance'),
-                          content: SizedBox(
-                            width: 420,
-                            child: SingleChildScrollView(
-                              child: Column(
-                                mainAxisSize: MainAxisSize.min,
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text('Saved by ${detail.mealId}'),
-                                  const SizedBox(height: 8),
-                                  Text('Totals: ${detail.nutrientTotals}'),
-                                  const SizedBox(height: 8),
-                                  Text(
-                                    'Sources: ${detail.ingredients.values.map((item) => '${item.foodId}: ${item.source ?? 'unknown'} (${item.sourceRecordId ?? 'no record id'})').join('\n')}',
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                          actions: [
-                            TextButton(
-                              onPressed: () => Navigator.pop(context),
-                              child: const Text('Close'),
-                            ),
-                          ],
-                        ),
-                      );
-                  } on ApiClientException catch (error) {
-                    if (context.mounted)
-                      ScaffoldMessenger.of(context)
-                          .showSnackBar(SnackBar(content: Text(error.message)));
-                  }
-                },
+                key: ValueKey('meal-detail-${meal.mealId}'),
+                onPressed: () => _openDetails(context),
                 icon: const Icon(Icons.receipt_long_outlined),
                 label: const Text('View saved details'),
               ),
@@ -1267,6 +1245,167 @@ class _MealHistoryCard extends StatelessWidget {
     );
   }
 }
+
+class _SavedMealDetailDialog extends StatelessWidget {
+  const _SavedMealDetailDialog({required this.meal});
+
+  final SavedMeal meal;
+
+  @override
+  Widget build(BuildContext context) {
+    final nutrients = meal.nutrientTotals.entries.toList()
+      ..sort((left, right) => left.key.compareTo(right.key));
+    final ingredients = meal.ingredients.values.toList()
+      ..sort((left, right) => left.foodId.compareTo(right.foodId));
+    return AlertDialog(
+      title: const Text('Saved meal details'),
+      content: SizedBox(
+        width: 440,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const _DataLabel(label: 'SCALE MEASUREMENT'),
+              const SizedBox(height: 5),
+              Text('${_displayNumber(meal.netMassG)} g total'),
+              if (meal.unresolvedMassG > 0) ...[
+                const SizedBox(height: 3),
+                Text(
+                  '${_displayNumber(meal.unresolvedMassG)} g remains unassigned',
+                  style: Theme.of(context).textTheme.bodyMedium,
+                ),
+              ],
+              const SizedBox(height: 16),
+              const _DataLabel(label: 'NUTRITION ESTIMATE'),
+              const SizedBox(height: 5),
+              Text(
+                meal.nutritionComplete
+                    ? 'Estimated from saved reference records.'
+                    : 'Nutrition estimate incomplete',
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
+              if (meal.nutritionComplete) ...[
+                const SizedBox(height: 7),
+                ...nutrients.map(
+                  (entry) => Padding(
+                    padding: const EdgeInsets.only(bottom: 3),
+                    child: Text(
+                      '${_nutrientLabel(entry.key)}: ${entry.value == null ? '—' : '${_displayNumber(entry.value!)} ${_nutrientUnit(entry.key)}'}',
+                    ),
+                  ),
+                ),
+              ] else ...[
+                const SizedBox(height: 5),
+                Text(
+                  'One or more nutrition values are unavailable. A complete meal total is not shown.',
+                  style: Theme.of(context).textTheme.bodyMedium,
+                ),
+              ],
+              const SizedBox(height: 16),
+              const _DataLabel(label: 'FOOD ATTRIBUTION & SOURCES'),
+              const SizedBox(height: 6),
+              if (ingredients.isEmpty)
+                Text(
+                  'Ingredient details are unavailable.',
+                  style: Theme.of(context).textTheme.bodyMedium,
+                )
+              else
+                ...ingredients.map(
+                  (ingredient) => Padding(
+                    padding: const EdgeInsets.only(bottom: 10),
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFF6F5F5),
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                      child: Padding(
+                        padding: const EdgeInsets.all(12),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              ingredient.foodId,
+                              style: Theme.of(context).textTheme.titleMedium,
+                            ),
+                            const SizedBox(height: 3),
+                            Text(
+                              'Attributed ${_displayNumber(ingredient.massG)} g',
+                              style: Theme.of(context).textTheme.bodyMedium,
+                            ),
+                            const SizedBox(height: 5),
+                            Text(
+                              'Source: ${ingredient.source ?? 'Unavailable'}',
+                              style: Theme.of(context).textTheme.bodyMedium,
+                            ),
+                            Text(
+                              'Record: ${ingredient.sourceRecordId ?? 'Unavailable'}',
+                              style: Theme.of(context).textTheme.bodyMedium,
+                            ),
+                            if (ingredient.nutritionVersion != null)
+                              Text(
+                                'Nutrition version: ${ingredient.nutritionVersion}',
+                                style: Theme.of(context).textTheme.bodyMedium,
+                              ),
+                            const SizedBox(height: 5),
+                            Text(
+                              _ingredientNutrients(ingredient),
+                              style: Theme.of(context).textTheme.bodyMedium,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              const SizedBox(height: 6),
+              Text(
+                'Total mass comes from the scale session. Food-level grams are attributed through the recorded session events; nutrition values are reference estimates.',
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          key: const ValueKey('meal-detail-close'),
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Close'),
+        ),
+      ],
+    );
+  }
+
+  String _ingredientNutrients(MealIngredient ingredient) {
+    final entries =
+        ingredient.nutrientsTotal.entries
+            .where((entry) => entry.value != null)
+            .toList()
+          ..sort((left, right) => left.key.compareTo(right.key));
+    if (entries.isEmpty) return 'Nutrition values unavailable.';
+    return entries
+        .map(
+          (entry) =>
+              '${_nutrientLabel(entry.key)} ${_displayNumber(entry.value!)} ${_nutrientUnit(entry.key)}',
+        )
+        .join(' · ');
+  }
+}
+
+String _nutrientLabel(String key) => key
+    .split('_')
+    .map(
+      (part) =>
+          part.isEmpty ? part : '${part[0].toUpperCase()}${part.substring(1)}',
+    )
+    .join(' ');
+
+String _nutrientUnit(String key) => key == 'energy_kcal'
+    ? 'kcal'
+    : key.endsWith('_mg')
+    ? 'mg'
+    : 'g';
 
 class ConnectedProfileScreen extends StatelessWidget {
   const ConnectedProfileScreen({
