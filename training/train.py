@@ -5,15 +5,19 @@ import importlib
 import json
 import os
 from pathlib import Path
+import socket
 import sys
 from unittest.mock import patch
 
+from training.augmentation.camera_training import install_camera_photometric_augmentation
+from training.class_weights import install_training_class_weights
 from training.config import ConfigurationError, TrainingConfig, _no_reparse_points, validate_training_config
 
 
 _OFFLINE_ENV = {
     "HF_HUB_OFFLINE": "1",
     "TRANSFORMERS_OFFLINE": "1",
+    "YOLO_OFFLINE": "1",
     "ULTRALYTICS_OFFLINE": "true",
     "YOLO_AUTOINSTALL": "false",
     "WANDB_DISABLED": "true",
@@ -31,10 +35,31 @@ def run_training(config: TrainingConfig) -> Path:
     output_dir = config.output_dir.parent.resolve(strict=True) / config.output_dir.name
     if output_dir.exists() or output_dir.is_symlink() or (hasattr(output_dir, "is_junction") and output_dir.is_junction()):
         raise ConfigurationError("training output directory must remain new until execution")
-    with patch.dict(os.environ, _OFFLINE_ENV):
+    def deny_network(*_args: object, **_kwargs: object) -> None:
+        raise OSError("network access is blocked by the local training harness")
+
+    with (
+        patch.dict(os.environ, _OFFLINE_ENV),
+        patch.object(socket.socket, "connect", side_effect=deny_network),
+        patch.object(socket.socket, "connect_ex", side_effect=deny_network),
+        patch.object(socket.socket, "sendto", side_effect=deny_network),
+        patch.object(socket, "create_connection", side_effect=deny_network),
+    ):
         try:
+            torch = importlib.import_module("torch")
+            if not torch.cuda.is_available():
+                raise ConfigurationError("CUDA device 0 is unavailable; refusing a CPU training run")
+            device_name = torch.cuda.get_device_name(0)
+            if "4050" not in device_name:
+                raise ConfigurationError(f"expected the approved RTX 4050, found {device_name}")
             ultralytics = importlib.import_module("ultralytics")
+            settings = getattr(ultralytics, "settings", None)
+            if settings is not None:
+                for key in ("sync", "clearml", "comet", "dvc", "mlflow", "raytune", "wandb", "tensorboard"):
+                    settings[key] = False
             model = ultralytics.YOLO(str(config.checkpoint_path))
+            model.add_callback("on_train_start", install_camera_photometric_augmentation)
+            model.add_callback("on_train_start", install_training_class_weights)
             model.train(
                 data=str(config.data_yaml),
                 imgsz=config.image_size,
@@ -47,8 +72,21 @@ def run_training(config: TrainingConfig) -> Path:
                 project=str(output_dir.parent),
                 name=output_dir.name,
                 exist_ok=False,
+                device=0,
                 workers=0,
+                cache=False,
+                degrees=5.0,
+                translate=0.1,
+                scale=0.4,
+                hsv_h=0.01,
+                hsv_s=0.4,
+                hsv_v=0.25,
+                mosaic=0.8,
+                close_mosaic=10,
+                mixup=0.0,
             )
+        except ConfigurationError:
+            raise
         except Exception as exc:
             raise ConfigurationError(f"local offline training failed: {type(exc).__name__}") from exc
     return output_dir

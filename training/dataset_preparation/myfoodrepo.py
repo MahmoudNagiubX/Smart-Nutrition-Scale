@@ -57,6 +57,8 @@ def _image_metadata(path: Path) -> tuple[int, int, str]:
             digest.update(chunk)
     try:
         with Image.open(path) as image:
+            if image.getexif().get(274, 1) != 1:
+                raise DatasetContractError("exif_orientation_requires_normalization")
             image.verify()
         with Image.open(path) as image:
             width, height = image.size
@@ -95,6 +97,23 @@ def read_coco(
         if isinstance(image, dict) and isinstance(image.get("id"), (int, str)) and not isinstance(image.get("id"), bool)
     ]
     duplicate_ids = {sample_id for sample_id, count in Counter(raw_ids).items() if count > 1}
+    annotation_id_counts = Counter(
+        str(annotation["id"])
+        for annotation in document["annotations"]
+        if isinstance(annotation, dict)
+        and not isinstance(annotation.get("id"), bool)
+        and isinstance(annotation.get("id"), (int, str))
+        and str(annotation["id"])
+    )
+    duplicate_annotation_ids = {annotation_id for annotation_id, count in annotation_id_counts.items() if count > 1}
+    duplicate_annotation_image_ids = {
+        str(annotation.get("image_id"))
+        for annotation in document["annotations"]
+        if isinstance(annotation, dict)
+        and str(annotation.get("id")) in duplicate_annotation_ids
+        and not isinstance(annotation.get("image_id"), bool)
+        and isinstance(annotation.get("image_id"), (int, str))
+    }
     image_ids = {
         image.get("id")
         for image in document["images"]
@@ -120,6 +139,8 @@ def read_coco(
             rejected.append(RejectedSample(sample_id or "<unknown>", "duplicate_sample_id", "duplicate or empty COCO image ID"))
             continue
         try:
+            if sample_id in duplicate_annotation_image_ids:
+                raise DatasetContractError("duplicate_annotation_id")
             path, relative_path = _safe_image_path(image_root, image.get("file_name"))
             width, height, digest = _image_metadata(path)
             if image.get("width", width) != width or image.get("height", height) != height:
@@ -135,6 +156,8 @@ def read_coco(
             for raw in source_annotations:
                 if raw.get("iscrowd", 0) not in (0, False):
                     raise DatasetContractError("crowd_annotation")
+                if raw.get("ignore", 0) not in (0, False):
+                    raise DatasetContractError("ignore_region")
                 category = raw.get("category_id")
                 canonical = taxonomy.map_source(source, category) if not isinstance(category, bool) and isinstance(category, (int, str)) else None
                 if canonical is None:

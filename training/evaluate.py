@@ -26,6 +26,7 @@ from training.dataset_preparation.taxonomy import Taxonomy
 _OFFLINE_ENV = {
     "HF_HUB_OFFLINE": "1",
     "TRANSFORMERS_OFFLINE": "1",
+    "YOLO_OFFLINE": "1",
     "ULTRALYTICS_OFFLINE": "true",
     "YOLO_AUTOINSTALL": "false",
     "WANDB_DISABLED": "true",
@@ -403,6 +404,7 @@ def _write_prediction_records(
                 imgsz=image_size,
                 conf=confidence_threshold,
                 iou=iou_threshold,
+                device=0,
                 verbose=False,
                 save=False,
                 stream=True,
@@ -454,6 +456,10 @@ def run_evaluation(plan: EvaluationPlan) -> Path:
     with patch.dict(os.environ, _OFFLINE_ENV):
         try:
             ultralytics = importlib.import_module("ultralytics")
+            settings = getattr(ultralytics, "settings", None)
+            if settings is not None:
+                for key in ("sync", "clearml", "comet", "dvc", "mlflow", "raytune", "wandb", "tensorboard"):
+                    settings[key] = False
             model = ultralytics.YOLO(str(config.model.checkpoint_path))
             _verify_model_class_names(model, class_map)
             for condition in plan.conditions:
@@ -466,6 +472,7 @@ def run_evaluation(plan: EvaluationPlan) -> Path:
                     imgsz=config.model.image_size,
                     conf=config.confidence_threshold,
                     iou=config.iou_threshold,
+                    device=0,
                     plots=False,
                     save_json=False,
                     verbose=False,

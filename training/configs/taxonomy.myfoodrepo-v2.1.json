@@ -1,0 +1,755 @@
+{
+  "canonical_classes": [
+    {
+      "display_name": "almonds",
+      "food_id": "myfoodrepo-v2.1:almonds"
+    },
+    {
+      "display_name": "apple",
+      "food_id": "myfoodrepo-v2.1:apple"
+    },
+    {
+      "display_name": "aubergine_eggplant",
+      "food_id": "myfoodrepo-v2.1:aubergine_eggplant"
+    },
+    {
+      "display_name": "avocado",
+      "food_id": "myfoodrepo-v2.1:avocado"
+    },
+    {
+      "display_name": "bacon",
+      "food_id": "myfoodrepo-v2.1:bacon"
+    },
+    {
+      "display_name": "banana",
+      "food_id": "myfoodrepo-v2.1:banana"
+    },
+    {
+      "display_name": "beef_n_s",
+      "food_id": "myfoodrepo-v2.1:beef_n_s"
+    },
+    {
+      "display_name": "beer",
+      "food_id": "myfoodrepo-v2.1:beer"
+    },
+    {
+      "display_name": "bell_pepper_red_raw",
+      "food_id": "myfoodrepo-v2.1:bell_pepper_red_raw"
+    },
+    {
+      "display_name": "black_olives",
+      "food_id": "myfoodrepo-v2.1:black_olives"
+    },
+    {
+      "display_name": "blueberries",
+      "food_id": "myfoodrepo-v2.1:blueberries"
+    },
+    {
+      "display_name": "braided_white_loaf_ch",
+      "food_id": "myfoodrepo-v2.1:braided_white_loaf_ch"
+    },
+    {
+      "display_name": "bread",
+      "food_id": "myfoodrepo-v2.1:bread"
+    },
+    {
+      "display_name": "bread_white",
+      "food_id": "myfoodrepo-v2.1:bread_white"
+    },
+    {
+      "display_name": "bread_whole_wheat",
+      "food_id": "myfoodrepo-v2.1:bread_whole_wheat"
+    },
+    {
+      "display_name": "bread_wholemeal",
+      "food_id": "myfoodrepo-v2.1:bread_wholemeal"
+    },
+    {
+      "display_name": "broccoli",
+      "food_id": "myfoodrepo-v2.1:broccoli"
+    },
+    {
+      "display_name": "butter",
+      "food_id": "myfoodrepo-v2.1:butter"
+    },
+    {
+      "display_name": "cappuccino",
+      "food_id": "myfoodrepo-v2.1:cappuccino"
+    },
+    {
+      "display_name": "carrot",
+      "food_id": "myfoodrepo-v2.1:carrot"
+    },
+    {
+      "display_name": "cheese_n_s",
+      "food_id": "myfoodrepo-v2.1:cheese_n_s"
+    },
+    {
+      "display_name": "chicken",
+      "food_id": "myfoodrepo-v2.1:chicken"
+    },
+    {
+      "display_name": "chickpeas",
+      "food_id": "myfoodrepo-v2.1:chickpeas"
+    },
+    {
+      "display_name": "chips_french_fries",
+      "food_id": "myfoodrepo-v2.1:chips_french_fries"
+    },
+    {
+      "display_name": "coffee",
+      "food_id": "myfoodrepo-v2.1:coffee"
+    },
+    {
+      "display_name": "cream_double_cream_heavy_cream_45",
+      "food_id": "myfoodrepo-v2.1:cream_double_cream_heavy_cream_45"
+    },
+    {
+      "display_name": "croissant",
+      "food_id": "myfoodrepo-v2.1:croissant"
+    },
+    {
+      "display_name": "cucumber",
+      "food_id": "myfoodrepo-v2.1:cucumber"
+    },
+    {
+      "display_name": "cucumber_pickled_ch",
+      "food_id": "myfoodrepo-v2.1:cucumber_pickled_ch"
+    },
+    {
+      "display_name": "dark_chocolate",
+      "food_id": "myfoodrepo-v2.1:dark_chocolate"
+    },
+    {
+      "display_name": "egg",
+      "food_id": "myfoodrepo-v2.1:egg"
+    },
+    {
+      "display_name": "espresso",
+      "food_id": "myfoodrepo-v2.1:espresso"
+    },
+    {
+      "display_name": "feta",
+      "food_id": "myfoodrepo-v2.1:feta"
+    },
+    {
+      "display_name": "french_beans",
+      "food_id": "myfoodrepo-v2.1:french_beans"
+    },
+    {
+      "display_name": "glucose_drink_50g",
+      "food_id": "myfoodrepo-v2.1:glucose_drink_50g"
+    },
+    {
+      "display_name": "gruyere_ch",
+      "food_id": "myfoodrepo-v2.1:gruyere_ch"
+    },
+    {
+      "display_name": "ham_n_s",
+      "food_id": "myfoodrepo-v2.1:ham_n_s"
+    },
+    {
+      "display_name": "ham_raw",
+      "food_id": "myfoodrepo-v2.1:ham_raw"
+    },
+    {
+      "display_name": "hard_cheese",
+      "food_id": "myfoodrepo-v2.1:hard_cheese"
+    },
+    {
+      "display_name": "honey",
+      "food_id": "myfoodrepo-v2.1:honey"
+    },
+    {
+      "display_name": "hummus",
+      "food_id": "myfoodrepo-v2.1:hummus"
+    },
+    {
+      "display_name": "ice_cream_n_s",
+      "food_id": "myfoodrepo-v2.1:ice_cream_n_s"
+    },
+    {
+      "display_name": "jam",
+      "food_id": "myfoodrepo-v2.1:jam"
+    },
+    {
+      "display_name": "juice_orange",
+      "food_id": "myfoodrepo-v2.1:juice_orange"
+    },
+    {
+      "display_name": "leaf_spinach",
+      "food_id": "myfoodrepo-v2.1:leaf_spinach"
+    },
+    {
+      "display_name": "mayonnaise",
+      "food_id": "myfoodrepo-v2.1:mayonnaise"
+    },
+    {
+      "display_name": "mixed_milk_beverage",
+      "food_id": "myfoodrepo-v2.1:mixed_milk_beverage"
+    },
+    {
+      "display_name": "mixed_salad_chopped_without_sauce",
+      "food_id": "myfoodrepo-v2.1:mixed_salad_chopped_without_sauce"
+    },
+    {
+      "display_name": "mixed_vegetables",
+      "food_id": "myfoodrepo-v2.1:mixed_vegetables"
+    },
+    {
+      "display_name": "mozzarella",
+      "food_id": "myfoodrepo-v2.1:mozzarella"
+    },
+    {
+      "display_name": "mushroom",
+      "food_id": "myfoodrepo-v2.1:mushroom"
+    },
+    {
+      "display_name": "nuts",
+      "food_id": "myfoodrepo-v2.1:nuts"
+    },
+    {
+      "display_name": "onion",
+      "food_id": "myfoodrepo-v2.1:onion"
+    },
+    {
+      "display_name": "orange",
+      "food_id": "myfoodrepo-v2.1:orange"
+    },
+    {
+      "display_name": "parmesan",
+      "food_id": "myfoodrepo-v2.1:parmesan"
+    },
+    {
+      "display_name": "pasta_n_s",
+      "food_id": "myfoodrepo-v2.1:pasta_n_s"
+    },
+    {
+      "display_name": "pasta_penne",
+      "food_id": "myfoodrepo-v2.1:pasta_penne"
+    },
+    {
+      "display_name": "pasta_spaghetti",
+      "food_id": "myfoodrepo-v2.1:pasta_spaghetti"
+    },
+    {
+      "display_name": "pear",
+      "food_id": "myfoodrepo-v2.1:pear"
+    },
+    {
+      "display_name": "pizza_margherita_baked",
+      "food_id": "myfoodrepo-v2.1:pizza_margherita_baked"
+    },
+    {
+      "display_name": "potato",
+      "food_id": "myfoodrepo-v2.1:potato"
+    },
+    {
+      "display_name": "raspberries",
+      "food_id": "myfoodrepo-v2.1:raspberries"
+    },
+    {
+      "display_name": "red_radish",
+      "food_id": "myfoodrepo-v2.1:red_radish"
+    },
+    {
+      "display_name": "rice",
+      "food_id": "myfoodrepo-v2.1:rice"
+    },
+    {
+      "display_name": "salad_leaf_salad_green",
+      "food_id": "myfoodrepo-v2.1:salad_leaf_salad_green"
+    },
+    {
+      "display_name": "salad_rocket",
+      "food_id": "myfoodrepo-v2.1:salad_rocket"
+    },
+    {
+      "display_name": "salami_ch",
+      "food_id": "myfoodrepo-v2.1:salami_ch"
+    },
+    {
+      "display_name": "salmon",
+      "food_id": "myfoodrepo-v2.1:salmon"
+    },
+    {
+      "display_name": "salmon_smoked",
+      "food_id": "myfoodrepo-v2.1:salmon_smoked"
+    },
+    {
+      "display_name": "sausage",
+      "food_id": "myfoodrepo-v2.1:sausage"
+    },
+    {
+      "display_name": "soft_cheese",
+      "food_id": "myfoodrepo-v2.1:soft_cheese"
+    },
+    {
+      "display_name": "soup",
+      "food_id": "myfoodrepo-v2.1:soup"
+    },
+    {
+      "display_name": "strawberries",
+      "food_id": "myfoodrepo-v2.1:strawberries"
+    },
+    {
+      "display_name": "tea",
+      "food_id": "myfoodrepo-v2.1:tea"
+    },
+    {
+      "display_name": "tofu",
+      "food_id": "myfoodrepo-v2.1:tofu"
+    },
+    {
+      "display_name": "tomato",
+      "food_id": "myfoodrepo-v2.1:tomato"
+    },
+    {
+      "display_name": "tomato_sauce",
+      "food_id": "myfoodrepo-v2.1:tomato_sauce"
+    },
+    {
+      "display_name": "water",
+      "food_id": "myfoodrepo-v2.1:water"
+    },
+    {
+      "display_name": "white_coffee",
+      "food_id": "myfoodrepo-v2.1:white_coffee"
+    },
+    {
+      "display_name": "wine_red",
+      "food_id": "myfoodrepo-v2.1:wine_red"
+    },
+    {
+      "display_name": "wine_white",
+      "food_id": "myfoodrepo-v2.1:wine_white"
+    },
+    {
+      "display_name": "yogurt",
+      "food_id": "myfoodrepo-v2.1:yogurt"
+    },
+    {
+      "display_name": "zucchini",
+      "food_id": "myfoodrepo-v2.1:zucchini"
+    }
+  ],
+  "source_mappings": [
+    {
+      "canonical_food_id": "myfoodrepo-v2.1:almonds",
+      "source": "myfoodrepo_v2.1",
+      "source_class_id": 100182
+    },
+    {
+      "canonical_food_id": "myfoodrepo-v2.1:apple",
+      "source": "myfoodrepo_v2.1",
+      "source_class_id": 100130
+    },
+    {
+      "canonical_food_id": "myfoodrepo-v2.1:aubergine_eggplant",
+      "source": "myfoodrepo_v2.1",
+      "source_class_id": 100077
+    },
+    {
+      "canonical_food_id": "myfoodrepo-v2.1:avocado",
+      "source": "myfoodrepo_v2.1",
+      "source_class_id": 100078
+    },
+    {
+      "canonical_food_id": "myfoodrepo-v2.1:bacon",
+      "source": "myfoodrepo_v2.1",
+      "source_class_id": 101291
+    },
+    {
+      "canonical_food_id": "myfoodrepo-v2.1:banana",
+      "source": "myfoodrepo_v2.1",
+      "source_class_id": 100133
+    },
+    {
+      "canonical_food_id": "myfoodrepo-v2.1:beef_n_s",
+      "source": "myfoodrepo_v2.1",
+      "source_class_id": 101292
+    },
+    {
+      "canonical_food_id": "myfoodrepo-v2.1:beer",
+      "source": "myfoodrepo_v2.1",
+      "source_class_id": 101297
+    },
+    {
+      "canonical_food_id": "myfoodrepo-v2.1:bell_pepper_red_raw",
+      "source": "myfoodrepo_v2.1",
+      "source_class_id": 101294
+    },
+    {
+      "canonical_food_id": "myfoodrepo-v2.1:black_olives",
+      "source": "myfoodrepo_v2.1",
+      "source_class_id": 100196
+    },
+    {
+      "canonical_food_id": "myfoodrepo-v2.1:blueberries",
+      "source": "myfoodrepo_v2.1",
+      "source_class_id": 100145
+    },
+    {
+      "canonical_food_id": "myfoodrepo-v2.1:braided_white_loaf_ch",
+      "source": "myfoodrepo_v2.1",
+      "source_class_id": 100355
+    },
+    {
+      "canonical_food_id": "myfoodrepo-v2.1:bread",
+      "source": "myfoodrepo_v2.1",
+      "source_class_id": 101243
+    },
+    {
+      "canonical_food_id": "myfoodrepo-v2.1:bread_white",
+      "source": "myfoodrepo_v2.1",
+      "source_class_id": 101255
+    },
+    {
+      "canonical_food_id": "myfoodrepo-v2.1:bread_whole_wheat",
+      "source": "myfoodrepo_v2.1",
+      "source_class_id": 101254
+    },
+    {
+      "canonical_food_id": "myfoodrepo-v2.1:bread_wholemeal",
+      "source": "myfoodrepo_v2.1",
+      "source_class_id": 101246
+    },
+    {
+      "canonical_food_id": "myfoodrepo-v2.1:broccoli",
+      "source": "myfoodrepo_v2.1",
+      "source_class_id": 101183
+    },
+    {
+      "canonical_food_id": "myfoodrepo-v2.1:butter",
+      "source": "myfoodrepo_v2.1",
+      "source_class_id": 101194
+    },
+    {
+      "canonical_food_id": "myfoodrepo-v2.1:cappuccino",
+      "source": "myfoodrepo_v2.1",
+      "source_class_id": 101114
+    },
+    {
+      "canonical_food_id": "myfoodrepo-v2.1:carrot",
+      "source": "myfoodrepo_v2.1",
+      "source_class_id": 101188
+    },
+    {
+      "canonical_food_id": "myfoodrepo-v2.1:cheese_n_s",
+      "source": "myfoodrepo_v2.1",
+      "source_class_id": 101302
+    },
+    {
+      "canonical_food_id": "myfoodrepo-v2.1:chicken",
+      "source": "myfoodrepo_v2.1",
+      "source_class_id": 101308
+    },
+    {
+      "canonical_food_id": "myfoodrepo-v2.1:chickpeas",
+      "source": "myfoodrepo_v2.1",
+      "source_class_id": 101311
+    },
+    {
+      "canonical_food_id": "myfoodrepo-v2.1:chips_french_fries",
+      "source": "myfoodrepo_v2.1",
+      "source_class_id": 100063
+    },
+    {
+      "canonical_food_id": "myfoodrepo-v2.1:coffee",
+      "source": "myfoodrepo_v2.1",
+      "source_class_id": 101178
+    },
+    {
+      "canonical_food_id": "myfoodrepo-v2.1:cream_double_cream_heavy_cream_45",
+      "source": "myfoodrepo_v2.1",
+      "source_class_id": 101361
+    },
+    {
+      "canonical_food_id": "myfoodrepo-v2.1:croissant",
+      "source": "myfoodrepo_v2.1",
+      "source_class_id": 101159
+    },
+    {
+      "canonical_food_id": "myfoodrepo-v2.1:cucumber",
+      "source": "myfoodrepo_v2.1",
+      "source_class_id": 100083
+    },
+    {
+      "canonical_food_id": "myfoodrepo-v2.1:cucumber_pickled_ch",
+      "source": "myfoodrepo_v2.1",
+      "source_class_id": 100082
+    },
+    {
+      "canonical_food_id": "myfoodrepo-v2.1:dark_chocolate",
+      "source": "myfoodrepo_v2.1",
+      "source_class_id": 100563
+    },
+    {
+      "canonical_food_id": "myfoodrepo-v2.1:egg",
+      "source": "myfoodrepo_v2.1",
+      "source_class_id": 100523
+    },
+    {
+      "canonical_food_id": "myfoodrepo-v2.1:espresso",
+      "source": "myfoodrepo_v2.1",
+      "source_class_id": 101182
+    },
+    {
+      "canonical_food_id": "myfoodrepo-v2.1:feta",
+      "source": "myfoodrepo_v2.1",
+      "source_class_id": 101190
+    },
+    {
+      "canonical_food_id": "myfoodrepo-v2.1:french_beans",
+      "source": "myfoodrepo_v2.1",
+      "source_class_id": 100080
+    },
+    {
+      "canonical_food_id": "myfoodrepo-v2.1:glucose_drink_50g",
+      "source": "myfoodrepo_v2.1",
+      "source_class_id": 100974
+    },
+    {
+      "canonical_food_id": "myfoodrepo-v2.1:gruyere_ch",
+      "source": "myfoodrepo_v2.1",
+      "source_class_id": 100234
+    },
+    {
+      "canonical_food_id": "myfoodrepo-v2.1:ham_n_s",
+      "source": "myfoodrepo_v2.1",
+      "source_class_id": 101335
+    },
+    {
+      "canonical_food_id": "myfoodrepo-v2.1:ham_raw",
+      "source": "myfoodrepo_v2.1",
+      "source_class_id": 101126
+    },
+    {
+      "canonical_food_id": "myfoodrepo-v2.1:hard_cheese",
+      "source": "myfoodrepo_v2.1",
+      "source_class_id": 101305
+    },
+    {
+      "canonical_food_id": "myfoodrepo-v2.1:honey",
+      "source": "myfoodrepo_v2.1",
+      "source_class_id": 101296
+    },
+    {
+      "canonical_food_id": "myfoodrepo-v2.1:hummus",
+      "source": "myfoodrepo_v2.1",
+      "source_class_id": 100949
+    },
+    {
+      "canonical_food_id": "myfoodrepo-v2.1:ice_cream_n_s",
+      "source": "myfoodrepo_v2.1",
+      "source_class_id": 101363
+    },
+    {
+      "canonical_food_id": "myfoodrepo-v2.1:jam",
+      "source": "myfoodrepo_v2.1",
+      "source_class_id": 100546
+    },
+    {
+      "canonical_food_id": "myfoodrepo-v2.1:juice_orange",
+      "source": "myfoodrepo_v2.1",
+      "source_class_id": 101220
+    },
+    {
+      "canonical_food_id": "myfoodrepo-v2.1:leaf_spinach",
+      "source": "myfoodrepo_v2.1",
+      "source_class_id": 100072
+    },
+    {
+      "canonical_food_id": "myfoodrepo-v2.1:mayonnaise",
+      "source": "myfoodrepo_v2.1",
+      "source_class_id": 101284
+    },
+    {
+      "canonical_food_id": "myfoodrepo-v2.1:mixed_milk_beverage",
+      "source": "myfoodrepo_v2.1",
+      "source_class_id": 101237
+    },
+    {
+      "canonical_food_id": "myfoodrepo-v2.1:mixed_salad_chopped_without_sauce",
+      "source": "myfoodrepo_v2.1",
+      "source_class_id": 100070
+    },
+    {
+      "canonical_food_id": "myfoodrepo-v2.1:mixed_vegetables",
+      "source": "myfoodrepo_v2.1",
+      "source_class_id": 101144
+    },
+    {
+      "canonical_food_id": "myfoodrepo-v2.1:mozzarella",
+      "source": "myfoodrepo_v2.1",
+      "source_class_id": 100243
+    },
+    {
+      "canonical_food_id": "myfoodrepo-v2.1:mushroom",
+      "source": "myfoodrepo_v2.1",
+      "source_class_id": 101236
+    },
+    {
+      "canonical_food_id": "myfoodrepo-v2.1:nuts",
+      "source": "myfoodrepo_v2.1",
+      "source_class_id": 101121
+    },
+    {
+      "canonical_food_id": "myfoodrepo-v2.1:onion",
+      "source": "myfoodrepo_v2.1",
+      "source_class_id": 101285
+    },
+    {
+      "canonical_food_id": "myfoodrepo-v2.1:orange",
+      "source": "myfoodrepo_v2.1",
+      "source_class_id": 100161
+    },
+    {
+      "canonical_food_id": "myfoodrepo-v2.1:parmesan",
+      "source": "myfoodrepo_v2.1",
+      "source_class_id": 100245
+    },
+    {
+      "canonical_food_id": "myfoodrepo-v2.1:pasta_n_s",
+      "source": "myfoodrepo_v2.1",
+      "source_class_id": 100319
+    },
+    {
+      "canonical_food_id": "myfoodrepo-v2.1:pasta_penne",
+      "source": "myfoodrepo_v2.1",
+      "source_class_id": 101258
+    },
+    {
+      "canonical_food_id": "myfoodrepo-v2.1:pasta_spaghetti",
+      "source": "myfoodrepo_v2.1",
+      "source_class_id": 101260
+    },
+    {
+      "canonical_food_id": "myfoodrepo-v2.1:pear",
+      "source": "myfoodrepo_v2.1",
+      "source_class_id": 101347
+    },
+    {
+      "canonical_food_id": "myfoodrepo-v2.1:pizza_margherita_baked",
+      "source": "myfoodrepo_v2.1",
+      "source_class_id": 101172
+    },
+    {
+      "canonical_food_id": "myfoodrepo-v2.1:potato",
+      "source": "myfoodrepo_v2.1",
+      "source_class_id": 101148
+    },
+    {
+      "canonical_food_id": "myfoodrepo-v2.1:raspberries",
+      "source": "myfoodrepo_v2.1",
+      "source_class_id": 100146
+    },
+    {
+      "canonical_food_id": "myfoodrepo-v2.1:red_radish",
+      "source": "myfoodrepo_v2.1",
+      "source_class_id": 100092
+    },
+    {
+      "canonical_food_id": "myfoodrepo-v2.1:rice",
+      "source": "myfoodrepo_v2.1",
+      "source_class_id": 101197
+    },
+    {
+      "canonical_food_id": "myfoodrepo-v2.1:salad_leaf_salad_green",
+      "source": "myfoodrepo_v2.1",
+      "source_class_id": 101208
+    },
+    {
+      "canonical_food_id": "myfoodrepo-v2.1:salad_rocket",
+      "source": "myfoodrepo_v2.1",
+      "source_class_id": 101209
+    },
+    {
+      "canonical_food_id": "myfoodrepo-v2.1:salami_ch",
+      "source": "myfoodrepo_v2.1",
+      "source_class_id": 100456
+    },
+    {
+      "canonical_food_id": "myfoodrepo-v2.1:salmon",
+      "source": "myfoodrepo_v2.1",
+      "source_class_id": 100486
+    },
+    {
+      "canonical_food_id": "myfoodrepo-v2.1:salmon_smoked",
+      "source": "myfoodrepo_v2.1",
+      "source_class_id": 100966
+    },
+    {
+      "canonical_food_id": "myfoodrepo-v2.1:sausage",
+      "source": "myfoodrepo_v2.1",
+      "source_class_id": 101354
+    },
+    {
+      "canonical_food_id": "myfoodrepo-v2.1:soft_cheese",
+      "source": "myfoodrepo_v2.1",
+      "source_class_id": 101306
+    },
+    {
+      "canonical_food_id": "myfoodrepo-v2.1:soup",
+      "source": "myfoodrepo_v2.1",
+      "source_class_id": 101314
+    },
+    {
+      "canonical_food_id": "myfoodrepo-v2.1:strawberries",
+      "source": "myfoodrepo_v2.1",
+      "source_class_id": 100141
+    },
+    {
+      "canonical_food_id": "myfoodrepo-v2.1:tea",
+      "source": "myfoodrepo_v2.1",
+      "source_class_id": 101166
+    },
+    {
+      "canonical_food_id": "myfoodrepo-v2.1:tofu",
+      "source": "myfoodrepo_v2.1",
+      "source_class_id": 100475
+    },
+    {
+      "canonical_food_id": "myfoodrepo-v2.1:tomato",
+      "source": "myfoodrepo_v2.1",
+      "source_class_id": 100089
+    },
+    {
+      "canonical_food_id": "myfoodrepo-v2.1:tomato_sauce",
+      "source": "myfoodrepo_v2.1",
+      "source_class_id": 100838
+    },
+    {
+      "canonical_food_id": "myfoodrepo-v2.1:water",
+      "source": "myfoodrepo_v2.1",
+      "source_class_id": 101129
+    },
+    {
+      "canonical_food_id": "myfoodrepo-v2.1:white_coffee",
+      "source": "myfoodrepo_v2.1",
+      "source_class_id": 101180
+    },
+    {
+      "canonical_food_id": "myfoodrepo-v2.1:wine_red",
+      "source": "myfoodrepo_v2.1",
+      "source_class_id": 100790
+    },
+    {
+      "canonical_food_id": "myfoodrepo-v2.1:wine_white",
+      "source": "myfoodrepo_v2.1",
+      "source_class_id": 101165
+    },
+    {
+      "canonical_food_id": "myfoodrepo-v2.1:yogurt",
+      "source": "myfoodrepo_v2.1",
+      "source_class_id": 101355
+    },
+    {
+      "canonical_food_id": "myfoodrepo-v2.1:zucchini",
+      "source": "myfoodrepo_v2.1",
+      "source_class_id": 101193
+    }
+  ],
+  "status": "ready",
+  "version": "myfoodrepo-v2.1-83-supported-r1"
+}

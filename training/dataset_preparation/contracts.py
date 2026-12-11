@@ -42,9 +42,18 @@ class BBox:
         self.validate_for(width, height)
         box_width = (self.x_max - self.x_min) / width
         box_height = (self.y_max - self.y_min) / height
+        center_x = (self.x_min + self.x_max) / (2 * width)
+        center_y = (self.y_min + self.y_max) / (2 * height)
+        # Keep a tiny serialization margin for boxes touching image edges. The
+        # exporter writes a fixed number of decimals, which can otherwise round
+        # a mathematically valid edge to just outside [0, 1].
+        margin_x = min(1e-9, max(0.0, (1.0 - box_width) / 4.0))
+        margin_y = min(1e-9, max(0.0, (1.0 - box_height) / 4.0))
+        center_x = min(max(center_x, box_width / 2.0 + margin_x), 1.0 - box_width / 2.0 - margin_x)
+        center_y = min(max(center_y, box_height / 2.0 + margin_y), 1.0 - box_height / 2.0 - margin_y)
         return (
-            (self.x_min + self.x_max) / (2 * width),
-            (self.y_min + self.y_max) / (2 * height),
+            center_x,
+            center_y,
             box_width,
             box_height,
         )

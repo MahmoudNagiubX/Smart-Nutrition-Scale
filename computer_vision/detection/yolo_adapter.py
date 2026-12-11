@@ -95,6 +95,7 @@ class LocalYoloDetector:
                 offline_env = {
                     "HF_HUB_OFFLINE": "1",
                     "TRANSFORMERS_OFFLINE": "1",
+                    "YOLO_OFFLINE": "1",
                     "ULTRALYTICS_OFFLINE": "true",
                     "YOLO_AUTOINSTALL": "false",
                     "WANDB_DISABLED": "true",
@@ -103,6 +104,10 @@ class LocalYoloDetector:
                 try:
                     with patch.dict(os.environ, offline_env):
                         ultralytics = importlib.import_module("ultralytics")
+                        settings = getattr(ultralytics, "settings", None)
+                        if settings is not None:
+                            for key in ("sync", "clearml", "comet", "dvc", "mlflow", "raytune", "wandb", "tensorboard"):
+                                settings[key] = False
                         model = ultralytics.YOLO(str(self.checkpoint_path))
                         model_names = getattr(model, "names", None)
                         if isinstance(model_names, dict):

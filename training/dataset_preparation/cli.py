@@ -31,6 +31,7 @@ def _parser() -> argparse.ArgumentParser:
         if command == "export":
             child.add_argument("--output", type=Path, required=True)
             child.add_argument("--disk-budget-bytes", type=int, required=True)
+            child.add_argument("--hardlink-images", action="store_true", help="hard-link same-volume source images to avoid duplicating image bytes")
             child.add_argument("--dry-run", action="store_true", help="validate and estimate without writing output")
     foodseg = subparsers.add_parser(
         "foodseg-parquet-candidates",
@@ -175,11 +176,17 @@ def main(argv: list[str] | None = None) -> int:
             args.output.parent.resolve(strict=True)
             if len(audit.accepted) != len(result.records):
                 raise DatasetContractError("export refused: one or more records failed dataset audit")
-            estimated_bytes = estimate_yolo_export_bytes(audit.accepted, taxonomy, args.images)
+            estimated_bytes = estimate_yolo_export_bytes(
+                audit.accepted,
+                taxonomy,
+                args.images,
+                hardlink_images=args.hardlink_images,
+            )
             if estimated_bytes > args.disk_budget_bytes:
                 raise DatasetContractError(f"disk budget too small: need approximately {estimated_bytes} bytes")
             summary["estimated_export_bytes"] = estimated_bytes
             summary["output"] = str(args.output)
+            summary["image_materialization"] = "hardlink" if args.hardlink_images else "copy"
             if args.dry_run:
                 summary["export_status"] = "DRY_RUN"
             else:
@@ -189,11 +196,13 @@ def main(argv: list[str] | None = None) -> int:
                     args.images,
                     args.output,
                     disk_budget_bytes=args.disk_budget_bytes,
-                    copy_images=True,
+                    copy_images=not args.hardlink_images,
+                    hardlink_images=args.hardlink_images,
                 )
                 summary["export_status"] = "WRITTEN"
                 summary["exported_samples"] = exported.sample_count
                 summary["copied_image_bytes"] = exported.copied_bytes
+                summary["linked_image_bytes"] = exported.linked_image_bytes
                 summary["manifest_sha256"] = exported.manifest_sha256
         print(json.dumps(summary, sort_keys=True, indent=2))
         return 0

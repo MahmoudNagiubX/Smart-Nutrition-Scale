@@ -3,6 +3,8 @@ from __future__ import annotations
 from datetime import datetime, timezone
 import hashlib
 import json
+import os
+import socket
 from pathlib import Path
 from importlib import metadata
 from types import SimpleNamespace
@@ -28,6 +30,11 @@ from training.config import (
 )
 from training.evaluate import summarize_validation_result
 from training.augmentation.corruptions import corrupt_image
+from training.augmentation.camera_training import (
+    CameraPhotometricAugmentation,
+    install_camera_photometric_augmentation,
+)
+from training.class_weights import inverse_sqrt_class_weights, install_training_class_weights
 import training.train as train_module
 import training.evaluate as evaluate_module
 
@@ -154,6 +161,122 @@ def test_direct_training_runner_requires_explicit_environment_gate(tmp_path: Pat
     monkeypatch.setattr(train_module.importlib, "import_module", lambda _name: pytest.fail("training imported Ultralytics before permission gate"))
     with pytest.raises(ConfigurationError, match="SMARTNUTRI_ALLOW_TRAINING=1"):
         train_module.run_training(config)
+
+
+def test_training_run_is_explicitly_cuda0_offline_and_disables_trackers(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    config, _ = make_training_assets(tmp_path)
+    monkeypatch.setenv("SMARTNUTRI_ALLOW_TRAINING", "1")
+    captured: dict[str, object] = {}
+
+    class FakeModel:
+        def add_callback(self, event: str, callback: object) -> None:
+            captured.setdefault("callbacks", []).append((event, callback))  # type: ignore[union-attr]
+
+        def train(self, **kwargs: object) -> None:
+            captured["train_kwargs"] = kwargs
+            captured["offline"] = os.environ.get("YOLO_OFFLINE")
+            with socket.socket() as stream:
+                with pytest.raises(OSError, match="network access is blocked"):
+                    stream.connect(("127.0.0.1", 9))
+
+    ultralytics = SimpleNamespace(
+        settings={key: True for key in ("sync", "clearml", "comet", "dvc", "mlflow", "raytune", "wandb", "tensorboard")},
+        YOLO=lambda _path: FakeModel(),
+    )
+    modules = {
+        "torch": SimpleNamespace(
+            cuda=SimpleNamespace(
+                is_available=lambda: True,
+                get_device_name=lambda _index: "NVIDIA GeForce RTX 4050 Laptop GPU",
+            )
+        ),
+        "ultralytics": ultralytics,
+    }
+    monkeypatch.setattr(train_module.importlib, "import_module", modules.__getitem__)
+
+    output = train_module.run_training(config)
+
+    kwargs = captured["train_kwargs"]
+    assert output == config.output_dir
+    assert kwargs["device"] == 0  # type: ignore[index]
+    assert kwargs["workers"] == 0  # type: ignore[index]
+    assert kwargs["cache"] is False  # type: ignore[index]
+    assert kwargs["degrees"] == 5.0  # type: ignore[index]
+    assert kwargs["hsv_h"] == 0.01  # type: ignore[index]
+    assert kwargs["mosaic"] == 0.8  # type: ignore[index]
+    assert captured["callbacks"] == [
+        ("on_train_start", install_camera_photometric_augmentation),
+        ("on_train_start", install_training_class_weights),
+    ]
+    assert captured["offline"] == "1"
+    assert all(value is False for value in ultralytics.settings.values())
+
+
+def test_camera_training_corruption_preserves_box_metadata_and_clean_images() -> None:
+    image = np.zeros((20, 24, 3), dtype=np.uint8)
+    image[:, 12:] = 255
+    instances = object()
+    clean_labels = {"img": image, "instances": instances, "cls": np.array([[0]], dtype=np.float32)}
+    clean = CameraPhotometricAugmentation(seed=17, blur_probability=0.0, noise_probability=0.0)
+    assert clean(clean_labels) is clean_labels
+    assert clean_labels["img"] is image
+
+    noisy_labels = {"img": image.copy(), "instances": instances, "cls": np.array([[0]], dtype=np.float32)}
+    noisy = CameraPhotometricAugmentation(seed=17, blur_probability=0.0, noise_probability=1.0)
+    result = noisy(noisy_labels)
+    assert result["instances"] is instances
+    assert result["img"].shape == image.shape
+    assert result["img"].dtype == np.uint8
+    assert not np.array_equal(result["img"], image)
+    assert noisy.metadata()["maximum_clean_probability_before_standard_yolo_augmentations"] == 0.0
+
+
+def test_camera_training_corruption_installs_before_hsv_and_records_settings(tmp_path: Path) -> None:
+    class RandomHSV:
+        pass
+
+    pipeline: list[object] = [object(), RandomHSV(), object()]
+    trainer = SimpleNamespace(
+        train_loader=SimpleNamespace(dataset=SimpleNamespace(transforms=SimpleNamespace(transforms=pipeline))),
+        args=SimpleNamespace(seed=23),
+        save_dir=tmp_path / "run",
+    )
+    install_camera_photometric_augmentation(trainer)
+    assert isinstance(pipeline[1], CameraPhotometricAugmentation)
+    assert isinstance(pipeline[2], RandomHSV)
+    saved = json.loads((tmp_path / "run" / "camera_augmentation.json").read_text(encoding="utf-8"))
+    assert saved["version"] == "smartnutri-camera-mild-v1"
+    assert saved["seed"] == 23
+    assert saved["maximum_clean_probability_before_standard_yolo_augmentations"] == 0.9025
+
+
+def test_class_weights_are_mean_one_capped_and_ordered_by_rare_support() -> None:
+    weights = inverse_sqrt_class_weights(np.array([100, 25, 1]))
+    assert weights.mean() == pytest.approx(1.0)
+    assert weights[2] > weights[1] > weights[0]
+    assert weights.max() / weights.min() <= 3.0
+    with pytest.raises(ValueError, match="positive training support"):
+        inverse_sqrt_class_weights(np.array([4, 0, 2]))
+
+
+def test_training_installs_and_records_support_derived_class_weights(tmp_path: Path) -> None:
+    labels = [
+        {"cls": np.array([[0], [0], [0]], dtype=np.float32)},
+        {"cls": np.array([[0], [1]], dtype=np.float32)},
+        {"cls": np.array([[1]], dtype=np.float32)},
+    ]
+    trainer = SimpleNamespace(
+        train_loader=SimpleNamespace(dataset=SimpleNamespace(labels=labels)),
+        data={"names": {0: "Apple", 1: "Pear"}},
+        model=SimpleNamespace(),
+        save_dir=tmp_path / "run",
+    )
+    install_training_class_weights(trainer)
+    assert trainer.model.class_weights.shape == (2,)
+    assert trainer.model.class_weights[1] > trainer.model.class_weights[0]
+    report = json.loads((tmp_path / "run" / "class_weights.json").read_text(encoding="utf-8"))
+    assert report["class_support"]["0"]["instances"] == 4
+    assert report["class_support"]["1"]["instances"] == 2
 
 
 def test_training_config_rejects_hash_mismatch_missing_paths_and_model_names(tmp_path: Path) -> None:

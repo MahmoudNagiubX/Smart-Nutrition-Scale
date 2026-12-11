@@ -3,6 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 import hashlib
 import json
+import os
 import shutil
 from pathlib import Path, PurePosixPath
 
@@ -21,6 +22,7 @@ class ExportResult:
     output_dir: Path
     sample_count: int
     copied_bytes: int
+    linked_image_bytes: int
     manifest_sha256: str
 
 
@@ -55,8 +57,10 @@ def estimate_yolo_export_bytes(
     records: list[SampleRecord] | tuple[SampleRecord, ...],
     taxonomy: Taxonomy,
     image_root: Path,
+    *,
+    hardlink_images: bool = False,
 ) -> int:
-    """Conservative preflight estimate for a new copied-image export."""
+    """Conservative disk estimate for a new copied-image or hardlink export."""
     if not records or not taxonomy.canonical_classes:
         raise DatasetContractError("records and a nonempty taxonomy are required")
     audit = audit_dataset(records, taxonomy)
@@ -80,7 +84,7 @@ def estimate_yolo_export_bytes(
             class_id = class_ids[annotation.canonical_food_id]
             cx, cy, width, height = annotation.bbox.to_yolo(record.width, record.height)
             label_chars += len(f"{class_id} {cx:.12f} {cy:.12f} {width:.12f} {height:.12f}\n")
-        estimate += source.stat().st_size + label_chars + 512
+        estimate += (0 if hardlink_images else source.stat().st_size) + label_chars + 4096
     return estimate
 
 
@@ -92,10 +96,11 @@ def export_yolo(
     *,
     disk_budget_bytes: int,
     copy_images: bool,
+    hardlink_images: bool = False,
 ) -> ExportResult:
     """Write a deterministic, new YOLO export; never writes into the raw image root."""
-    if not copy_images:
-        raise DatasetContractError("YOLO-ready export requires explicit image copying")
+    if copy_images == hardlink_images:
+        raise DatasetContractError("select exactly one image materialization mode: copy or hardlink")
     if disk_budget_bytes <= 0:
         raise DatasetContractError("a positive disk budget is required")
     if not records:
@@ -106,6 +111,8 @@ def export_yolo(
         raise DatasetContractError("raw image root cannot be a symlink or junction")
     root = image_root.resolve(strict=True)
     parent = output_dir.parent.resolve(strict=True)
+    if hardlink_images and os.stat(root).st_dev != os.stat(parent).st_dev:
+        raise DatasetContractError("hardlink export requires raw images and output on the same filesystem")
     target = parent / output_dir.name
     if target.exists():
         raise DatasetContractError("output directory already exists")
@@ -168,6 +175,7 @@ def export_yolo(
                     "annotations_reviewed": all(annotation.reviewed for annotation in record.annotations),
                     "annotation_provenance": sorted({annotation.provenance for annotation in record.annotations}),
                     "image": (Path("images") / record.split / f"{stem}{suffix}").as_posix(),
+                    "image_materialization": "hardlink" if hardlink_images else "copy",
                     "split": record.split,
                     "sha256": record.sha256,
                     "taxonomy_version": taxonomy.version,
@@ -188,7 +196,10 @@ def export_yolo(
     yaml_text = "\n".join(yaml_lines) + "\n"
     taxonomy_text = json.dumps(taxonomy.to_dict(), ensure_ascii=False, sort_keys=True, indent=2) + "\n"
     estimated_bytes = 4096 + len(manifest_text.encode("utf-8")) + len(yaml_text.encode("utf-8")) + len(taxonomy_text.encode("utf-8"))
-    estimated_bytes += sum(source.stat().st_size + len(labels.encode("utf-8")) for _, source, _, _, labels in prepared)
+    estimated_bytes += sum(
+        (0 if hardlink_images else source.stat().st_size) + len(labels.encode("utf-8")) + 4096
+        for _, source, _, _, labels in prepared
+    )
     if estimated_bytes > disk_budget_bytes:
         raise DatasetContractError(f"disk budget too small: need approximately {estimated_bytes} bytes")
     if shutil.disk_usage(parent).free < estimated_bytes:
@@ -197,15 +208,24 @@ def export_yolo(
     for split in sorted({record.split for record, *_ in prepared}):
         (target / "images" / split).mkdir(parents=True, exist_ok=True)
         (target / "labels" / split).mkdir(parents=True, exist_ok=True)
+    copied_bytes = 0
+    linked_image_bytes = 0
     for record, source_path, stem, suffix, label_text in prepared:
-        shutil.copyfile(source_path, target / "images" / record.split / f"{stem}{suffix}")
-        (target / "labels" / record.split / f"{stem}.txt").write_text(label_text, encoding="utf-8")
+        image_target = target / "images" / record.split / f"{stem}{suffix}"
+        if hardlink_images:
+            os.link(source_path, image_target)
+            linked_image_bytes += source_path.stat().st_size
+        else:
+            shutil.copyfile(source_path, image_target)
+            copied_bytes += source_path.stat().st_size
+        (target / "labels" / record.split / f"{stem}.txt").write_text(label_text, encoding="utf-8", newline="\n")
     (target / "manifest.jsonl").write_text(manifest_text, encoding="utf-8")
     (target / "data.yaml").write_text(yaml_text, encoding="utf-8")
     (target / "taxonomy.json").write_text(taxonomy_text, encoding="utf-8")
     return ExportResult(
         output_dir=target,
         sample_count=len(prepared),
-        copied_bytes=sum(source.stat().st_size for _, source, *_ in prepared),
+        copied_bytes=copied_bytes,
+        linked_image_bytes=linked_image_bytes,
         manifest_sha256=hashlib.sha256(manifest_text.encode("utf-8")).hexdigest(),
     )

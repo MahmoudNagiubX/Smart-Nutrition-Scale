@@ -16,7 +16,7 @@ from training.dataset_preparation.contracts import (
     DatasetContractError,
     SampleRecord,
 )
-from training.dataset_preparation.export_yolo import export_yolo
+from training.dataset_preparation.export_yolo import estimate_yolo_export_bytes, export_yolo
 from training.dataset_preparation.foodseg103 import semantic_mask_candidates
 from training.dataset_preparation.myfoodrepo import read_coco
 from training.dataset_preparation.taxonomy import Taxonomy
@@ -173,6 +173,69 @@ def test_coco_reader_rejects_path_escape_and_unannotated_images(tmp_path: Path) 
     assert {item.reason for item in result.rejected} == {"unsafe_path", "no_annotations"}
 
 
+def test_coco_reader_rejects_images_with_ignored_annotations(tmp_path: Path) -> None:
+    image_root = tmp_path / "images"
+    write_image(image_root / "ignored.jpg")
+    annotation_file = tmp_path / "annotations.json"
+    annotation_file.write_text(
+        json.dumps({
+            "images": [{"id": 1, "file_name": "ignored.jpg", "width": 16, "height": 12}],
+            "annotations": [{"id": 1, "image_id": 1, "category_id": 1, "bbox": [2, 3, 8, 6], "ignore": 1}],
+        }),
+        encoding="utf-8",
+    )
+
+    result = read_coco(annotation_file, image_root, taxonomy(), source="fixture", source_version="1", split="train")
+
+    assert not result.records
+    assert result.rejected[0].reason == "ignore_region"
+
+
+def test_coco_reader_rejects_non_normalized_exif_orientation(tmp_path: Path) -> None:
+    image_root = tmp_path / "images"
+    image_path = image_root / "rotated.jpg"
+    image_path.parent.mkdir(parents=True)
+    exif = Image.Exif()
+    exif[274] = 6
+    Image.new("RGB", (16, 12), (80, 100, 120)).save(image_path, format="JPEG", exif=exif)
+    annotation_file = tmp_path / "annotations.json"
+    annotation_file.write_text(
+        json.dumps(
+            {
+                "images": [{"id": 1, "file_name": "rotated.jpg", "width": 16, "height": 12}],
+                "annotations": [{"id": 1, "image_id": 1, "category_id": 1, "bbox": [2, 3, 8, 6]}],
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    result = read_coco(annotation_file, image_root, taxonomy(), source="fixture", source_version="1", split="train")
+
+    assert not result.records
+    assert result.rejected[0].reason == "exif_orientation_requires_normalization"
+
+
+def test_coco_reader_rejects_duplicate_annotation_ids(tmp_path: Path) -> None:
+    image_root = tmp_path / "images"
+    write_image(image_root / "duplicate.jpg")
+    annotation_file = tmp_path / "annotations.json"
+    annotation_file.write_text(
+        json.dumps({
+            "images": [{"id": 1, "file_name": "duplicate.jpg", "width": 16, "height": 12}],
+            "annotations": [
+                {"id": 7, "image_id": 1, "category_id": 1, "bbox": [2, 3, 8, 6]},
+                {"id": 7, "image_id": 1, "category_id": 1, "bbox": [1, 1, 4, 4]},
+            ],
+        }),
+        encoding="utf-8",
+    )
+
+    result = read_coco(annotation_file, image_root, taxonomy(), source="fixture", source_version="1", split="train")
+
+    assert not result.records
+    assert result.rejected[0].reason == "duplicate_annotation_id"
+
+
 def test_coco_reader_requires_explicit_complete_negative_semantics(tmp_path: Path) -> None:
     image_root = tmp_path / "images"
     write_image(image_root / "empty.jpg")
@@ -279,12 +342,51 @@ def test_export_is_deterministic_budgeted_and_does_not_overwrite(tmp_path: Path)
     result2 = export_yolo([sample], taxonomy(), source_root, out2, disk_budget_bytes=100_000, copy_images=True)
     assert result1.manifest_sha256 == result2.manifest_sha256
     manifest_entry = json.loads((out1 / "manifest.jsonl").read_text(encoding="utf-8").splitlines()[0])
-    assert (out1 / manifest_entry["label_file"]).is_file()
+    exported_label = out1 / manifest_entry["label_file"]
+    assert exported_label.is_file()
+    assert hashlib.sha256(exported_label.read_bytes()).hexdigest() == manifest_entry["annotation_sha256"]
+    assert b"\r\n" not in exported_label.read_bytes()
     assert "Apple" in (out1 / "data.yaml").read_text(encoding="utf-8")
     with pytest.raises(DatasetContractError, match="disk budget"):
         export_yolo([sample], taxonomy(), source_root, tmp_path / "too-small", disk_budget_bytes=1, copy_images=True)
     with pytest.raises(DatasetContractError, match="already exists"):
         export_yolo([sample], taxonomy(), source_root, out1, disk_budget_bytes=100_000, copy_images=True)
+
+
+def test_yolo_box_serialization_keeps_edge_boxes_inside_after_rounding() -> None:
+    box = BBox(0.0, 0.0, 4.882592975208, 3.27025638784)
+    cx, cy, width, height = box.to_yolo(10, 10)
+    serialized = [float(f"{value:.12f}") for value in (cx, cy, width, height)]
+    cx, cy, width, height = serialized
+    assert cx - width / 2 >= 0
+    assert cy - height / 2 >= 0
+    assert cx + width / 2 <= 1
+    assert cy + height / 2 <= 1
+
+
+def test_export_can_hardlink_images_without_duplicate_image_storage(tmp_path: Path) -> None:
+    source_root = tmp_path / "raw"
+    image_path = source_root / "a.jpg"
+    digest = write_image(image_path)
+    sample = record("a", digest)
+    linked_export = tmp_path / "linked"
+
+    copy_estimate = estimate_yolo_export_bytes([sample], taxonomy(), source_root)
+    link_estimate = estimate_yolo_export_bytes([sample], taxonomy(), source_root, hardlink_images=True)
+    assert link_estimate < copy_estimate
+
+    result = export_yolo(
+        [sample], taxonomy(), source_root, linked_export,
+        disk_budget_bytes=link_estimate + 4096,
+        copy_images=False,
+        hardlink_images=True,
+    )
+
+    entry = json.loads((linked_export / "manifest.jsonl").read_text(encoding="utf-8").splitlines()[0])
+    exported_image = linked_export / entry["image"]
+    assert image_path.samefile(exported_image)
+    assert result.copied_bytes == 0
+    assert result.linked_image_bytes == image_path.stat().st_size
 
 
 def test_export_cli_dry_run_is_local_and_does_not_create_output(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
