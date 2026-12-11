@@ -5,6 +5,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:smartnutri_app/src/smartnutri_app.dart';
 import 'package:smartnutri_app/src/api_client.dart';
 import 'package:smartnutri_app/src/api_models.dart';
+import 'package:smartnutri_app/src/sn_artwork.dart';
+import 'package:smartnutri_app/src/sn_components.dart';
 
 Future<void> _tapVisible(WidgetTester tester, Key key) async {
   final target = find.byKey(key);
@@ -47,9 +49,10 @@ void main() {
     );
 
     expect(find.text('Your plate, understood.'), findsOneWidget);
+    expect(find.byType(SnWelcomeIllustration), findsOneWidget);
     expect(
       find.image(const AssetImage('assets/scale/scale_model_preview.png')),
-      findsOneWidget,
+      findsNothing,
     );
     await _tapVisible(tester, const ValueKey('welcome-get-started'));
     expect(find.text('Create your account'), findsOneWidget);
@@ -226,12 +229,14 @@ void main() {
       expect(api.lastSaveTimezoneName, 'America/New_York');
       expect(api.saveCount, 1);
       expect(find.text('Meal saved'), findsNothing);
+      expect(find.byType(SnSaveCheck), findsNothing);
       final firstSaveKey = api.saveCommands.single.idempotencyKey;
 
       await _tapVisible(tester, const ValueKey('save-live-meal'));
       expect(api.saveCount, 2);
       expect(api.saveCommands.last.idempotencyKey, firstSaveKey);
       expect(find.text('Meal saved'), findsOneWidget);
+      expect(find.byType(SnSaveCheck), findsOneWidget);
       expect(find.byKey(const ValueKey('save-live-meal')), findsNothing);
 
       await tester.pumpWidget(const SizedBox());
@@ -412,19 +417,19 @@ void main() {
       expect(find.text('Your plate, understood.'), findsOneWidget);
       await _tapVisible(tester, const ValueKey('open-fixture-preview'));
       expect(find.text('LOCAL PREVIEW'), findsOneWidget);
-      expect(find.text('The local service is not connected'), findsOneWidget);
+      expect(find.text('NOT CONNECTED'), findsOneWidget);
       expect(
         find.text(
-          'No camera, scale, or account data is shown in this preview.',
+          'No live device data.',
         ),
         findsOneWidget,
       );
 
       await _tapVisible(tester, const ValueKey('scan-tab'));
-      expect(find.text('Live session unavailable'), findsOneWidget);
+      expect(find.text('Connect to scan'), findsOneWidget);
       expect(
         find.text(
-          'This app build has no API connection. It has not read from a camera or scale.',
+          'A local service, camera, and scale are required.',
         ),
         findsOneWidget,
       );
@@ -454,15 +459,16 @@ void main() {
 
       await _tapVisible(tester, const ValueKey('review-fixture-meal'));
       expect(
-        find.text('Nutrition is not calculated in fixture mode.'),
+        find.text('Nutrition is not calculated in this demo.'),
         findsOneWidget,
       );
       await _tapVisible(tester, const ValueKey('save-fixture-meal'));
       expect(find.text('Fixture meal saved'), findsOneWidget);
+      expect(find.byType(SnSaveCheck), findsNothing);
 
       await _tapVisible(tester, const ValueKey('diary-tab'));
       expect(
-        find.text('Every item below is fixture data stored in memory only.'),
+        find.text('Fixture meals stay in memory only.'),
         findsOneWidget,
       );
       expect(find.text('Fixture meal 1'), findsOneWidget);
@@ -477,15 +483,14 @@ void main() {
     await tester.pumpWidget(SmartNutriApp(key: UniqueKey()));
     await _tapVisible(tester, const ValueKey('open-fixture-preview'));
     await _tapVisible(tester, const ValueKey('profile-tab'));
-    expect(find.text('Not connected by this app build'), findsOneWidget);
-    expect(find.text('No capture source configured'), findsOneWidget);
-    expect(find.text('No scale source configured'), findsOneWidget);
+    expect(find.text('Not connected'), findsOneWidget);
+    expect(find.text('Not configured'), findsNWidgets(2));
 
     await _tapVisible(tester, const ValueKey('fixture-preview-from-profile'));
     await _tapVisible(tester, const ValueKey('profile-tab'));
     await _tapVisible(tester, const ValueKey('reset-fixture-data'));
     expect(find.text('LOCAL PREVIEW'), findsOneWidget);
-    expect(find.text('No meal recorded'), findsOneWidget);
+    expect(find.text('No meals yet'), findsOneWidget);
   });
 
   testWidgets('account screens read actual API state and sign out', (
@@ -553,6 +558,7 @@ void main() {
     await _tapVisible(tester, const ValueKey('connected-profile-tab'));
     expect(find.text('Test Owner'), findsOneWidget);
     expect(find.text('owner@example.com'), findsOneWidget);
+    expect(find.byType(SnProfileSystemArt), findsOneWidget);
     for (final entry in const [
       ('goal-energy', '2000'),
       ('goal-protein', '80'),

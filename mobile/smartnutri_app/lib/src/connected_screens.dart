@@ -8,7 +8,9 @@ import 'api_client.dart';
 import 'api_models.dart';
 import 'design_tokens.dart';
 import 'food_illustrations.dart';
+import 'sn_artwork.dart';
 import 'sn_bottom_nav.dart';
+import 'sn_components.dart';
 import 'sn_plate_mark.dart';
 
 class ScaleModelPreview extends StatelessWidget {
@@ -178,30 +180,34 @@ class _SmartNutriLandingState extends State<SmartNutriLanding> {
           title: const Text('Connect to your local service'),
           content: SizedBox(
             width: 420,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                TextField(
-                  key: const ValueKey('service-endpoint'),
-                  controller: _endpointController,
-                  keyboardType: TextInputType.url,
-                  autocorrect: false,
-                  decoration: const InputDecoration(
-                    labelText: 'Service URL',
-                    hintText: 'https://your-local-service:8000',
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const SnConnectDiagram(height: 64),
+                  const SizedBox(height: SnSpace.md),
+                  TextField(
+                    key: const ValueKey('service-endpoint'),
+                    controller: _endpointController,
+                    keyboardType: TextInputType.url,
+                    autocorrect: false,
+                    decoration: const InputDecoration(
+                      labelText: 'Service URL',
+                      hintText: 'https://your-local-service:8000',
+                    ),
                   ),
-                ),
-                const SizedBox(height: 10),
-                Text(
-                  'Use HTTPS outside an explicitly enabled loopback debug test.',
-                  style: Theme.of(dialogContext).textTheme.bodySmall,
-                ),
-                if (status != null) ...[
-                  const SizedBox(height: 12),
-                  _InlineMessage(message: status!, isError: failed),
+                  const SizedBox(height: SnSpace.sm),
+                  Text(
+                    'Use HTTPS outside an explicitly enabled loopback debug test.',
+                    style: Theme.of(dialogContext).textTheme.bodySmall,
+                  ),
+                  if (status != null) ...[
+                    const SizedBox(height: SnSpace.md),
+                    _InlineMessage(message: status!, isError: failed),
+                  ],
                 ],
-              ],
+              ),
             ),
           ),
           actions: [
@@ -213,6 +219,7 @@ class _SmartNutriLandingState extends State<SmartNutriLanding> {
             ),
             FilledButton.icon(
               key: const ValueKey('test-service-connection'),
+              style: FilledButton.styleFrom(minimumSize: const Size(0, 48)),
               onPressed: testing
                   ? null
                   : () async {
@@ -305,89 +312,122 @@ class _SmartNutriLandingState extends State<SmartNutriLanding> {
         onLogout: _logout,
       );
     }
-    return switch (_page) {
-      _LandingPage.welcome => _buildWelcome(),
-      _LandingPage.signIn => _buildSignIn(),
-      _LandingPage.createAccount => _buildCreateAccount(),
-    };
+    final reduceMotion =
+        MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    return AnimatedSwitcher(
+      duration: reduceMotion ? Duration.zero : SnDuration.screen,
+      switchInCurve: SnCurve.ease,
+      switchOutCurve: SnCurve.ease,
+      child: KeyedSubtree(
+        key: ValueKey(_page),
+        child: switch (_page) {
+          _LandingPage.welcome => _buildWelcome(),
+          _LandingPage.signIn => _buildSignIn(),
+          _LandingPage.createAccount => _buildCreateAccount(),
+        },
+      ),
+    );
   }
 
   Widget _buildWelcome() => Scaffold(
-    body: SafeArea(
-      child: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 520),
-          child: ListView(
-            padding: const EdgeInsets.fromLTRB(24, 36, 24, 32),
-            children: [
-              const _BrandMark(),
-              const SizedBox(height: 30),
-              Text(
-                'Your plate, understood.',
-                style: Theme.of(context).textTheme.displaySmall,
+    body: SnEditorialBackdrop(
+      variant: SnBackdropVariant.welcome,
+      child: SafeArea(
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 540),
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(
+                SnSpace.page,
+                SnSpace.xl,
+                SnSpace.page,
+                SnSpace.xxl,
               ),
-              const SizedBox(height: 12),
-              Text(
-                'Track food with measured additions and nutrition estimates from your local SmartNutri service.',
-                style: Theme.of(context).textTheme.bodyLarge,
-              ),
-              const SizedBox(height: 24),
-              _Panel(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const ScaleModelPreview(size: 260),
-                    const SizedBox(height: 8),
-                    Text(
-                      'Measured mass. Estimated nutrition.',
-                      style: Theme.of(context).textTheme.titleLarge,
+              children: [
+                const _BrandMark(),
+                const SizedBox(height: SnSpace.lg),
+                SnResultReveal(
+                  child: SnCard(
+                    color: SnColors.warm,
+                    radius: SnRadius.hero,
+                    padding: const EdgeInsets.fromLTRB(
+                      SnSpace.page,
+                      SnSpace.xl,
+                      SnSpace.page,
+                      SnSpace.xl,
                     ),
-                    const SizedBox(height: 4),
-                    Text(
-                      'Your local service keeps account and meal data on your laptop.',
-                      style: Theme.of(context).textTheme.bodyMedium,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.center,
+                      children: [
+                        const SnWelcomeIllustration(size: 224),
+                        const SizedBox(height: SnSpace.lg),
+                        Text(
+                          'Your plate, understood.',
+                          textAlign: TextAlign.center,
+                          style: Theme.of(context).textTheme.displaySmall,
+                        ),
+                        const SizedBox(height: SnSpace.sm),
+                        Text(
+                          'Measured additions. Nutrition estimates.',
+                          textAlign: TextAlign.center,
+                          style: Theme.of(context).textTheme.bodyLarge?.copyWith(
+                            color: SnColors.secondary,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(height: SnSpace.xl),
+                SnPressScale(
+                  child: FilledButton(
+                    key: const ValueKey('welcome-get-started'),
+                    onPressed: () => setState(() {
+                      _page = _LandingPage.createAccount;
+                      _message = null;
+                    }),
+                    child: const Text('Get started'),
+                  ),
+                ),
+                const SizedBox(height: SnSpace.sm),
+                SnPressScale(
+                  child: OutlinedButton(
+                    key: const ValueKey('welcome-sign-in'),
+                    onPressed: () => setState(() {
+                      _page = _LandingPage.signIn;
+                      _message = null;
+                    }),
+                    child: const Text('Sign in'),
+                  ),
+                ),
+                const SizedBox(height: SnSpace.md),
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextButton.icon(
+                        key: const ValueKey('welcome-connection-settings'),
+                        onPressed: _openConnectionSettings,
+                        icon: const Icon(Icons.settings_ethernet_rounded, size: 18),
+                        label: const Text('Connection settings'),
+                      ),
                     ),
                   ],
                 ),
-              ),
-              const SizedBox(height: 20),
-              FilledButton(
-                key: const ValueKey('welcome-get-started'),
-                onPressed: () => setState(() {
-                  _page = _LandingPage.createAccount;
-                  _message = null;
-                }),
-                child: const Text('Get started'),
-              ),
-              const SizedBox(height: 8),
-              OutlinedButton(
-                key: const ValueKey('welcome-sign-in'),
-                onPressed: () => setState(() {
-                  _page = _LandingPage.signIn;
-                  _message = null;
-                }),
-                child: const Text('Sign in'),
-              ),
-              TextButton.icon(
-                key: const ValueKey('welcome-connection-settings'),
-                onPressed: _openConnectionSettings,
-                icon: const Icon(Icons.settings_ethernet_rounded),
-                label: const Text('Connection settings'),
-              ),
-              if (_message != null) ...[
-                const SizedBox(height: 10),
-                _InlineMessage(message: _message!, isError: _isError),
+                if (_message != null) ...[
+                  const SizedBox(height: SnSpace.sm),
+                  _InlineMessage(message: _message!, isError: _isError),
+                ],
+                const SizedBox(height: SnSpace.sm),
+                OutlinedButton.icon(
+                  key: const ValueKey('open-fixture-preview'),
+                  onPressed: _busy
+                      ? null
+                      : () => setState(() => _fixturePreview = true),
+                  icon: const Icon(Icons.science_outlined, size: 18),
+                  label: const Text('Open isolated fixture preview'),
+                ),
               ],
-              const SizedBox(height: 14),
-              OutlinedButton.icon(
-                key: const ValueKey('open-fixture-preview'),
-                onPressed: _busy
-                    ? null
-                    : () => setState(() => _fixturePreview = true),
-                icon: const Icon(Icons.science_outlined),
-                label: const Text('Open isolated fixture preview'),
-              ),
-            ],
+            ),
           ),
         ),
       ),
@@ -396,7 +436,7 @@ class _SmartNutriLandingState extends State<SmartNutriLanding> {
 
   Widget _buildSignIn() => _accountPage(
     title: 'Welcome back.',
-    description: 'Sign in to the account stored by your local service.',
+    description: 'Sign in to your local account.',
     children: [
       Form(
         key: _signInFormKey,
@@ -462,7 +502,7 @@ class _SmartNutriLandingState extends State<SmartNutriLanding> {
 
   Widget _buildCreateAccount() => _accountPage(
     title: 'Create your account',
-    description: 'Your account and meal history stay on your local service.',
+    description: 'Account and meal history stay local.',
     children: [
       Form(
         key: _createAccountFormKey,
@@ -571,41 +611,58 @@ class _SmartNutriLandingState extends State<SmartNutriLanding> {
     required String description,
     required List<Widget> children,
   }) => Scaffold(
-    body: SafeArea(
-      child: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 520),
-          child: ListView(
-            padding: const EdgeInsets.fromLTRB(24, 24, 24, 32),
-            children: [
-              TextButton.icon(
-                key: const ValueKey('back-to-welcome'),
-                onPressed: () => setState(() {
-                  _page = _LandingPage.welcome;
-                  _message = null;
-                }),
-                icon: const Icon(Icons.arrow_back_rounded),
-                label: const Text('Back'),
-                style: TextButton.styleFrom(alignment: Alignment.centerLeft),
+    body: SnEditorialBackdrop(
+      variant: SnBackdropVariant.auth,
+      child: SafeArea(
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 540),
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(
+                SnSpace.page,
+                SnSpace.lg,
+                SnSpace.page,
+                SnSpace.xxl,
               ),
-              const SizedBox(height: 8),
-              const _BrandMark(),
-              const SizedBox(height: 22),
-              Text(title, style: Theme.of(context).textTheme.headlineSmall),
-              const SizedBox(height: 8),
-              Text(description, style: Theme.of(context).textTheme.bodyMedium),
-              const SizedBox(height: 18),
-              _Panel(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: children,
+              children: [
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: TextButton.icon(
+                    key: const ValueKey('back-to-welcome'),
+                    onPressed: () => setState(() {
+                      _page = _LandingPage.welcome;
+                      _message = null;
+                    }),
+                    icon: const Icon(Icons.arrow_back_rounded, size: 18),
+                    label: const Text('Back'),
+                  ),
                 ),
-              ),
-              if (_message != null) ...[
-                const SizedBox(height: 12),
-                _InlineMessage(message: _message!, isError: _isError),
+                const SizedBox(height: SnSpace.sm),
+                const Row(
+                  children: [
+                    SnAuthHeaderArt(size: 52),
+                    SizedBox(width: SnSpace.md),
+                    Expanded(child: _BrandMark(showIcon: false)),
+                  ],
+                ),
+                const SizedBox(height: SnSpace.lg),
+                Text(title, style: Theme.of(context).textTheme.headlineSmall),
+                const SizedBox(height: SnSpace.xs),
+                Text(description, style: Theme.of(context).textTheme.bodyMedium),
+                const SizedBox(height: SnSpace.lg),
+                SnCard(
+                  padding: const EdgeInsets.all(SnSpace.page),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: children,
+                  ),
+                ),
+                if (_message != null) ...[
+                  const SizedBox(height: SnSpace.md),
+                  _InlineMessage(message: _message!, isError: _isError),
+                ],
               ],
-            ],
+            ),
           ),
         ),
       ),
@@ -676,7 +733,10 @@ class _ConnectedSmartNutriShellState extends State<ConnectedSmartNutriShell> {
     );
     return Scaffold(
       body: SafeArea(
-        child: IndexedStack(index: _selectedTab, children: retainedPages),
+        child: SnTabTransition(
+          index: _selectedTab,
+          child: IndexedStack(index: _selectedTab, children: retainedPages),
+        ),
       ),
       bottomNavigationBar: SnInsetNavigationBar(
         selectedIndex: _selectedTab,
@@ -720,9 +780,12 @@ class _ConnectedSmartNutriShellState extends State<ConnectedSmartNutriShell> {
   }
 
   void _openTrends() {
+    final reduceMotion =
+        MediaQuery.maybeDisableAnimationsOf(context) ?? false;
     Navigator.of(context).push<void>(
-      MaterialPageRoute<void>(
+      _snPageRoute(
         builder: (_) => ConnectedTrendsScreen(api: widget.api),
+        reduceMotion: reduceMotion,
       ),
     );
   }
@@ -744,85 +807,106 @@ class ConnectedTodayScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ListView(
-      key: ValueKey('connected-today-$reloadKey'),
-      padding: const EdgeInsets.fromLTRB(22, 26, 22, 28),
+    return SnEditorialBackdrop(
+      variant: SnBackdropVariant.today,
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 540),
+          child: ListView(
+            key: ValueKey('connected-today-$reloadKey'),
+            padding: const EdgeInsets.fromLTRB(
+              SnSpace.page,
+              SnSpace.xl,
+              SnSpace.page,
+              SnSpace.xxl,
+            ),
       children: [
         const _PageTitle(
           eyebrow: 'TODAY · LIVE ACCOUNT',
           title: 'A clear picture.',
-          description: 'Totals come from saved meals on your local service.',
+          description: 'Saved meals set today’s totals.',
         ),
-        const SizedBox(height: 18),
+        const SizedBox(height: SnSpace.lg),
         _ReloadFutureBuilder<(DailySummary, GoalSettings)>(
           load: () async => (await api.dailySummary(), await api.goals()),
           reloadKey: reloadKey,
           builder: (context, snapshot, retry) {
             if (snapshot.hasError) return _LoadError(onRetry: retry);
-            if (!snapshot.hasData)
+            if (!snapshot.hasData) {
               return const _LoadingPanel(label: 'Loading today’s saved meals…');
+            }
             final (daily, goals) = snapshot.data!;
             final energy = daily.energyKcal;
             final target = goals.energyKcal;
             final nutritionReady =
                 daily.mealCount > 0 && daily.nutritionComplete;
+            final hasEnergyTarget = target != null && target > 0;
             final canShowProgress =
-                nutritionReady &&
-                energy != null &&
-                target != null &&
-                target > 0;
+                nutritionReady && energy != null && hasEnergyTarget;
+            final progress = canShowProgress
+                ? (energy / target).clamp(0.0, 1.0)
+                : 0.0;
+
             return Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                _Panel(
+                SnCard(
+                  color: SnColors.warm,
+                  radius: SnRadius.hero,
+                  padding: const EdgeInsets.all(SnSpace.page),
                   child: Row(
                     children: [
-                      SizedBox.square(
-                        dimension: 106,
-                        child: Stack(
-                          alignment: Alignment.center,
-                          children: [
-                            CircularProgressIndicator(
-                              value: canShowProgress
-                                  ? (energy / target).clamp(0, 1).toDouble()
-                                  : 0,
-                              strokeWidth: 9,
-                              backgroundColor: SnColors.subtle,
-                              color: canShowProgress
-                                  ? SnColors.primary
-                                  : SnColors.border,
-                            ),
-                            if (canShowProgress)
-                              Text('${(energy / target * 100).round()}%')
-                            else
-                              const SnPlateMark(
-                                size: 34,
-                                color: SnColors.muted,
-                              ),
-                          ],
-                        ),
+                      SnPlateRing(
+                        progress: progress,
+                        hasTarget: hasEnergyTarget,
+                        size: 118,
+                        center: canShowProgress
+                            ? Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Text(
+                                    '${(energy / target * 100).round()}%',
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .titleMedium
+                                        ?.copyWith(
+                                          fontFeatures: SnText.tabular,
+                                          fontWeight: FontWeight.w800,
+                                        ),
+                                  ),
+                                  const Text(
+                                    'of goal',
+                                    style: TextStyle(
+                                      color: SnColors.muted,
+                                      fontSize: 10,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                ],
+                              )
+                            : null,
                       ),
-                      const SizedBox(width: 18),
+                      const SizedBox(width: SnSpace.lg),
                       Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             const _DataLabel(label: 'ENERGY CONSUMED'),
-                            const SizedBox(height: 7),
+                            const SizedBox(height: SnSpace.xs),
                             Text(
                               nutritionReady && energy != null
                                   ? '${_displayNumber(energy)} kcal'
                                   : '—',
-                              style: Theme.of(context).textTheme.headlineSmall,
+                              style: SnText.metric(context),
                             ),
-                            const SizedBox(height: 4),
+                            const SizedBox(height: SnSpace.xs),
                             Text(
                               target == null
                                   ? 'No personal energy goal set'
                                   : 'Daily target: ${_displayNumber(target)} kcal',
                               style: Theme.of(context).textTheme.bodyMedium,
                             ),
-                            const SizedBox(height: 4),
+                            const SizedBox(height: SnSpace.xs),
                             Text(
                               daily.mealCount == 0
                                   ? 'No saved meals today'
@@ -841,7 +925,7 @@ class ConnectedTodayScreen extends StatelessWidget {
                     ],
                   ),
                 ),
-                const SizedBox(height: 12),
+                const SizedBox(height: SnSpace.md),
                 Row(
                   children: [
                     Expanded(
@@ -850,7 +934,7 @@ class ConnectedTodayScreen extends StatelessWidget {
                         value: '${daily.mealCount}',
                       ),
                     ),
-                    const SizedBox(width: 12),
+                    const SizedBox(width: SnSpace.md),
                     Expanded(
                       child: _MetricCard(
                         label: 'MEASURED MASS',
@@ -861,39 +945,60 @@ class ConnectedTodayScreen extends StatelessWidget {
                     ),
                   ],
                 ),
-                const SizedBox(height: 12),
+                const SizedBox(height: SnSpace.md),
                 if (nutritionReady)
-                  _MacroSummary(daily: daily)
+                  _MacroSummary(daily: daily, goals: goals)
                 else
-                  _InlineMessage(
-                    message: daily.mealCount == 0
+                  SnStateBlock(
+                    icon: Icons.info_outline_rounded,
+                    tone: daily.mealCount == 0 ? SnTone.neutral : SnTone.warning,
+                    title: daily.mealCount == 0
+                        ? 'No meals logged today'
+                        : 'Incomplete nutrition',
+                    body: daily.mealCount == 0
                         ? 'Your daily summary will appear after a meal is saved.'
                         : 'Some nutrition values are unknown. Complete totals remain hidden.',
-                    isError: false,
                   ),
-                const SizedBox(height: 12),
-                FilledButton.icon(
-                  key: const ValueKey('connected-today-open-scan'),
-                  onPressed: onOpenScan,
-                  icon: const Icon(Icons.center_focus_strong_rounded),
-                  label: const Text('Open Scan'),
+                const SizedBox(height: SnSpace.lg),
+                SnPressScale(
+                  child: FilledButton.icon(
+                    key: const ValueKey('connected-today-open-scan'),
+                    onPressed: onOpenScan,
+                    icon: const Icon(Icons.center_focus_strong_rounded),
+                    label: const Text('Open Scan'),
+                  ),
                 ),
+                const SizedBox(height: SnSpace.xs),
                 Align(
                   alignment: Alignment.centerLeft,
                   child: TextButton.icon(
                     key: const ValueKey('connected-today-open-trends'),
                     onPressed: onOpenTrends,
-                    icon: const Icon(Icons.insights_outlined),
+                    icon: const Icon(Icons.insights_outlined, size: 18),
                     label: const Text('This week'),
                   ),
                 ),
-                const SizedBox(height: 12),
+                const SizedBox(height: SnSpace.md),
                 _DeviceStatusCard(api: api),
+                if (daily.mealCount == 0) ...[
+                  const SizedBox(height: SnSpace.md),
+                  const SnResultReveal(
+                    child: SnCard(
+                      color: SnColors.warm,
+                      radius: SnRadius.hero,
+                      padding: EdgeInsets.all(SnSpace.lg),
+                      child: SnTodayJournalArt(height: 148),
+                    ),
+                  ),
+                ],
               ],
             );
           },
         ),
       ],
+    ),
+    ),
+    ),
     );
   }
 }
@@ -907,9 +1012,10 @@ String _energyRemaining(double energy, double target) {
 }
 
 class _MacroSummary extends StatelessWidget {
-  const _MacroSummary({required this.daily});
+  const _MacroSummary({required this.daily, required this.goals});
 
   final DailySummary daily;
+  final GoalSettings goals;
 
   @override
   Widget build(BuildContext context) {
@@ -921,15 +1027,33 @@ class _MacroSummary extends StatelessWidget {
     return Row(
       children: [
         Expanded(
-          child: _MetricCard(label: 'PROTEIN', value: value('protein_g')),
+          child: SnMacroTile(
+            label: 'PROTEIN',
+            valueText: value('protein_g'),
+            accentColor: SnColors.protein,
+            currentValue: daily.nutrientTotals['protein_g'],
+            targetValue: goals.proteinG,
+          ),
         ),
-        const SizedBox(width: 10),
+        const SizedBox(width: SnSpace.sm),
         Expanded(
-          child: _MetricCard(label: 'CARBS', value: value('carbohydrate_g')),
+          child: SnMacroTile(
+            label: 'CARBS',
+            valueText: value('carbohydrate_g'),
+            accentColor: SnColors.carbs,
+            currentValue: daily.nutrientTotals['carbohydrate_g'],
+            targetValue: goals.carbohydrateG,
+          ),
         ),
-        const SizedBox(width: 10),
+        const SizedBox(width: SnSpace.sm),
         Expanded(
-          child: _MetricCard(label: 'FAT', value: value('fat_g')),
+          child: SnMacroTile(
+            label: 'FAT',
+            valueText: value('fat_g'),
+            accentColor: SnColors.fat,
+            currentValue: daily.nutrientTotals['fat_g'],
+            targetValue: goals.fatG,
+          ),
         ),
       ],
     );
@@ -1038,7 +1162,12 @@ class _ConnectedTrendsScreenState extends State<ConnectedTrendsScreen> {
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: const Text('This week')),
-    body: FutureBuilder<(List<DailySummary>, GoalSettings)>(
+    body: SnEditorialBackdrop(
+      variant: SnBackdropVariant.trends,
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 540),
+          child: FutureBuilder<(List<DailySummary>, GoalSettings)>(
       future: _week,
       builder: (context, snapshot) {
         if (snapshot.hasError) return _LoadError(onRetry: _reload);
@@ -1064,7 +1193,7 @@ class _ConnectedTrendsScreenState extends State<ConnectedTrendsScreen> {
             const _PageTitle(
               eyebrow: 'SAVED MEALS ONLY',
               title: 'Your week.',
-              description: 'Each day is requested in your account timezone.',
+              description: 'Days use your account timezone.',
             ),
             const SizedBox(height: 18),
             Wrap(
@@ -1160,11 +1289,22 @@ class _ConnectedTrendsScreenState extends State<ConnectedTrendsScreen> {
                     ),
                   ),
                   if (days.every((day) => day.mealCount == 0)) ...[
-                    const SizedBox(height: 8),
-                    const _InformationPanel(
-                      icon: Icons.insights_outlined,
-                      title: 'No saved meals this week',
-                      body: 'Daily totals appear here after meals are saved.',
+                    const SizedBox(height: SnSpace.lg),
+                    Column(
+                      children: [
+                        const SnEmptyPlateArt(size: 64),
+                        const SizedBox(height: SnSpace.sm),
+                        Text(
+                          'No saved meals this week',
+                          style: Theme.of(context).textTheme.titleMedium,
+                        ),
+                        const SizedBox(height: SnSpace.xs),
+                        Text(
+                          'Daily totals appear here after meals are saved.',
+                          textAlign: TextAlign.center,
+                          style: Theme.of(context).textTheme.bodyMedium,
+                        ),
+                      ],
                     ),
                   ],
                 ],
@@ -1173,6 +1313,9 @@ class _ConnectedTrendsScreenState extends State<ConnectedTrendsScreen> {
           ],
         );
       },
+    ),
+    ),
+    ),
     ),
   );
 
@@ -1788,12 +1931,22 @@ class _ConnectedScanScreenState extends State<ConnectedScanScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return FutureBuilder<ServiceHealth>(
-      future: _healthFuture,
+    return SnEditorialBackdrop(
+      variant: SnBackdropVariant.scan,
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 540),
+          child: FutureBuilder<ServiceHealth>(
+            future: _healthFuture,
       builder: (context, healthSnapshot) {
         final isFixture = healthSnapshot.data?.mode == 'fixture';
         return ListView(
-          padding: const EdgeInsets.fromLTRB(22, 26, 22, 28),
+          padding: const EdgeInsets.fromLTRB(
+            SnSpace.page,
+            SnSpace.xl,
+            SnSpace.page,
+            SnSpace.xxl,
+          ),
           children: [
             _PageTitle(
               eyebrow: isFixture
@@ -1801,36 +1954,18 @@ class _ConnectedScanScreenState extends State<ConnectedScanScreen> {
                   : 'MEAL SESSION · LIVE SERVICE',
               title: 'Add to your plate.',
               description: isFixture
-                  ? 'Explore the meal flow with labelled fixture measurements and real sourced nutrition records.'
-                  : 'Only service-confirmed weight and event state can enter a real meal.',
+                  ? 'Fixture weights; sourced nutrition.'
+                  : 'One measured addition at a time.',
             ),
-            const SizedBox(height: 18),
+            const SizedBox(height: SnSpace.lg),
             if (isFixture) ...[
-              _Panel(
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Icon(
-                      Icons.science_outlined,
-                      color: Theme.of(context).colorScheme.primary,
-                    ),
-                    const SizedBox(width: 12),
-                    const Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          _DataLabel(label: 'FIXTURE DEMO'),
-                          SizedBox(height: 5),
-                          Text(
-                            'Weight and food detections below are synthetic. No physical scale or camera is contacted.',
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
+              SnStateBlock(
+                icon: Icons.science_outlined,
+                tone: SnTone.warning,
+                title: 'FIXTURE DEMO',
+                body: 'Synthetic weights and detections. No hardware is contacted.',
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: SnSpace.md),
             ],
             if (_fixtureActionError != null) ...[
               _InlineMessage(message: _fixtureActionError!, isError: true),
@@ -1848,47 +1983,83 @@ class _ConnectedScanScreenState extends State<ConnectedScanScreen> {
                 final session = snapshot.data;
                 if (session == null) {
                   if (isFixture) {
-                    return _Panel(
+                    return SnCard(
+                      color: SnColors.warm,
+                      radius: SnRadius.hero,
+                      padding: const EdgeInsets.all(SnSpace.page),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
+                          const SnScanRigArt(height: 152),
+                          const SizedBox(height: SnSpace.md),
                           Text(
                             'No fixture meal is active.',
                             style: Theme.of(context).textTheme.titleLarge,
                           ),
-                          const SizedBox(height: 8),
+                          const SizedBox(height: SnSpace.xs),
                           const Text(
-                            'Starting this demo registers a fixture scale and creates a separate synthetic session in the fixture database.',
+                            'Registers a fixture scale and separate synthetic session.',
                           ),
-                          const SizedBox(height: 14),
-                          FilledButton.icon(
-                            key: const ValueKey('fixture-start-session'),
-                            onPressed: _fixtureBusy
-                                ? null
-                                : _startFixtureSession,
-                            icon: _fixtureBusy
-                                ? const SizedBox(
-                                    width: 18,
-                                    height: 18,
-                                    child: CircularProgressIndicator(
-                                      strokeWidth: 2,
-                                    ),
-                                  )
-                                : const Icon(Icons.play_arrow_rounded),
-                            label: Text(
-                              _fixtureBusy
-                                  ? 'Starting…'
-                                  : 'Start fixture session',
+                          const SizedBox(height: SnSpace.md),
+                          SnPressScale(
+                            child: FilledButton.icon(
+                              key: const ValueKey('fixture-start-session'),
+                              onPressed: _fixtureBusy
+                                  ? null
+                                  : _startFixtureSession,
+                              icon: _fixtureBusy
+                                  ? const SizedBox(
+                                      width: 18,
+                                      height: 18,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                      ),
+                                    )
+                                  : const Icon(Icons.play_arrow_rounded),
+                              label: Text(
+                                _fixtureBusy
+                                    ? 'Starting…'
+                                    : 'Start fixture session',
+                              ),
                             ),
                           ),
                         ],
                       ),
                     );
                   }
-                  return const _InformationPanel(
-                    icon: Icons.scale_outlined,
-                    title: 'No active meal session',
-                    body: 'A registered scale and camera source are not connected. Tare and food-entry controls stay unavailable until the backend receives validated measurements.',
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      const _InformationPanel(
+                        icon: Icons.scale_outlined,
+                        title: 'No active meal session',
+                        body: 'Tare and food entry require validated camera and scale measurements.',
+                      ),
+                      const SizedBox(height: SnSpace.lg),
+                      SnResultReveal(
+                        child: SnCard(
+                          color: SnColors.warm,
+                          radius: SnRadius.hero,
+                          padding: const EdgeInsets.fromLTRB(
+                            SnSpace.lg,
+                            SnSpace.lg,
+                            SnSpace.lg,
+                            SnSpace.md,
+                          ),
+                          child: Column(
+                            children: [
+                              const SnScanRigArt(height: 160),
+                              const SizedBox(height: SnSpace.sm),
+                              Text(
+                                'Connect your scale and camera to start a session.',
+                                textAlign: TextAlign.center,
+                                style: Theme.of(context).textTheme.bodySmall,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
                   );
                 }
                 _watchSession(session.sessionId, session.revision);
@@ -1908,28 +2079,78 @@ class _ConnectedScanScreenState extends State<ConnectedScanScreen> {
                     net > 0 &&
                     unresolved.abs() <= 0.5 &&
                     (status == 'ready' || status == 'review_required');
+                final isProcessing = const {
+                  'stabilizing',
+                  'capturing',
+                  'processing',
+                  'detecting',
+                  'validating',
+                }.contains(status);
+                final statusTone = switch (status) {
+                  'ready' || 'meal_updated' => SnTone.success,
+                  'review_required' || 'awaiting_tare' => SnTone.warning,
+                  'error' => SnTone.error,
+                  _ => SnTone.info,
+                };
                 return Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    _Panel(
+                    SnCard(
+                      color: SnColors.warm,
+                      radius: SnRadius.hero,
+                      padding: const EdgeInsets.all(SnSpace.page),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const _DataLabel(label: 'SERVICE SESSION'),
-                          const SizedBox(height: 8),
-                          Text(
-                            status.replaceAll('_', ' '),
-                            style: Theme.of(context).textTheme.titleLarge,
+                          Row(
+                            children: [
+                              const Expanded(
+                                child: _DataLabel(label: 'SERVICE SESSION'),
+                              ),
+                              SnStatusBadge(
+                                label: status.replaceAll('_', ' ').toUpperCase(),
+                                tone: statusTone,
+                              ),
+                            ],
                           ),
-                          const SizedBox(height: 8),
-                          Text(
-                            'Revision ${current.revision} · ${_displayNumber(net)} g',
-                            style: Theme.of(context).textTheme.bodyMedium,
+                          const SizedBox(height: SnSpace.md),
+                          Row(
+                            crossAxisAlignment: CrossAxisAlignment.end,
+                            children: [
+                              Expanded(
+                                child: SnWeightMetric(
+                                  label: 'MEASURED FOOD WEIGHT',
+                                  valueText: _displayNumber(net),
+                                  unit: 'g',
+                                  style: SnText.heroMetric(context),
+                                ),
+                              ),
+                              Column(
+                                crossAxisAlignment: CrossAxisAlignment.end,
+                                children: [
+                                  Text(
+                                    'Revision ${current.revision} · ${_displayNumber(net)} g',
+                                    style: Theme.of(context).textTheme.bodySmall,
+                                  ),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    '${_displayNumber(unresolved)} g unresolved',
+                                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                                      color: unresolved.abs() > 0.5
+                                          ? SnColors.warning
+                                          : SnColors.muted,
+                                      fontWeight: unresolved.abs() > 0.5
+                                          ? FontWeight.w700
+                                          : FontWeight.w500,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ],
                           ),
-                          Text(
-                            '${_displayNumber(unresolved)} g unresolved',
-                            style: Theme.of(context).textTheme.bodyMedium,
-                          ),
+                          const SizedBox(height: SnSpace.md),
+                          const Divider(height: 1, color: SnColors.border),
+                          const SizedBox(height: SnSpace.sm),
                           _StateLine(
                             label: 'Live updates',
                             state: _liveError != null
@@ -1939,17 +2160,20 @@ class _ConnectedScanScreenState extends State<ConnectedScanScreen> {
                                 : 'connecting',
                           ),
                           if (_liveError != null) ...[
-                            const SizedBox(height: 4),
+                            const SizedBox(height: SnSpace.xs),
                             Text(
                               _liveError!,
-                              style: Theme.of(context).textTheme.bodyMedium,
+                              style: Theme.of(context).textTheme.bodySmall,
                             ),
                           ],
                         ],
                       ),
                     ),
-                    const SizedBox(height: 12),
-                    _ActiveMealSummary(session: current),
+                    const SizedBox(height: SnSpace.md),
+                    _ActiveMealSummary(
+                      session: current,
+                      isProcessing: isProcessing,
+                    ),
                     const SizedBox(height: 12),
                     if (isFixture && status == 'awaiting_tare')
                       _Panel(
@@ -2045,31 +2269,40 @@ class _ConnectedScanScreenState extends State<ConnectedScanScreen> {
                         (status == 'awaiting_tare' || status == 'ready'))
                       const SizedBox(height: 12),
                     if (_savedSessionId == current.sessionId)
-                      const _InformationPanel(
-                        icon: Icons.check_circle_outline_rounded,
-                        title: 'Meal saved',
-                        body:
-                            'The local service confirmed this meal was saved.',
+                      const SnResultReveal(
+                        child: SnStateBlock(
+                          icon: Icons.check_circle_outline_rounded,
+                          iconWidget: const SnSaveCheck(size: 24),
+                          tone: SnTone.success,
+                          title: 'Meal saved',
+                          body:
+                              'The local service confirmed this meal was saved.',
+                        ),
                       )
                     else if (status == 'awaiting_tare' && !isFixture)
-                      const _InformationPanel(
+                      const SnStateBlock(
                         icon: Icons.pan_tool_alt_outlined,
+                        tone: SnTone.warning,
                         title: 'Waiting for a verified tare',
-                        body: 'The service has no validated live scale source. This app will not send a guessed zero or create a tare from a button press.',
+                        body: 'No live scale source. Tare requires a validated reading.',
                       )
                     else if (status == 'awaiting_tare')
                       const SizedBox.shrink()
                     else if (canSave)
-                      FilledButton.icon(
-                        key: const ValueKey('save-live-meal'),
-                        onPressed: _saving ? null : () => _save(current),
-                        icon: const Icon(Icons.bookmark_add_outlined),
-                        label: Text(_saving ? 'Saving…' : 'Save verified meal'),
+                      SnPressScale(
+                        child: FilledButton.icon(
+                          key: const ValueKey('save-live-meal'),
+                          onPressed: _saving ? null : () => _save(current),
+                          icon: const Icon(Icons.bookmark_add_outlined),
+                          label: Text(_saving ? 'Saving…' : 'Save verified meal'),
+                        ),
                       )
                     else
-                      const _InlineMessage(
-                        message: 'The current revision still needs a valid review or has unresolved mass. The service will decide whether saving is allowed.',
-                        isError: false,
+                      const SnStateBlock(
+                        icon: Icons.rate_review_outlined,
+                        tone: SnTone.warning,
+                        title: 'Review required',
+                        body: 'Resolve unassigned mass and pending events.',
                       ),
                     const SizedBox(height: 12),
                     _ReloadFutureBuilder<List<MealEvent>>(
@@ -2087,7 +2320,7 @@ class _ConnectedScanScreenState extends State<ConnectedScanScreen> {
                             return const _InformationPanel(
                               icon: Icons.event_note_outlined,
                               title: 'No confirmed food events yet',
-                              body: 'This session has no saved detection and weight events to review.',
+                              body: 'No detection or weight events to review.',
                             );
                           }
                         }
@@ -2100,7 +2333,7 @@ class _ConnectedScanScreenState extends State<ConnectedScanScreen> {
                           return const _InformationPanel(
                             icon: Icons.event_note_outlined,
                             title: 'No confirmed food events yet',
-                            body: 'This session has no saved detection and weight events to review.',
+                            body: 'No detection or weight events to review.',
                           );
                         }
                         final displayedEvents = byId.values.toList()
@@ -2200,14 +2433,21 @@ class _ConnectedScanScreenState extends State<ConnectedScanScreen> {
           ],
         );
       },
+    ),
+    ),
+    ),
     );
   }
 }
 
 class _ActiveMealSummary extends StatelessWidget {
-  const _ActiveMealSummary({required this.session});
+  const _ActiveMealSummary({
+    required this.session,
+    required this.isProcessing,
+  });
 
   final MealSessionSnapshot session;
+  final bool isProcessing;
 
   @override
   Widget build(BuildContext context) {
@@ -2218,20 +2458,27 @@ class _ActiveMealSummary extends StatelessWidget {
         : {for (final entry in ingredients) entry.key: entry.value.massG};
     final massEntries = massByFood.entries.toList(growable: false)
       ..sort((left, right) => left.key.compareTo(right.key));
-    return _Panel(
+    return SnCard(
+      padding: const EdgeInsets.all(SnSpace.page),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           const _DataLabel(label: 'MEASURED INGREDIENTS'),
-          const SizedBox(height: 10),
-          Center(child: SnFoodPlate(ingredients: massByFood, size: 232)),
-          const SizedBox(height: 4),
+          const SizedBox(height: SnSpace.md),
+          Center(
+            child: SnScanHalo(
+              active: isProcessing,
+              size: 244,
+              child: SnFoodPlate(ingredients: massByFood, size: 224),
+            ),
+          ),
+          const SizedBox(height: SnSpace.xs),
           Text(
             'Illustrative placement only; the scale provides the grams.',
             textAlign: TextAlign.center,
             style: Theme.of(context).textTheme.bodySmall,
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: SnSpace.md),
           if (massByFood.isEmpty)
             Text(
               'No confirmed food additions yet.',
@@ -2244,11 +2491,11 @@ class _ActiveMealSummary extends StatelessWidget {
               final energy = ingredient?.energyKcal;
               final provenance = ingredient?.sourceRecordId;
               return Padding(
-                padding: const EdgeInsets.symmetric(vertical: 5),
+                padding: const EdgeInsets.symmetric(vertical: 6),
                 child: Row(
                   children: [
                     SnFoodVector(foodId: entry.key, size: 42),
-                    const SizedBox(width: 10),
+                    const SizedBox(width: SnSpace.md),
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
@@ -2257,42 +2504,40 @@ class _ActiveMealSummary extends StatelessWidget {
                             foodDisplayName(entry.key),
                             style: Theme.of(context).textTheme.titleSmall,
                           ),
-                          if (foodIllustrationFor(entry.key) != null)
-                            Text(
-                              entry.key,
-                              style: Theme.of(context).textTheme.bodySmall,
-                            ),
                           Text(
-                            energy == null
-                                ? 'Energy unavailable'
-                                : 'Estimated ${_displayNumber(energy)} kcal',
+                            [
+                              if (energy == null)
+                                'Energy unavailable'
+                              else
+                                'Estimated ${_displayNumber(energy)} kcal',
+                              if (provenance != null) provenance,
+                            ].join(' · '),
                             style: Theme.of(context).textTheme.bodySmall,
                           ),
-                          if (provenance != null)
-                            Text(
-                              'Record $provenance',
-                              style: Theme.of(context).textTheme.bodySmall,
-                            ),
                         ],
                       ),
                     ),
                     Text(
                       '${_displayNumber(entry.value)} g',
-                      style: Theme.of(context).textTheme.titleSmall,
+                      style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                        fontFeatures: SnText.tabular,
+                      ),
                     ),
                   ],
                 ),
               );
             }),
-          const SizedBox(height: 10),
+          const SizedBox(height: SnSpace.md),
           if (session.nutritionComplete)
             _SessionNutritionSummary(session: session)
           else if (massByFood.isNotEmpty)
-            _InlineMessage(
-              message: session.unresolvedMassG.abs() > 0.0005
-                  ? 'Complete nutrition totals stay hidden while mass is unresolved.'
-                  : 'Complete nutrition totals are unavailable from the current verified records.',
-              isError: false,
+            SnStateBlock(
+              icon: Icons.info_outline_rounded,
+              tone: SnTone.warning,
+              title: 'Incomplete nutrition',
+              body: session.unresolvedMassG.abs() > 0.0005
+                  ? 'Totals stay hidden until mass is assigned.'
+                  : 'Verified records do not cover every nutrient.',
             ),
         ],
       ),
@@ -2516,31 +2761,56 @@ class ConnectedDiaryScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ListView(
-      key: ValueKey('connected-diary-$reloadKey'),
-      padding: const EdgeInsets.fromLTRB(22, 26, 22, 28),
+    return SnEditorialBackdrop(
+      variant: SnBackdropVariant.diary,
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 540),
+          child: ListView(
+            key: ValueKey('connected-diary-$reloadKey'),
+      padding: const EdgeInsets.fromLTRB(
+        SnSpace.page,
+        SnSpace.xl,
+        SnSpace.page,
+        SnSpace.xxl,
+      ),
       children: [
         const _PageTitle(
           eyebrow: 'SAVED MEALS',
           title: 'Your diary.',
-          description: 'Only meals persisted by your account are listed here.',
+          description: 'Saved meals only.',
         ),
-        const SizedBox(height: 18),
+        const SizedBox(height: SnSpace.lg),
         _ReloadFutureBuilder<List<SavedMeal>>(
           load: () => api.history(),
           reloadKey: reloadKey,
           builder: (context, snapshot, retry) {
             if (snapshot.hasError) return _LoadError(onRetry: retry);
-            if (!snapshot.hasData)
+            if (!snapshot.hasData) {
               return const _LoadingPanel(label: 'Loading your diary…');
+            }
             final meals = snapshot.data!
                 .where((meal) => !meal.isDeleted)
                 .toList(growable: false);
             if (meals.isEmpty) {
-              return const _InformationPanel(
-                icon: Icons.menu_book_outlined,
-                title: 'No saved meals yet',
-                body: 'When a verified session is saved by the service, its measured mass and available nutrition appear here.',
+              return SnCard(
+                padding: const EdgeInsets.all(SnSpace.xl),
+                child: Column(
+                  children: [
+                    const SnEmptyPlateArt(size: 76),
+                    const SizedBox(height: SnSpace.md),
+                    Text(
+                      'No saved meals yet',
+                      style: Theme.of(context).textTheme.titleLarge,
+                    ),
+                    const SizedBox(height: SnSpace.xs),
+                    Text(
+                      'Saved meals and available nutrition appear here.',
+                      textAlign: TextAlign.center,
+                      style: Theme.of(context).textTheme.bodyMedium,
+                    ),
+                  ],
+                ),
               );
             }
             return Column(
@@ -2557,6 +2827,9 @@ class ConnectedDiaryScreen extends StatelessWidget {
           },
         ),
       ],
+    ),
+    ),
+    ),
     );
   }
 }
@@ -2576,13 +2849,16 @@ class _MealHistoryCard extends StatelessWidget {
     try {
       final detail = await api.meal(meal.mealId);
       if (!context.mounted) return;
+      final reduceMotion =
+          MediaQuery.maybeDisableAnimationsOf(context) ?? false;
       final changed = await Navigator.of(context).push<bool>(
-        MaterialPageRoute<bool>(
+        _snPageRoute<bool>(
           builder: (context) => _SavedMealDetailScreen(
             api: api,
             initialMeal: detail,
             onChanged: onChanged,
           ),
+          reduceMotion: reduceMotion,
         ),
       );
       if (changed == true) onChanged();
@@ -3298,68 +3574,117 @@ class ConnectedProfileScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(22, 26, 22, 28),
+    final initialsSource =
+        (user.displayName != null && user.displayName!.trim().isNotEmpty)
+        ? user.displayName!.trim()
+        : user.email;
+    final initials = initialsSource.isNotEmpty
+        ? initialsSource[0].toUpperCase()
+        : 'S';
+    return SnEditorialBackdrop(
+      variant: SnBackdropVariant.profile,
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 540),
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(
+              SnSpace.page,
+              SnSpace.xl,
+              SnSpace.page,
+              SnSpace.xxl,
+            ),
       children: [
         const _PageTitle(
           eyebrow: 'ACCOUNT & DEVICES',
           title: 'Your system.',
-          description: 'Connection states are reported by the local service.',
+          description: 'Local service and device status.',
         ),
-        const SizedBox(height: 18),
-        _Panel(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+        const SizedBox(height: SnSpace.lg),
+        const SnResultReveal(
+          child: SnCard(
+            color: SnColors.warm,
+            radius: SnRadius.hero,
+            padding: EdgeInsets.all(SnSpace.lg),
+            child: SnProfileSystemArt(height: 120),
+          ),
+        ),
+        const SizedBox(height: SnSpace.md),
+        SnCard(
+          padding: const EdgeInsets.all(SnSpace.page),
+          child: Row(
             children: [
-              const _DataLabel(label: 'SIGNED IN'),
-              const SizedBox(height: 6),
-              if (user.displayName != null && user.displayName!.isNotEmpty) ...[
-                Text(
-                  user.displayName!,
-                  style: Theme.of(context).textTheme.titleLarge,
+              CircleAvatar(
+                radius: 26,
+                backgroundColor: SnColors.soft,
+                foregroundColor: SnColors.pressed,
+                child: Text(
+                  initials,
+                  style: const TextStyle(
+                    fontSize: 20,
+                    fontWeight: FontWeight.w800,
+                  ),
                 ),
-                const SizedBox(height: 2),
-              ],
-              Text(
-                user.email,
-                style: user.displayName == null
-                    ? Theme.of(context).textTheme.titleLarge
-                    : Theme.of(context).textTheme.bodyMedium,
+              ),
+              const SizedBox(width: SnSpace.lg),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const _DataLabel(label: 'SIGNED IN'),
+                    const SizedBox(height: 4),
+                    if (user.displayName != null &&
+                        user.displayName!.isNotEmpty) ...[
+                      Text(
+                        user.displayName!,
+                        style: Theme.of(context).textTheme.titleLarge,
+                      ),
+                      const SizedBox(height: 2),
+                    ],
+                    Text(
+                      user.email,
+                      style: user.displayName == null
+                          ? Theme.of(context).textTheme.titleLarge
+                          : Theme.of(context).textTheme.bodyMedium,
+                    ),
+                  ],
+                ),
               ),
             ],
           ),
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: SnSpace.md),
         _ReloadFutureBuilder<List<Object>>(
           load: () =>
               Future.wait<Object>([api.health(), api.devices(), api.goals()]),
           reloadKey: reloadKey,
           builder: (context, snapshot, retry) {
             if (snapshot.hasError) return _LoadError(onRetry: retry);
-            if (!snapshot.hasData)
+            if (!snapshot.hasData) {
               return const _LoadingPanel(label: 'Checking local devices…');
+            }
             final health = snapshot.data![0] as ServiceHealth;
             final devices = snapshot.data![1] as List<DeviceState>;
             final goals = snapshot.data![2] as GoalSettings;
             return Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                _Panel(
+                SnCard(
+                  padding: const EdgeInsets.all(SnSpace.page),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const ScaleModelPreview(size: 190),
-                      const SizedBox(height: 8),
+                      const ScaleModelPreview(size: 150),
+                      const SizedBox(height: SnSpace.sm),
                       Text(
                         'Local hardware',
                         style: Theme.of(context).textTheme.titleLarge,
                       ),
-                      const SizedBox(height: 12),
+                      const SizedBox(height: SnSpace.md),
                       _StateLine(label: 'API', state: health.api),
                       _StateLine(label: 'Camera', state: health.camera),
                       _StateLine(label: 'Scale', state: health.scale),
                       _StateLine(label: 'Model', state: health.detector),
-                      const SizedBox(height: 8),
+                      const SizedBox(height: SnSpace.sm),
                       Text(
                         devices.isEmpty
                             ? 'No device is registered to this account.'
@@ -3373,20 +3698,27 @@ class ConnectedProfileScreen extends StatelessWidget {
                     ],
                   ),
                 ),
-                const SizedBox(height: 12),
+                const SizedBox(height: SnSpace.md),
                 _GoalsForm(api: api, goals: goals, onUpdated: onUpdated),
               ],
             );
           },
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: SnSpace.lg),
         OutlinedButton.icon(
           key: const ValueKey('connected-logout'),
+          style: OutlinedButton.styleFrom(
+            foregroundColor: SnColors.error,
+            side: const BorderSide(color: SnColors.error, width: 1.4),
+          ),
           onPressed: onLogout,
           icon: const Icon(Icons.logout_rounded),
           label: const Text('Sign out'),
         ),
       ],
+    ),
+    ),
+    ),
     );
   }
 }
@@ -3533,18 +3865,22 @@ class _GoalsFormState extends State<_GoalsForm> {
 }
 
 class _BrandMark extends StatelessWidget {
-  const _BrandMark();
+  const _BrandMark({this.showIcon = true});
+
+  final bool showIcon;
 
   @override
   Widget build(BuildContext context) {
     return Row(
       children: [
-        const SnPlateMark(size: 32),
-        const SizedBox(width: 12),
+        if (showIcon) ...[
+          const SnPlateMark(size: 32),
+          const SizedBox(width: 12),
+        ],
         Text(
           'SMARTNUTRI',
           style: Theme.of(context).textTheme.titleMedium
-              ?.copyWith(letterSpacing: 1.2),
+              ?.copyWith(letterSpacing: 1.4, fontWeight: FontWeight.w800),
         ),
       ],
     );
@@ -3572,7 +3908,7 @@ class _PageTitle extends StatelessWidget {
             ?.copyWith(color: SnColors.pressed, letterSpacing: 1),
       ),
       const SizedBox(height: 7),
-      Text(title, style: Theme.of(context).textTheme.displaySmall),
+      Text(title, style: Theme.of(context).textTheme.headlineSmall),
       const SizedBox(height: 7),
       Text(description, style: Theme.of(context).textTheme.bodyMedium),
     ],
@@ -3709,7 +4045,7 @@ class _LoadError extends StatelessWidget {
       const _InformationPanel(
         icon: Icons.cloud_off_outlined,
         title: 'Service unavailable',
-        body: 'Could not load this account data. Check the local service connection and try again.',
+        body: 'Could not load account data. Check your local service.',
       ),
       const SizedBox(height: 8),
       OutlinedButton(onPressed: onRetry, child: const Text('Retry')),
@@ -3832,4 +4168,29 @@ double _asDouble(Object? value) {
   if (value is num) return value.toDouble();
   if (value is String) return double.tryParse(value) ?? 0;
   return 0;
+}
+
+PageRoute<T> _snPageRoute<T>({
+  required WidgetBuilder builder,
+  required bool reduceMotion,
+}) {
+  return PageRouteBuilder<T>(
+    transitionDuration: reduceMotion ? Duration.zero : SnDuration.screen,
+    reverseTransitionDuration: reduceMotion ? Duration.zero : SnDuration.screen,
+    pageBuilder: (context, _, _) => builder(context),
+    transitionsBuilder: (context, animation, _, child) {
+      if (reduceMotion) return child;
+      final curved = CurvedAnimation(parent: animation, curve: SnCurve.ease);
+      return FadeTransition(
+        opacity: curved,
+        child: SlideTransition(
+          position: Tween<Offset>(
+            begin: const Offset(0.04, 0),
+            end: Offset.zero,
+          ).animate(curved),
+          child: child,
+        ),
+      );
+    },
+  );
 }

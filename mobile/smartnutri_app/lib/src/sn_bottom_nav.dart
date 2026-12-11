@@ -18,12 +18,19 @@ class SnInsetNavigationBar extends StatelessWidget {
   Widget build(BuildContext context) => SafeArea(
     top: false,
     child: Padding(
-      padding: const EdgeInsets.fromLTRB(20, 8, 20, 10),
+      padding: const EdgeInsets.fromLTRB(SnSpace.page, SnSpace.sm, SnSpace.page, SnSpace.md),
       child: Container(
         decoration: BoxDecoration(
           color: SnColors.canvas,
           borderRadius: BorderRadius.circular(SnRadius.pill),
           border: Border.all(color: SnColors.border),
+          boxShadow: [
+            BoxShadow(
+              color: SnColors.ink.withValues(alpha: 0.06),
+              blurRadius: 18,
+              offset: const Offset(0, 6),
+            ),
+          ],
         ),
         clipBehavior: Clip.antiAlias,
         child: NavigationBar(

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'design_tokens.dart';
+import 'sn_artwork.dart';
 
 class FoodIllustrationDefinition {
   const FoodIllustrationDefinition({
@@ -233,45 +234,56 @@ class SnFoodPlate extends StatelessWidget {
               painter: const _PlateSurfacePainter(),
             ),
             if (shown.isEmpty)
-              Icon(
-                Icons.restaurant_outlined,
-                color: SnColors.muted,
-                size: size * 0.2,
-              )
+              SnEmptyPlateArt(size: size * 0.36)
             else
               SizedBox(
                 width: size * 0.72,
                 height: size * 0.72,
-                child: Wrap(
-                  alignment: WrapAlignment.center,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  spacing: size >= 180 ? 4 : 2,
-                  runSpacing: size >= 180 ? 4 : 2,
-                  children: [
-                    for (final entry in shown)
-                      Tooltip(
-                        message:
-                            '${foodDisplayName(entry.key)} · ${entry.value.toStringAsFixed(1)} g',
-                        child: SnFoodVector(
-                          key: ValueKey('plate-food-${entry.key}'),
-                          foodId: entry.key,
-                          size: iconSize,
-                        ),
-                      ),
-                    if (foods.length > shown.length)
-                      SizedBox.square(
-                        dimension: iconSize,
-                        child: DecoratedBox(
-                          decoration: const BoxDecoration(
-                            color: SnColors.soft,
-                            shape: BoxShape.circle,
-                          ),
-                          child: Center(
-                            child: Text('+${foods.length - shown.length}'),
+                child: AnimatedSwitcher(
+                  duration: (MediaQuery.maybeDisableAnimationsOf(context) ?? false)
+                      ? Duration.zero
+                      : SnDuration.tab,
+                  switchInCurve: SnCurve.ease,
+                  switchOutCurve: SnCurve.ease,
+                  child: Wrap(
+                    key: ValueKey(shown.map((e) => e.key).join(',')),
+                    alignment: WrapAlignment.center,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: size >= 180 ? 6 : 3,
+                    runSpacing: size >= 180 ? 6 : 3,
+                    children: [
+                      for (final entry in shown)
+                        Tooltip(
+                          message:
+                              '${foodDisplayName(entry.key)} · ${entry.value.toStringAsFixed(1)} g',
+                          child: SnFoodVector(
+                            key: ValueKey('plate-food-${entry.key}'),
+                            foodId: entry.key,
+                            size: iconSize,
                           ),
                         ),
-                      ),
-                  ],
+                      if (foods.length > shown.length)
+                        SizedBox.square(
+                          dimension: iconSize,
+                          child: DecoratedBox(
+                            decoration: const BoxDecoration(
+                              color: SnColors.soft,
+                              shape: BoxShape.circle,
+                            ),
+                            child: Center(
+                              child: Text(
+                                '+${foods.length - shown.length}',
+                                style: const TextStyle(
+                                  color: SnColors.pressed,
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
                 ),
               ),
           ],
@@ -288,11 +300,11 @@ class _PlateSurfacePainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final center = Offset(size.width / 2, size.height / 2);
     final scale = size.shortestSide / 232;
-    canvas.drawCircle(center, 108 * scale, Paint()..color = SnColors.subtle);
+    canvas.drawCircle(center, 110 * scale, Paint()..color = SnColors.cream.withValues(alpha: 0.45));
     canvas.drawCircle(center, 104 * scale, Paint()..color = SnColors.canvas);
     canvas.drawCircle(
       center,
-      96 * scale,
+      104 * scale,
       Paint()
         ..color = SnColors.border
         ..style = PaintingStyle.stroke
@@ -300,11 +312,11 @@ class _PlateSurfacePainter extends CustomPainter {
     );
     canvas.drawCircle(
       center,
-      83 * scale,
+      86 * scale,
       Paint()
-        ..color = SnColors.border
+        ..color = SnColors.soft
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 1 * scale,
+        ..strokeWidth = 1.2 * scale,
     );
   }
 
