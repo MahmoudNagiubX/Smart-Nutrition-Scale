@@ -31,6 +31,10 @@ void main() {
     );
 
     expect(find.text('Your plate, understood.'), findsOneWidget);
+    expect(
+      find.image(const AssetImage('assets/scale/scale_model_preview.png')),
+      findsOneWidget,
+    );
     await _tapVisible(tester, const ValueKey('welcome-get-started'));
     expect(find.text('Create your account'), findsOneWidget);
 

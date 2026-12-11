@@ -22,7 +22,12 @@ Updated: 2026-12-11
 - Added a backend-owned v1 manifest verifier with owner-pinned manifest/taxonomy digests, trusted-root and no-link path checks, content-addressed read-only checkpoint checks, exact runtime matching, ordered class mapping, preprocessing/threshold/evaluation metadata, and a separate explicit idle-load approval boundary.
 - Production API health now reports `model_not_ready`; isolated fixture mode reports `not_configured`. Connection settings and the connected profile display model readiness.
 - Added the handoff contract at `docs/architecture/model-handoff-contract.md`.
-- The owner-provided scale CAD source is `C:\Users\mahmo\Downloads\SmartNutri_Marina_Scaled.f3d`. Its archive metadata was inspected without changing the source. A preview extraction attempt stopped because its ZIP compression method was unsupported; no image was exported.
+- The owner-provided scale CAD source is `C:\Users\mahmo\Downloads\SmartNutri_Marina_Scaled.f3d`. Its embedded 1024x1024 preview was extracted with the existing local PyArrow Zstandard decoder, ZIP size/CRC verified, and exported as a pixel-identical PNG with EXIF metadata removed. The original F3D remains untouched. The preview is used in Welcome and connected hardware status; it is the archive preview, not a new Fusion render.
+
+## Completed batch: scale preview asset
+
+- Added the sanitized embedded preview at `mobile/smartnutri_app/assets/scale/scale_model_preview.png` and displayed it on Welcome and the connected hardware panel. The retained extraction copy is under ignored app-worktree output storage.
+- Flutter widget tests verify the asset resolves. This does not establish a fresh CAD render, physical scale appearance, or comparison to the unavailable design archive.
 
 ## Verification
 
@@ -34,7 +39,7 @@ Updated: 2026-12-11
 
 ## Remaining evidence gates
 
-- Visual comparison against the supplied design artboards was not verified; the browser inspection attempt could not produce a usable screenshot. The F3D is confirmed as the scale source, but no render has yet been exported for Flutter.
+- Visual comparison against the supplied design artboards was not verified; the design archive is absent from the app worktree and the browser inspection attempt could not produce a usable screenshot. The F3D's embedded preview is now included in Flutter; a fresh Fusion render and physical device visual validation remain unverified.
 - Android APK build/install and phone UI validation are not verified; no Android device was available in the inspected device list.
 - The manifest gate is implemented, but no trusted published food model is configured or loaded; no inference was run.
 - This batch does not complete S04-S15, API source lifecycle integration, physical camera/scale operation, or end-to-end food logging. These remain follow-up work and require their own evidence.

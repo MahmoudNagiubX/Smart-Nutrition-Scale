@@ -5,6 +5,27 @@ import 'package:flutter/material.dart';
 import 'api_client.dart';
 import 'api_models.dart';
 
+class ScaleModelPreview extends StatelessWidget {
+  const ScaleModelPreview({required this.size, super.key});
+
+  final double size;
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    height: size,
+    width: double.infinity,
+    child: Center(
+      child: Image.asset(
+        'assets/scale/scale_model_preview.png',
+        width: size,
+        height: size,
+        fit: BoxFit.contain,
+        semanticLabel: '3D preview of the SmartNutri scale assembly',
+      ),
+    ),
+  );
+}
+
 class SmartNutriLanding extends StatefulWidget {
   const SmartNutriLanding({
     required this.api,
@@ -306,37 +327,19 @@ class _SmartNutriLandingState extends State<SmartNutriLanding> {
               ),
               const SizedBox(height: 24),
               _Panel(
-                child: Row(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Container(
-                      width: 76,
-                      height: 76,
-                      decoration: const BoxDecoration(
-                        color: Color(0xFFFCEBDC),
-                        shape: BoxShape.circle,
-                      ),
-                      child: const Icon(
-                        Icons.scale_outlined,
-                        size: 42,
-                        color: Color(0xFFC71932),
-                      ),
+                    const ScaleModelPreview(size: 260),
+                    const SizedBox(height: 8),
+                    Text(
+                      'Measured mass. Estimated nutrition.',
+                      style: Theme.of(context).textTheme.titleLarge,
                     ),
-                    const SizedBox(width: 16),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Measured mass.\nEstimated nutrition.',
-                            style: Theme.of(context).textTheme.titleLarge,
-                          ),
-                          const SizedBox(height: 4),
-                          Text(
-                            'Your local service keeps account and meal data on your laptop.',
-                            style: Theme.of(context).textTheme.bodyMedium,
-                          ),
-                        ],
-                      ),
+                    const SizedBox(height: 4),
+                    Text(
+                      'Your local service keeps account and meal data on your laptop.',
+                      style: Theme.of(context).textTheme.bodyMedium,
                     ),
                   ],
                 ),
@@ -1148,6 +1151,8 @@ class ConnectedProfileScreen extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
+                      const ScaleModelPreview(size: 190),
+                      const SizedBox(height: 8),
                       Text(
                         'Local hardware',
                         style: Theme.of(context).textTheme.titleLarge,
