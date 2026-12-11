@@ -34,6 +34,7 @@ from backend.meals.contracts import (
     identifier,
     milligrams_to_grams,
 )
+from backend.nutrition.usda_catalog import usda_food_metadata
 from backend.nutrition.records import decode_nutrients, encode_nutrients, nutrient_totals, record_payload
 from backend.sensor_fusion.consensus import attribute_food_id
 
@@ -328,8 +329,21 @@ class MealService:
         if not isinstance(evidence_verified, bool):
             raise DomainValidationError("evidence_verified must be boolean")
         if self.source_mode == "fixture":
-            if record.source != "fixture" or not record.verified or not (record.source_record_id or "").startswith("fixture:"):
-                raise DomainValidationError("fixture nutrition must use explicit fixture provenance")
+            fixture_record = (
+                record.source == "fixture"
+                and record.verified
+                and (record.source_record_id or "").startswith("fixture:")
+            )
+            sourced_reference = (
+                record.source == "USDA FoodData Central"
+                and record.verified
+                and evidence_verified
+                and (record.source_record_id or "").startswith("FDC:")
+            )
+            if not (fixture_record or sourced_reference):
+                raise DomainValidationError(
+                    "fixture nutrition must use explicit fixture provenance or a verified local USDA record"
+                )
         else:
             if not evidence_verified or not record.verified or not record.source_record_id:
                 raise DomainValidationError("production nutrition requires verified source, record ID and version")
@@ -1255,16 +1269,18 @@ class MealService:
                 "AND lower(n.food_id) LIKE ? ORDER BY n.food_id LIMIT ?",
                 (self.source_mode, self.source_mode, pattern, limit),
             ).fetchall()
-        return tuple(
-            {
+        items = []
+        for row in rows:
+            item = {
                 "food_id": row["food_id"],
                 "nutrition_version": row["version"],
                 "source": row["source"],
                 "source_record_id": row["source_record_id"],
                 "nutrients_per_100g": decode_nutrients(row["nutrients_json"]),
             }
-            for row in rows
-        )
+            item.update(usda_food_metadata(row["food_id"], row["version"]) or {})
+            items.append(item)
+        return tuple(items)
 
     def saved_meal(self, user_id: str, meal_id: str) -> SavedMeal:
         user_id = identifier(user_id, "user_id")

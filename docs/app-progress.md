@@ -67,6 +67,14 @@ Updated: 2026-12-11
 - Focused backend tests passed: 35 tests across meal service and API. Flutter tests passed: 18 total; `flutter analyze --no-pub` reported no issues (142.1 s). No package restore, dependency change, download, detector load, camera/scale operation, or APK build occurred in this batch.
 - This is a code-level interface update; production nutrition records remain unconfigured, and visual comparison against the supplied design archive and physical/mobile device validation remain unverified.
 
+## Completed batch: USDA SR Legacy catalog foundation
+
+- The owner-approved USDA SR Legacy CSV ZIP was downloaded once from the official FoodData Central source: 6,074,592 bytes, SHA-256 `B80817294B8850530AAEDF2E515C02593B1824F763A0FF356E5C2081643E6FD0`. The ignored archive remains at `outputs/nutrition-source/FoodData_Central_sr_legacy_food_csv_2018-04.zip`; no raw archive or extracted tables are committed.
+- Added a digest-pinned, offline curated package with exact FDC IDs, source descriptions, nutrient IDs/units/values, preparation and edible-portion assumptions. The verifier checked its 12 selected rows against the downloaded archive and its CRCs. Runtime code makes no network requests.
+- Twelve of the 19 current illustration candidate IDs have provisional exact-record mappings. Seven ambiguous candidates remain unmapped with reasons: generic apple, chicken, fried potato, mixed nuts, dark chocolate, plain biscuit and potato chips. This is not detector/taxonomy coverage. Peel, shell, stems, cooking additions and other edible-mass assumptions are explicit.
+- Added an idempotent importer through the existing meal service and returned source description/preparation metadata in catalog responses. Verified USDA records can be used in an explicitly isolated fixture database. Production import rejects provisional mappings and still requires a reviewed taxonomy; no production database was modified.
+- Focused backend verification: 40 tests passed across `test_usda_catalog.py`, `test_meal_service.py` and `test_api.py`, with one existing Starlette/httpx deprecation warning. The archive verifier passed for all 12 curated records. The arithmetic check uses a synthetic 52 kcal/100 g record at 150 g = 78 kcal.
+
 ## Verification
 
 - Python: 112 backend, acquisition and preprocessing tests passed; one existing Starlette/httpx deprecation warning. The manifest-specific rerun passed 14 tests after the full suite.
@@ -74,6 +82,7 @@ Updated: 2026-12-11
 - Python dependency check: `pip check` reported no broken requirements.
 - Flutter: all 18 app/client tests passed with `flutter test --no-pub`, including typed session nutrition parsing, vector lookup/fallback, idempotent review retry, and negative-removal bounds. Latest `flutter analyze --no-pub` reported no issues (142.1 s).
 - Active-session snapshot/API nutrition checks: 35 focused backend tests passed across `tests/backend/test_meal_service.py` and `tests/backend/test_api.py`; one existing Starlette/httpx deprecation warning.
+- USDA continuation: 40 focused tests passed across `tests/backend/test_usda_catalog.py`, `tests/backend/test_meal_service.py` and `tests/backend/test_api.py`; the source archive verifier passed for all 12 curated records.
 - Offline `flutter build apk --debug --no-pub` failed while compiling the Flutter SDK included Gradle plugin at `packages/flutter_tools/gradle/build.gradle.kts`, with unresolved Kotlin DSL references including `JvmTarget`, `gradlePlugin`, `validatePlugins` and `KotlinCompile`. No APK was produced. No dependency or tool changes, package restore, or network access occurred. `flutter devices` listed Windows, Chrome and Edge only; no Android target was available.
 - `git diff --check` passes on the reviewed changes.
 
