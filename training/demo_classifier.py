@@ -75,7 +75,8 @@ def run(weights, destination, cap, detector_predictions=None, existing_head=None
         if label is None:
             if split == "val":
                 data["val-unsupported"].append((row["image"], None, -1))
-            elif train_full_frames and len(data["train-unsupported"]) < 500:
+            elif (train_full_frames and row["annotations_reviewed"]
+                  and len(data["train-unsupported"]) < 500):
                 data["train-unsupported"].append((row["image"], None, len(CORE)))
             continue
         if split == "train" and train_count[label] >= cap:
