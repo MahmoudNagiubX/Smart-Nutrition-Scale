@@ -12,7 +12,7 @@ from training.demo_recovery import CORE, DATA, write
 from computer_vision.detection.yolo_adapter import _sha256
 
 
-def run(weights, destination, cap):
+def run(weights, destination, cap, detector_predictions=None, existing_head=None):
     expected = "c35c147384e385a5bab5a8eabdabe5a3df0487ee4a554108626ae474a5bf755"
     if _sha256(weights) != expected:
         raise ValueError("Cached EfficientNet-B2 checkpoint hash differs from the reviewed artifact")
@@ -101,21 +101,24 @@ def run(weights, destination, cap):
         return torch.cat(vectors).clone(), torch.tensor([row[2] for row in samples]), (
             time.perf_counter() - started) * 1000 / len(samples)
 
-    x, y, _ = embeddings(data["train-crops"])
     head = nn.Linear(features, len(CORE))
-    optimizer = torch.optim.AdamW(head.parameters(), lr=.003)
-    counts = torch.bincount(y, minlength=len(CORE)).float()
-    loss = nn.CrossEntropyLoss(weight=counts.rsqrt(), label_smoothing=.03)
     history = []
-    for epoch in range(8):
-        losses = []
-        for indices in torch.randperm(len(y)).split(64):
-            optimizer.zero_grad()
-            value = loss(head(x[indices]), y[indices])
-            value.backward()
-            optimizer.step()
-            losses.append(float(value.detach()))
-        history.append({"epoch": epoch + 1, "train_loss": sum(losses) / len(losses)})
+    if existing_head is not None:
+        head.load_state_dict(torch.load(existing_head, map_location="cpu", weights_only=True))
+    else:
+        x, y, _ = embeddings(data["train-crops"])
+        optimizer = torch.optim.AdamW(head.parameters(), lr=.003)
+        counts = torch.bincount(y, minlength=len(CORE)).float()
+        loss = nn.CrossEntropyLoss(weight=counts.rsqrt(), label_smoothing=.03)
+        for epoch in range(8):
+            losses = []
+            for indices in torch.randperm(len(y)).split(64):
+                optimizer.zero_grad()
+                value = loss(head(x[indices]), y[indices])
+                value.backward()
+                optimizer.step()
+                losses.append(float(value.detach()))
+            history.append({"epoch": epoch + 1, "train_loss": sum(losses) / len(losses)})
     torch.save(head.state_dict(), destination / "classifier-head.pt")
     report = {"taxonomy": CORE, "pretrained_sha256": _sha256(weights), "training_history": history,
               "sample_counts": {name: len(rows) for name, rows in data.items()},
@@ -169,6 +172,55 @@ def run(weights, destination, cap):
         report["validation_target_met"] and full["top1_accuracy"] >= .80
         and full["macro_precision"] >= .80
     )
+    if detector_predictions is not None:
+        from training.demo_recovery import analyze
+
+        original_ids = list(selected)
+        prediction_records = [json.loads(line) for line in detector_predictions.read_text().splitlines()]
+        if {row["sample_id"] for row in prediction_records} != {
+            row["sample_id"] for row in rows if row["split"] == "val"
+        }:
+            raise ValueError("Hybrid inputs must cover the original selection-validation split")
+        refs, crops = [], []
+        for record in prediction_records:
+            with Image.open(DATA / record["image"]) as image:
+                width, height = image.size
+            for prediction in record["predictions"]:
+                if prediction["score"] < .20:
+                    continue
+                x0, y0, x1, y1 = prediction["bbox_xyxy"]
+                box = (max(0, x0 / width), max(0, y0 / height),
+                       min(1, x1 / width), min(1, y1 / height))
+                if box[2] > box[0] and box[3] > box[1]:
+                    refs.append((record, prediction))
+                    crops.append((record["image"], box, -1))
+            record["predictions"] = []
+        z, _, latency = embeddings(crops)
+        with torch.no_grad():
+            probabilities, guesses = head(z).softmax(dim=1).max(dim=1)
+        corrected = incorrect = 0
+        from training.evaluate import _box_iou
+        for (record, prediction), probability, guess in zip(
+            refs, probabilities.tolist(), guesses.tolist(), strict=True,
+        ):
+            new_class = original_ids[guess]
+            if new_class != prediction["class_id"]:
+                actual = {item["class_id"] for item in record["ground_truth"]
+                          if _box_iou(item["bbox_xyxy"], prediction["bbox_xyxy"]) >= .5}
+                corrected += new_class in actual and prediction["class_id"] not in actual
+                incorrect += new_class not in actual and prediction["class_id"] in actual
+            record["predictions"].append(dict(
+                prediction, class_id=new_class, score=prediction["score"] * probability,
+            ))
+        hybrid = destination / "hybrid-validation"
+        hybrid.mkdir()
+        detector = analyze(prediction_records, original_ids,
+                           {key: taxonomy[key]["display_name"] for key in original_ids}, hybrid)
+        report["hybrid"] = {"corrected_candidate_predictions": corrected,
+                            "incorrect_candidate_relabels": incorrect,
+                            "added_ms_per_candidate": latency,
+                            "end_to_end": detector["micro"],
+                            "image_coverage": detector["image_coverage"]}
     write(destination / "classifier-report.json", report)
     print(json.dumps({name: values for name, values in report.items() if name.startswith("val-")}), flush=True)
 
@@ -178,5 +230,7 @@ if __name__ == "__main__":
     parser.add_argument("--weights", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--cap", type=int, default=90)
+    parser.add_argument("--detector-predictions", type=Path)
+    parser.add_argument("--existing-head", type=Path)
     args = parser.parse_args()
-    run(args.weights, args.output, args.cap)
+    run(args.weights, args.output, args.cap, args.detector_predictions, args.existing_head)
