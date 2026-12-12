@@ -73,7 +73,7 @@ def prepare(root, scope):
     print(json.dumps(stats), flush=True)
 
 
-def train(root, checkpoint, output, epochs):
+def train(root, checkpoint, output, epochs, refine=False):
     os.environ.update(YOLO_OFFLINE="true", YOLO_AUTOINSTALL="false", YOLO_VERBOSE="false")
     def offline(*args, **kwargs):
         raise OSError("Network disabled for demo training")
@@ -85,7 +85,7 @@ def train(root, checkpoint, output, epochs):
     from training.train import _best_metric_row, _hold_system_awake, _install_live_progress, _atomic_json
 
     selection = json.loads((root / "taxonomy.json").read_text())
-    ids = selection["source_class_ids"]
+    ids = list(range(len(selection["names"]))) if refine else selection["source_class_ids"]
     model = YOLO(str(checkpoint))
     if [model.names[index] for index in ids] != selection["names"]:
         raise ValueError("Source checkpoint does not match demo taxonomy")
@@ -126,7 +126,8 @@ def train(root, checkpoint, output, epochs):
         model.train(trainer=DemoTrainer, data=str(root / "data.yaml"), project=str(output.parent),
                     name=output.name, exist_ok=False, epochs=epochs, patience=5, imgsz=640,
                     batch=15, workers=0, device=0, cache=False, amp=True, optimizer="MuSGD",
-                    lr0=.0003, lrf=.1, cos_lr=True, warmup_epochs=1, mosaic=.25, close_mosaic=2,
+                    lr0=.0001 if refine else .0003, lrf=.1, cos_lr=True, warmup_epochs=1,
+                    mosaic=.10 if refine else .25, close_mosaic=2,
                     hsv_h=.01, hsv_s=.4, hsv_v=.25, degrees=5, scale=.4, seed=17, plots=False)
         _atomic_json(output / "training-progress.json", {
             "status": "COMPLETED", "target_epochs": epochs,
@@ -144,11 +145,12 @@ def main():
     parser.add_argument("--checkpoint", type=Path)
     parser.add_argument("--output", type=Path)
     parser.add_argument("--epochs", type=int, choices=range(5, 11), default=5)
+    parser.add_argument("--refine", action="store_true")
     args = parser.parse_args()
     if args.checkpoint:
         if args.output is None:
             parser.error("--output is required for training")
-        train(args.dataset, args.checkpoint, args.output, args.epochs)
+        train(args.dataset, args.checkpoint, args.output, args.epochs, args.refine)
     else:
         prepare(args.dataset, FOODS if args.scope == "20" else CORE)
 

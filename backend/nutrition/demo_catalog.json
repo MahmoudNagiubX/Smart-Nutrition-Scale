@@ -1,0 +1,930 @@
+{
+  "source": "USDA FoodData Central SR Legacy",
+  "version": "usda-demo-sr-r1",
+  "foods": [
+    {
+      "label": "apple",
+      "english": "Apple",
+      "arabic": "تفاح",
+      "classifier": true,
+      "food_id": "myfoodrepo-v2.1:apple",
+      "source_record_id": "fdc:171688",
+      "source_url": "https://fdc.nal.usda.gov/food-details/171688/nutrients",
+      "reference_preparation": "Apples, raw, with skin (Includes foods for USDA's Food Distribution Program)",
+      "reference_version": "2019-04-01",
+      "nutrients_per_100g": {
+        "energy_kcal": 52.0,
+        "protein_g": 0.26,
+        "carbohydrate_g": 13.8,
+        "fat_g": 0.17,
+        "fiber_g": 2.4,
+        "sugar_g": 10.4,
+        "sodium_mg": 1.0
+      },
+      "detector_frequency": {
+        "train": {
+          "boxes": 920,
+          "images": 904
+        },
+        "val": {
+          "boxes": 122,
+          "images": 112
+        }
+      },
+      "baseline_detector": {
+        "class_id": 0,
+        "ground_truth": 122,
+        "predictions": 87,
+        "true_positives": 79,
+        "false_positives": 8,
+        "false_negatives": 43,
+        "precision": 0.9080459770114943,
+        "recall": 0.6475409836065574,
+        "f1": 0.7559808612440192
+      },
+      "baseline_classifier": {
+        "food": "apple",
+        "support": 98,
+        "precision": 0.9879518072289156,
+        "recall": 0.8367346938775511,
+        "f1": 0.9060773480662982
+      }
+    },
+    {
+      "label": "banana",
+      "english": "Banana",
+      "arabic": "موز",
+      "classifier": true,
+      "food_id": "myfoodrepo-v2.1:banana",
+      "source_record_id": "fdc:173944",
+      "source_url": "https://fdc.nal.usda.gov/food-details/173944/nutrients",
+      "reference_preparation": "Bananas, raw",
+      "reference_version": "2019-04-01",
+      "nutrients_per_100g": {
+        "energy_kcal": 89.0,
+        "protein_g": 1.09,
+        "carbohydrate_g": 22.8,
+        "fat_g": 0.33,
+        "fiber_g": 2.6,
+        "sugar_g": 12.2,
+        "sodium_mg": 1.0
+      },
+      "detector_frequency": {
+        "train": {
+          "boxes": 611,
+          "images": 598
+        },
+        "val": {
+          "boxes": 72,
+          "images": 65
+        }
+      },
+      "baseline_detector": {
+        "class_id": 1,
+        "ground_truth": 72,
+        "predictions": 49,
+        "true_positives": 44,
+        "false_positives": 5,
+        "false_negatives": 28,
+        "precision": 0.8979591836734694,
+        "recall": 0.6111111111111112,
+        "f1": 0.7272727272727272
+      },
+      "baseline_classifier": {
+        "food": "banana",
+        "support": 55,
+        "precision": 1.0,
+        "recall": 0.9090909090909091,
+        "f1": 0.9523809523809523
+      }
+    },
+    {
+      "label": "orange",
+      "english": "Orange",
+      "arabic": "برتقال",
+      "classifier": true,
+      "food_id": "myfoodrepo-v2.1:orange",
+      "source_record_id": "fdc:169097",
+      "source_url": "https://fdc.nal.usda.gov/food-details/169097/nutrients",
+      "reference_preparation": "Oranges, raw, all commercial varieties",
+      "reference_version": "2019-04-01",
+      "nutrients_per_100g": {
+        "energy_kcal": 47.0,
+        "protein_g": 0.94,
+        "carbohydrate_g": 11.8,
+        "fat_g": 0.12,
+        "fiber_g": 2.4,
+        "sugar_g": 9.35,
+        "sodium_mg": 0
+      },
+      "detector_frequency": {
+        "train": {
+          "boxes": 209,
+          "images": 196
+        },
+        "val": {
+          "boxes": 29,
+          "images": 29
+        }
+      },
+      "baseline_detector": {
+        "class_id": 2,
+        "ground_truth": 29,
+        "predictions": 22,
+        "true_positives": 18,
+        "false_positives": 4,
+        "false_negatives": 11,
+        "precision": 0.8181818181818182,
+        "recall": 0.6206896551724138,
+        "f1": 0.7058823529411765
+      },
+      "baseline_classifier": {
+        "food": "orange",
+        "support": 26,
+        "precision": 0.8387096774193549,
+        "recall": 1.0,
+        "f1": 0.9122807017543859
+      }
+    },
+    {
+      "label": "pear",
+      "english": "Pear",
+      "arabic": "كمثرى",
+      "classifier": false,
+      "food_id": "myfoodrepo-v2.1:pear",
+      "source_record_id": "fdc:169118",
+      "source_url": "https://fdc.nal.usda.gov/food-details/169118/nutrients",
+      "reference_preparation": "Pears, raw",
+      "reference_version": "2019-04-01",
+      "nutrients_per_100g": {
+        "energy_kcal": 57.0,
+        "protein_g": 0.36,
+        "carbohydrate_g": 15.2,
+        "fat_g": 0.14,
+        "fiber_g": 3.1,
+        "sugar_g": 9.75,
+        "sodium_mg": 1.0
+      },
+      "detector_frequency": {
+        "train": {
+          "boxes": 247,
+          "images": 246
+        },
+        "val": {
+          "boxes": 19,
+          "images": 19
+        }
+      },
+      "baseline_detector": {
+        "class_id": 3,
+        "ground_truth": 19,
+        "predictions": 15,
+        "true_positives": 10,
+        "false_positives": 5,
+        "false_negatives": 9,
+        "precision": 0.6666666666666666,
+        "recall": 0.5263157894736842,
+        "f1": 0.5882352941176471
+      },
+      "baseline_classifier": null
+    },
+    {
+      "label": "tomato",
+      "english": "Tomato",
+      "arabic": "طماطم",
+      "classifier": true,
+      "food_id": "myfoodrepo-v2.1:tomato",
+      "source_record_id": "fdc:170457",
+      "source_url": "https://fdc.nal.usda.gov/food-details/170457/nutrients",
+      "reference_preparation": "Tomatoes, red, ripe, raw, year round average",
+      "reference_version": "2019-04-01",
+      "nutrients_per_100g": {
+        "energy_kcal": 18.0,
+        "protein_g": 0.88,
+        "carbohydrate_g": 3.89,
+        "fat_g": 0.2,
+        "fiber_g": 1.2,
+        "sugar_g": 2.63,
+        "sodium_mg": 5.0
+      },
+      "detector_frequency": {
+        "train": {
+          "boxes": 1045,
+          "images": 1024
+        },
+        "val": {
+          "boxes": 105,
+          "images": 105
+        }
+      },
+      "baseline_detector": {
+        "class_id": 4,
+        "ground_truth": 105,
+        "predictions": 25,
+        "true_positives": 20,
+        "false_positives": 5,
+        "false_negatives": 85,
+        "precision": 0.8,
+        "recall": 0.19047619047619047,
+        "f1": 0.3076923076923077
+      },
+      "baseline_classifier": {
+        "food": "tomato",
+        "support": 24,
+        "precision": 0.72,
+        "recall": 0.75,
+        "f1": 0.7346938775510204
+      }
+    },
+    {
+      "label": "cucumber",
+      "english": "Cucumber",
+      "arabic": "خيار",
+      "classifier": true,
+      "food_id": "myfoodrepo-v2.1:cucumber",
+      "source_record_id": "fdc:168409",
+      "source_url": "https://fdc.nal.usda.gov/food-details/168409/nutrients",
+      "reference_preparation": "Cucumber, with peel, raw",
+      "reference_version": "2019-04-01",
+      "nutrients_per_100g": {
+        "energy_kcal": 15.0,
+        "protein_g": 0.65,
+        "carbohydrate_g": 3.63,
+        "fat_g": 0.11,
+        "fiber_g": 0.5,
+        "sugar_g": 1.67,
+        "sodium_mg": 2.0
+      },
+      "detector_frequency": {
+        "train": {
+          "boxes": 416,
+          "images": 408
+        },
+        "val": {
+          "boxes": 36,
+          "images": 35
+        }
+      },
+      "baseline_detector": {
+        "class_id": 5,
+        "ground_truth": 36,
+        "predictions": 15,
+        "true_positives": 10,
+        "false_positives": 5,
+        "false_negatives": 26,
+        "precision": 0.6666666666666666,
+        "recall": 0.2777777777777778,
+        "f1": 0.39215686274509803
+      },
+      "baseline_classifier": {
+        "food": "cucumber",
+        "support": 13,
+        "precision": 0.8571428571428571,
+        "recall": 0.9230769230769231,
+        "f1": 0.888888888888889
+      }
+    },
+    {
+      "label": "carrot",
+      "english": "Carrot",
+      "arabic": "جزر",
+      "classifier": true,
+      "food_id": "myfoodrepo-v2.1:carrot",
+      "source_record_id": "fdc:170393",
+      "source_url": "https://fdc.nal.usda.gov/food-details/170393/nutrients",
+      "reference_preparation": "Carrots, raw",
+      "reference_version": "2019-04-01",
+      "nutrients_per_100g": {
+        "energy_kcal": 41.0,
+        "protein_g": 0.93,
+        "carbohydrate_g": 9.58,
+        "fat_g": 0.24,
+        "fiber_g": 2.8,
+        "sugar_g": 4.74,
+        "sodium_mg": 69.0
+      },
+      "detector_frequency": {
+        "train": {
+          "boxes": 819,
+          "images": 807
+        },
+        "val": {
+          "boxes": 91,
+          "images": 91
+        }
+      },
+      "baseline_detector": {
+        "class_id": 6,
+        "ground_truth": 91,
+        "predictions": 28,
+        "true_positives": 20,
+        "false_positives": 8,
+        "false_negatives": 71,
+        "precision": 0.7142857142857143,
+        "recall": 0.21978021978021978,
+        "f1": 0.3361344537815126
+      },
+      "baseline_classifier": {
+        "food": "carrot",
+        "support": 32,
+        "precision": 0.8928571428571429,
+        "recall": 0.78125,
+        "f1": 0.8333333333333334
+      }
+    },
+    {
+      "label": "potato",
+      "english": "Potato",
+      "arabic": "بطاطس",
+      "classifier": true,
+      "food_id": "myfoodrepo-v2.1:potato",
+      "source_record_id": "fdc:170026",
+      "source_url": "https://fdc.nal.usda.gov/food-details/170026/nutrients",
+      "reference_preparation": "Potatoes, flesh and skin, raw",
+      "reference_version": "2019-04-01",
+      "nutrients_per_100g": {
+        "energy_kcal": 77.0,
+        "protein_g": 2.05,
+        "carbohydrate_g": 17.5,
+        "fat_g": 0.09,
+        "fiber_g": 2.1,
+        "sugar_g": 0.82,
+        "sodium_mg": 6.0
+      },
+      "detector_frequency": {
+        "train": {
+          "boxes": 279,
+          "images": 274
+        },
+        "val": {
+          "boxes": 40,
+          "images": 36
+        }
+      },
+      "baseline_detector": {
+        "class_id": 7,
+        "ground_truth": 40,
+        "predictions": 9,
+        "true_positives": 6,
+        "false_positives": 3,
+        "false_negatives": 34,
+        "precision": 0.6666666666666666,
+        "recall": 0.15,
+        "f1": 0.24489795918367346
+      },
+      "baseline_classifier": {
+        "food": "potato",
+        "support": 14,
+        "precision": 0.2903225806451613,
+        "recall": 0.6428571428571429,
+        "f1": 0.4
+      }
+    },
+    {
+      "label": "salad_leaf_salad_green",
+      "english": "Green leaf lettuce",
+      "arabic": "خس أخضر",
+      "classifier": true,
+      "food_id": "myfoodrepo-v2.1:salad_leaf_salad_green",
+      "source_record_id": "fdc:169247",
+      "source_url": "https://fdc.nal.usda.gov/food-details/169247/nutrients",
+      "reference_preparation": "Lettuce, cos or romaine, raw",
+      "reference_version": "2019-04-01",
+      "nutrients_per_100g": {
+        "energy_kcal": 17.0,
+        "protein_g": 1.23,
+        "carbohydrate_g": 3.29,
+        "fat_g": 0.3,
+        "fiber_g": 2.1,
+        "sugar_g": 1.19,
+        "sodium_mg": 8.0
+      },
+      "detector_frequency": {
+        "train": {
+          "boxes": 1149,
+          "images": 1136
+        },
+        "val": {
+          "boxes": 123,
+          "images": 122
+        }
+      },
+      "baseline_detector": {
+        "class_id": 8,
+        "ground_truth": 123,
+        "predictions": 109,
+        "true_positives": 83,
+        "false_positives": 26,
+        "false_negatives": 40,
+        "precision": 0.7614678899082569,
+        "recall": 0.6747967479674797,
+        "f1": 0.7155172413793104
+      },
+      "baseline_classifier": {
+        "food": "salad_leaf_salad_green",
+        "support": 49,
+        "precision": 0.9361702127659575,
+        "recall": 0.8979591836734694,
+        "f1": 0.9166666666666666
+      }
+    },
+    {
+      "label": "onion",
+      "english": "Onion",
+      "arabic": "بصل",
+      "classifier": false,
+      "food_id": "myfoodrepo-v2.1:onion",
+      "source_record_id": "fdc:170000",
+      "source_url": "https://fdc.nal.usda.gov/food-details/170000/nutrients",
+      "reference_preparation": "Onions, raw",
+      "reference_version": "2019-04-01",
+      "nutrients_per_100g": {
+        "energy_kcal": 40.0,
+        "protein_g": 1.1,
+        "carbohydrate_g": 9.34,
+        "fat_g": 0.1,
+        "fiber_g": 1.7,
+        "sugar_g": 4.24,
+        "sodium_mg": 4.0
+      },
+      "detector_frequency": {
+        "train": {
+          "boxes": 161,
+          "images": 156
+        },
+        "val": {
+          "boxes": 21,
+          "images": 20
+        }
+      },
+      "baseline_detector": {
+        "class_id": 9,
+        "ground_truth": 21,
+        "predictions": 0,
+        "true_positives": 0,
+        "false_positives": 0,
+        "false_negatives": 21,
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0
+      },
+      "baseline_classifier": null
+    },
+    {
+      "label": "egg",
+      "english": "Egg",
+      "arabic": "بيض",
+      "classifier": true,
+      "food_id": "myfoodrepo-v2.1:egg",
+      "source_record_id": "fdc:173424",
+      "source_url": "https://fdc.nal.usda.gov/food-details/173424/nutrients",
+      "reference_preparation": "Egg, whole, cooked, hard-boiled",
+      "reference_version": "2019-04-01",
+      "nutrients_per_100g": {
+        "energy_kcal": 155,
+        "protein_g": 12.6,
+        "carbohydrate_g": 1.12,
+        "fat_g": 10.6,
+        "fiber_g": 0,
+        "sugar_g": 1.12,
+        "sodium_mg": 124
+      },
+      "detector_frequency": {
+        "train": {
+          "boxes": 776,
+          "images": 744
+        },
+        "val": {
+          "boxes": 93,
+          "images": 89
+        }
+      },
+      "baseline_detector": {
+        "class_id": 10,
+        "ground_truth": 93,
+        "predictions": 35,
+        "true_positives": 31,
+        "false_positives": 4,
+        "false_negatives": 62,
+        "precision": 0.8857142857142857,
+        "recall": 0.3333333333333333,
+        "f1": 0.48437499999999994
+      },
+      "baseline_classifier": {
+        "food": "egg",
+        "support": 43,
+        "precision": 0.9166666666666666,
+        "recall": 0.7674418604651163,
+        "f1": 0.8354430379746837
+      }
+    },
+    {
+      "label": "feta",
+      "english": "Feta cheese",
+      "arabic": "جبنة فيتا",
+      "classifier": false,
+      "food_id": "myfoodrepo-v2.1:feta",
+      "source_record_id": "fdc:173420",
+      "source_url": "https://fdc.nal.usda.gov/food-details/173420/nutrients",
+      "reference_preparation": "Cheese, feta",
+      "reference_version": "2019-04-01",
+      "nutrients_per_100g": {
+        "energy_kcal": 265,
+        "protein_g": 14.2,
+        "carbohydrate_g": 3.88,
+        "fat_g": 21.5,
+        "fiber_g": 0,
+        "sugar_g": 0,
+        "sodium_mg": 1140
+      },
+      "detector_frequency": {
+        "train": {
+          "boxes": 95,
+          "images": 92
+        },
+        "val": {
+          "boxes": 9,
+          "images": 9
+        }
+      },
+      "baseline_detector": {
+        "class_id": 11,
+        "ground_truth": 9,
+        "predictions": 0,
+        "true_positives": 0,
+        "false_positives": 0,
+        "false_negatives": 9,
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0
+      },
+      "baseline_classifier": null
+    },
+    {
+      "label": "bread",
+      "english": "Bread",
+      "arabic": "عيش",
+      "classifier": true,
+      "food_id": "myfoodrepo-v2.1:bread",
+      "source_record_id": "fdc:174924",
+      "source_url": "https://fdc.nal.usda.gov/food-details/174924/nutrients",
+      "reference_preparation": "Bread, white, commercially prepared (includes soft bread crumbs)",
+      "reference_version": "2019-04-01",
+      "nutrients_per_100g": {
+        "energy_kcal": 266,
+        "protein_g": 8.85,
+        "carbohydrate_g": 49.4,
+        "fat_g": 3.33,
+        "fiber_g": 2.7,
+        "sugar_g": 5.67,
+        "sodium_mg": 490
+      },
+      "detector_frequency": {
+        "train": {
+          "boxes": 849,
+          "images": 826
+        },
+        "val": {
+          "boxes": 112,
+          "images": 107
+        }
+      },
+      "baseline_detector": {
+        "class_id": 12,
+        "ground_truth": 112,
+        "predictions": 14,
+        "true_positives": 8,
+        "false_positives": 6,
+        "false_negatives": 104,
+        "precision": 0.5714285714285714,
+        "recall": 0.07142857142857142,
+        "f1": 0.12698412698412698
+      },
+      "baseline_classifier": {
+        "food": "bread",
+        "support": 54,
+        "precision": 0.9107142857142857,
+        "recall": 0.9444444444444444,
+        "f1": 0.9272727272727271
+      }
+    },
+    {
+      "label": "yogurt",
+      "english": "Yogurt",
+      "arabic": "زبادي",
+      "classifier": true,
+      "food_id": "myfoodrepo-v2.1:yogurt",
+      "source_record_id": "fdc:171284",
+      "source_url": "https://fdc.nal.usda.gov/food-details/171284/nutrients",
+      "reference_preparation": "Yogurt, plain, whole milk",
+      "reference_version": "2019-04-01",
+      "nutrients_per_100g": {
+        "energy_kcal": 61.0,
+        "protein_g": 3.47,
+        "carbohydrate_g": 4.66,
+        "fat_g": 3.25,
+        "fiber_g": 0,
+        "sugar_g": 4.66,
+        "sodium_mg": 46.0
+      },
+      "detector_frequency": {
+        "train": {
+          "boxes": 227,
+          "images": 223
+        },
+        "val": {
+          "boxes": 23,
+          "images": 23
+        }
+      },
+      "baseline_detector": {
+        "class_id": 13,
+        "ground_truth": 23,
+        "predictions": 6,
+        "true_positives": 3,
+        "false_positives": 3,
+        "false_negatives": 20,
+        "precision": 0.5,
+        "recall": 0.13043478260869565,
+        "f1": 0.20689655172413793
+      },
+      "baseline_classifier": {
+        "food": "yogurt",
+        "support": 9,
+        "precision": 0.47058823529411764,
+        "recall": 0.8888888888888888,
+        "f1": 0.6153846153846153
+      }
+    },
+    {
+      "label": "rice",
+      "english": "Rice",
+      "arabic": "أرز",
+      "classifier": true,
+      "food_id": "myfoodrepo-v2.1:rice",
+      "source_record_id": "fdc:168878",
+      "source_url": "https://fdc.nal.usda.gov/food-details/168878/nutrients",
+      "reference_preparation": "Rice, white, long-grain, regular, enriched, cooked",
+      "reference_version": "2019-04-01",
+      "nutrients_per_100g": {
+        "energy_kcal": 130,
+        "protein_g": 2.69,
+        "carbohydrate_g": 28.2,
+        "fat_g": 0.28,
+        "fiber_g": 0.4,
+        "sugar_g": 0.05,
+        "sodium_mg": 1.0
+      },
+      "detector_frequency": {
+        "train": {
+          "boxes": 516,
+          "images": 512
+        },
+        "val": {
+          "boxes": 63,
+          "images": 61
+        }
+      },
+      "baseline_detector": {
+        "class_id": 14,
+        "ground_truth": 63,
+        "predictions": 29,
+        "true_positives": 23,
+        "false_positives": 6,
+        "false_negatives": 40,
+        "precision": 0.7931034482758621,
+        "recall": 0.36507936507936506,
+        "f1": 0.5
+      },
+      "baseline_classifier": {
+        "food": "rice",
+        "support": 20,
+        "precision": 0.7619047619047619,
+        "recall": 0.8,
+        "f1": 0.7804878048780488
+      }
+    },
+    {
+      "label": "pasta_n_s",
+      "english": "Pasta",
+      "arabic": "مكرونة",
+      "classifier": false,
+      "food_id": "myfoodrepo-v2.1:pasta_n_s",
+      "source_record_id": "fdc:168928",
+      "source_url": "https://fdc.nal.usda.gov/food-details/168928/nutrients",
+      "reference_preparation": "Pasta, cooked, unenriched, without added salt",
+      "reference_version": "2019-04-01",
+      "nutrients_per_100g": {
+        "energy_kcal": 158,
+        "protein_g": 5.8,
+        "carbohydrate_g": 30.9,
+        "fat_g": 0.93,
+        "fiber_g": 1.8,
+        "sugar_g": 0.56,
+        "sodium_mg": 1.0
+      },
+      "detector_frequency": {
+        "train": {
+          "boxes": 181,
+          "images": 179
+        },
+        "val": {
+          "boxes": 20,
+          "images": 20
+        }
+      },
+      "baseline_detector": {
+        "class_id": 15,
+        "ground_truth": 20,
+        "predictions": 6,
+        "true_positives": 3,
+        "false_positives": 3,
+        "false_negatives": 17,
+        "precision": 0.5,
+        "recall": 0.15,
+        "f1": 0.23076923076923075
+      },
+      "baseline_classifier": null
+    },
+    {
+      "label": "chicken",
+      "english": "Chicken",
+      "arabic": "فراخ",
+      "classifier": false,
+      "food_id": "myfoodrepo-v2.1:chicken",
+      "source_record_id": "fdc:171477",
+      "source_url": "https://fdc.nal.usda.gov/food-details/171477/nutrients",
+      "reference_preparation": "Chicken, broilers or fryers, breast, meat only, cooked, roasted",
+      "reference_version": "2019-04-01",
+      "nutrients_per_100g": {
+        "energy_kcal": 165,
+        "protein_g": 31.0,
+        "carbohydrate_g": 0,
+        "fat_g": 3.57,
+        "fiber_g": 0,
+        "sugar_g": 0,
+        "sodium_mg": 74.0
+      },
+      "detector_frequency": {
+        "train": {
+          "boxes": 158,
+          "images": 157
+        },
+        "val": {
+          "boxes": 14,
+          "images": 14
+        }
+      },
+      "baseline_detector": {
+        "class_id": 16,
+        "ground_truth": 14,
+        "predictions": 0,
+        "true_positives": 0,
+        "false_positives": 0,
+        "false_negatives": 14,
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0
+      },
+      "baseline_classifier": null
+    },
+    {
+      "label": "chips_french_fries",
+      "english": "French fries",
+      "arabic": "بطاطس مقلية",
+      "classifier": true,
+      "food_id": "myfoodrepo-v2.1:chips_french_fries",
+      "source_record_id": "fdc:170698",
+      "source_url": "https://fdc.nal.usda.gov/food-details/170698/nutrients",
+      "reference_preparation": "Fast foods, potato, french fried in vegetable oil",
+      "reference_version": "2019-04-01",
+      "nutrients_per_100g": {
+        "energy_kcal": 312,
+        "protein_g": 3.43,
+        "carbohydrate_g": 41.4,
+        "fat_g": 14.7,
+        "fiber_g": 3.8,
+        "sugar_g": 0.3,
+        "sodium_mg": 210
+      },
+      "detector_frequency": {
+        "train": {
+          "boxes": 192,
+          "images": 192
+        },
+        "val": {
+          "boxes": 30,
+          "images": 30
+        }
+      },
+      "baseline_detector": {
+        "class_id": 17,
+        "ground_truth": 30,
+        "predictions": 26,
+        "true_positives": 21,
+        "false_positives": 5,
+        "false_negatives": 9,
+        "precision": 0.8076923076923077,
+        "recall": 0.7,
+        "f1": 0.75
+      },
+      "baseline_classifier": {
+        "food": "chips_french_fries",
+        "support": 23,
+        "precision": 1.0,
+        "recall": 0.9565217391304348,
+        "f1": 0.9777777777777777
+      }
+    },
+    {
+      "label": "dark_chocolate",
+      "english": "Dark chocolate",
+      "arabic": "شوكولاتة داكنة",
+      "classifier": false,
+      "food_id": "myfoodrepo-v2.1:dark_chocolate",
+      "source_record_id": "fdc:170273",
+      "source_url": "https://fdc.nal.usda.gov/food-details/170273/nutrients",
+      "reference_preparation": "Chocolate, dark, 70-85% cacao solids",
+      "reference_version": "2019-04-01",
+      "nutrients_per_100g": {
+        "energy_kcal": 598,
+        "protein_g": 7.79,
+        "carbohydrate_g": 45.9,
+        "fat_g": 42.6,
+        "fiber_g": 10.9,
+        "sugar_g": 24.0,
+        "sodium_mg": 20.0
+      },
+      "detector_frequency": {
+        "train": {
+          "boxes": 378,
+          "images": 338
+        },
+        "val": {
+          "boxes": 41,
+          "images": 37
+        }
+      },
+      "baseline_detector": {
+        "class_id": 18,
+        "ground_truth": 41,
+        "predictions": 22,
+        "true_positives": 21,
+        "false_positives": 1,
+        "false_negatives": 20,
+        "precision": 0.9545454545454546,
+        "recall": 0.5121951219512195,
+        "f1": 0.6666666666666667
+      },
+      "baseline_classifier": null
+    },
+    {
+      "label": "almonds",
+      "english": "Almonds",
+      "arabic": "لوز",
+      "classifier": true,
+      "food_id": "myfoodrepo-v2.1:almonds",
+      "source_record_id": "fdc:170567",
+      "source_url": "https://fdc.nal.usda.gov/food-details/170567/nutrients",
+      "reference_preparation": "Nuts, almonds",
+      "reference_version": "2019-04-01",
+      "nutrients_per_100g": {
+        "energy_kcal": 579,
+        "protein_g": 21.2,
+        "carbohydrate_g": 21.6,
+        "fat_g": 49.9,
+        "fiber_g": 12.5,
+        "sugar_g": 4.35,
+        "sodium_mg": 1.0
+      },
+      "detector_frequency": {
+        "train": {
+          "boxes": 246,
+          "images": 208
+        },
+        "val": {
+          "boxes": 26,
+          "images": 23
+        }
+      },
+      "baseline_detector": {
+        "class_id": 19,
+        "ground_truth": 26,
+        "predictions": 21,
+        "true_positives": 15,
+        "false_positives": 6,
+        "false_negatives": 11,
+        "precision": 0.7142857142857143,
+        "recall": 0.5769230769230769,
+        "f1": 0.6382978723404256
+      },
+      "baseline_classifier": {
+        "food": "almonds",
+        "support": 18,
+        "precision": 1.0,
+        "recall": 0.9444444444444444,
+        "f1": 0.9714285714285714
+      }
+    }
+  ]
+}

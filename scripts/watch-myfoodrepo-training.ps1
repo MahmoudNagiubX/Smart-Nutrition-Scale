@@ -91,8 +91,12 @@ while ($true) {
     Write-Host ("Elapsed {0}; ETA {1}; average epoch {2}" -f (Format-RunTime $(if ($progress) { $progress.elapsed_seconds } else { $null })), (Format-RunTime $(if ($progress) { $progress.estimated_remaining_seconds } else { $null })), (Format-RunTime $(if ($progress) { $progress.average_epoch_seconds } else { $null })))
 
     $configFileName = [IO.Path]::GetFileName($ConfigPath)
+    $runName = Split-Path -Path $RunDir -Leaf
     $trainingProcesses = @(Get-CimInstance Win32_Process -ErrorAction SilentlyContinue | Where-Object {
-        $_.Name -match 'python' -and $_.CommandLine -match 'training\.train' -and $_.CommandLine -match [Regex]::Escape($configFileName)
+        $_.Name -match 'python' -and (
+            ($_.CommandLine -match 'training\.train' -and $_.CommandLine -match [Regex]::Escape($configFileName)) -or
+            ($_.CommandLine -match 'training\.demo_pilot' -and $_.CommandLine -match [Regex]::Escape($runName))
+        )
     })
     $processInfo = $trainingProcesses | Select-Object -Last 1
     if ($processInfo) {

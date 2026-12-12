@@ -12,7 +12,8 @@ from training.demo_recovery import CORE, DATA, write
 from computer_vision.detection.yolo_adapter import _sha256
 
 
-def run(weights, destination, cap, detector_predictions=None, existing_head=None):
+def run(weights, destination, cap, detector_predictions=None, existing_head=None,
+        train_full_frames=False, frozen_policy=None):
     expected = "c35c147384e385a5bab5a8eabdabbe5a3df0487ee4a554108626ae474a5bf755"
     if _sha256(weights) != expected:
         raise ValueError("Cached EfficientNet-B2 checkpoint hash differs from the reviewed artifact")
@@ -44,7 +45,16 @@ def run(weights, destination, cap, detector_predictions=None, existing_head=None
     lookup = {entry["display_name"]: index for index, entry in enumerate(taxonomy)}
     selected = {lookup[name]: index for index, name in enumerate(CORE)}
     rows = [json.loads(line) for line in (DATA / "manifest.jsonl").read_text().splitlines()]
-    rows = [row for row in rows if row["split"] in ("train", "val")]
+    if frozen_policy is not None:
+        if existing_head is None or detector_predictions or train_full_frames:
+            raise ValueError("Held-out classifier evaluation requires a frozen head and policy")
+        frozen = json.loads(frozen_policy.read_text(encoding="utf-8"))
+        if frozen["head_sha256"] != _sha256(existing_head) or frozen["taxonomy"] != list(CORE):
+            raise ValueError("Held-out head or taxonomy differs from validation selection")
+        rows = [dict(row, split="val") for row in rows if row["split"] == "test"]
+    else:
+        frozen = None
+        rows = [row for row in rows if row["split"] in ("train", "val")]
     random.Random(17).shuffle(rows)
     groups = {}
     data = {"train-crops": [], "val-crops": [], "val-full": [], "val-unsupported": []}
@@ -76,7 +86,7 @@ def run(weights, destination, cap, detector_predictions=None, existing_head=None
         else:
             data["val-full"].append((row["image"], None, label))
     write(destination / "samples.json", data)
-    if len(train_count) != len(CORE):
+    if existing_head is None and len(train_count) != len(CORE):
         raise ValueError(f"Missing training examples for selected classes: {train_count}")
     print({key: len(samples) for key, samples in data.items()}, flush=True)
 
@@ -106,7 +116,11 @@ def run(weights, destination, cap, detector_predictions=None, existing_head=None
     if existing_head is not None:
         head.load_state_dict(torch.load(existing_head, map_location="cpu", weights_only=True))
     else:
-        x, y, _ = embeddings(data["train-crops"])
+        training_samples = data["train-crops"]
+        if train_full_frames:
+            training_samples = training_samples + [(path, None, label)
+                                                    for path, _, label in training_samples]
+        x, y, _ = embeddings(training_samples)
         optimizer = torch.optim.AdamW(head.parameters(), lr=.003)
         counts = torch.bincount(y, minlength=len(CORE)).float()
         loss = nn.CrossEntropyLoss(weight=counts.rsqrt(), label_smoothing=.03)
@@ -121,32 +135,64 @@ def run(weights, destination, cap, detector_predictions=None, existing_head=None
             history.append({"epoch": epoch + 1, "train_loss": sum(losses) / len(losses)})
     torch.save(head.state_dict(), destination / "classifier-head.pt")
     report = {"taxonomy": CORE, "pretrained_sha256": _sha256(weights), "training_history": history,
+              "head_sha256": _sha256(destination / "classifier-head.pt"),
+              "split": "test" if frozen else "val",
               "sample_counts": {name: len(rows) for name, rows in data.items()},
               "training_examples_per_food": {food: train_count[index] for index, food in enumerate(CORE)}}
     scores = {}
     for name in ("val-crops", "val-full", "val-unsupported"):
         z, truth, latency = embeddings(data[name])
         with torch.no_grad():
-            confidence, predicted = head(z).softmax(dim=1).max(dim=1)
-        scores[name] = confidence, predicted, truth, latency
-    confidence, predicted, truth, _ = scores["val-full"]
-    unsupported_confidence = scores["val-unsupported"][0]
+            top, indices = head(z).softmax(dim=1).topk(2, dim=1)
+        scores[name] = top[:, 0], indices[:, 0], truth, latency, top[:, 0] - top[:, 1]
+    confidence, predicted, truth, _, margin = scores["val-full"]
+    unsupported_confidence, _, _, _, unsupported_margin = scores["val-unsupported"]
     curve = []
-    for threshold in sorted(set(confidence.tolist()) | {0.0}):
-        accepted = confidence >= threshold
-        tp = int(((predicted == truth) & accepted).sum())
-        n = int(accepted.sum())
-        unknown = float((unsupported_confidence >= threshold).float().mean())
-        curve.append((tp / n, n / len(truth), threshold, unknown))
+    for threshold in ([] if frozen else sorted(set(confidence.tolist()) | {0.0})):
+        for min_margin in (0., .1, .2, .35, .5, .65, .8):
+            accepted = (confidence >= threshold) & (margin >= min_margin)
+            n = int(accepted.sum())
+            if not n:
+                continue
+            tp = int(((predicted == truth) & accepted).sum())
+            unknown = float(((unsupported_confidence >= threshold) &
+                             (unsupported_margin >= min_margin)).float().mean())
+            curve.append((tp / n, n / len(truth), threshold, unknown, min_margin))
     eligible = [row for row in curve if row[0] >= .80 and row[1] >= .75]
+    rejection_target = [row for row in curve if row[3] <= .05]
     # Among usable operating points, minimize unsupported-food acceptance.
-    threshold = min(eligible, key=lambda row: (row[3], -row[0], -row[1]))[2] if eligible else 0.0
+    chosen = min(eligible, key=lambda row: (row[3], -row[0], -row[1])) if eligible else (0, 0, 0, 1, 0)
+    threshold, min_margin = chosen[2], chosen[4]
+    thresholds = torch.full((len(CORE),), threshold)
+    unknown_predicted = scores["val-unsupported"][1]
+    if frozen:
+        threshold, min_margin = frozen["confidence_threshold"], frozen["margin_threshold"]
+        thresholds = torch.tensor([frozen["class_confidence_thresholds"][name] for name in CORE])
+    for index in ([] if frozen else range(len(CORE))):
+        support = int((truth == index).sum())
+        if support < 20:
+            continue
+        known_class = predicted == index
+        unknown_class = unknown_predicted == index
+        baseline = known_class & (confidence >= threshold) & (margin >= min_margin)
+        for candidate in sorted({threshold, min(.999, threshold + .025), min(.999, threshold + .05)}, reverse=True):
+            selected_known = known_class & (confidence >= candidate) & (margin >= min_margin)
+            removed_unknown = unknown_class & (unsupported_confidence >= threshold) & (
+                unsupported_confidence < candidate) & (unsupported_margin >= min_margin)
+            if removed_unknown.any() and int(selected_known.sum()) == int(baseline.sum()):
+                thresholds[index] = candidate
+                break
     report["confidence_threshold"] = threshold
+    report["margin_threshold"] = min_margin
+    report["class_confidence_thresholds"] = dict(zip(CORE, thresholds.tolist(), strict=True))
     report["validation_target_met"] = bool(eligible)
     report["validation_precision_coverage_curve"] = curve
-    report["validation_curve_columns"] = ["precision", "known_coverage", "threshold", "unsupported_acceptance"]
-    for name, (confidence, predicted, truth, latency) in scores.items():
-        accepted = confidence >= threshold
+    report["validation_curve_columns"] = ["precision", "known_coverage", "threshold", "unsupported_acceptance", "margin"]
+    report["best_coverage_at_five_percent_unsupported_acceptance"] = (
+        max(rejection_target, key=lambda row: (row[1], row[0])) if rejection_target else None
+    )
+    for name, (confidence, predicted, truth, latency, margin) in scores.items():
+        accepted = (confidence >= thresholds[predicted]) & (margin >= min_margin)
         report[name] = {"coverage": float(accepted.float().mean()), "ms_per_image": latency}
         if name == "val-unsupported":
             report[name]["false_acceptance"] = report[name]["coverage"]
@@ -164,8 +210,8 @@ def run(weights, destination, cap, detector_predictions=None, existing_head=None
             per_class.append({"food": CORE[index], "support": support, "precision": p, "recall": r,
                               "f1": 2*p*r/(p+r) if p+r else 0})
         report[name].update(top1_accuracy=float((predicted == truth).float().mean()),
-                            micro_precision=float((predicted[accepted] == truth[accepted]).float().mean()),
-                            per_class=per_class)
+                            micro_precision=float((predicted[accepted] == truth[accepted]).float().mean()) if accepted.any() else None,
+                            confusion_matrix=matrix, per_class=per_class)
         for metric in ("precision", "recall", "f1"):
             report[name][f"macro_{metric}"] = sum(row[metric] for row in per_class) / len(per_class)
         _write_confusion_svg(destination / f"{name}-confusion.svg", matrix, list(CORE),
@@ -173,8 +219,8 @@ def run(weights, destination, cap, detector_predictions=None, existing_head=None
                              predicted_axis="Predicted class before confidence rejection")
     full = report["val-full"]
     report["validation_target_met"] = (
-        report["validation_target_met"] and full["top1_accuracy"] >= .80
-        and full["macro_precision"] >= .80
+        report["validation_target_met"] and full["top1_accuracy"] >= .85
+        and full["macro_precision"] >= .80 and report["val-unsupported"]["false_acceptance"] <= .05
     )
     if detector_predictions is not None:
         from training.demo_recovery import analyze
@@ -203,11 +249,13 @@ def run(weights, destination, cap, detector_predictions=None, existing_head=None
         with torch.no_grad():
             probabilities, guesses = head(z).softmax(dim=1).max(dim=1)
         corrected = incorrect = 0
+        original_by_image = {}
         from training.evaluate import _box_iou
         for (record, prediction), probability, guess in zip(
             refs, probabilities.tolist(), guesses.tolist(), strict=True,
         ):
             new_class = original_ids[guess]
+            original_by_image.setdefault(record["sample_id"], []).append((prediction, new_class, probability))
             if new_class != prediction["class_id"]:
                 actual = {item["class_id"] for item in record["ground_truth"]
                           if _box_iou(item["bbox_xyxy"], prediction["bbox_xyxy"]) >= .5}
@@ -225,6 +273,31 @@ def run(weights, destination, cap, detector_predictions=None, existing_head=None
                             "added_ms_per_candidate": latency,
                             "end_to_end": detector["micro"],
                             "image_coverage": detector["image_coverage"]}
+        from training.demo_recovery import validation_key
+        policies = []
+        for proposal_floor in (.20, .30, .40):
+            for verify_floor in (.45, .60, .75):
+                screened = []
+                for record in prediction_records:
+                    candidates = []
+                    for original, label, probability in original_by_image.get(record["sample_id"], ()):
+                        if original["score"] < proposal_floor or probability < verify_floor:
+                            continue
+                        if original["class_id"] != label and original["score"] >= .40:
+                            continue
+                        candidates.append(dict(original, class_id=label,
+                                               score=original["score"] * probability))
+                    screened.append(dict(record, predictions=candidates))
+                path = destination / f"hybrid-{proposal_floor}-{verify_floor}"
+                path.mkdir()
+                metrics = analyze(screened, original_ids,
+                                  {key: taxonomy[key]["display_name"] for key in original_ids}, path)
+                policies.append((validation_key(metrics), {
+                    "proposal_floor": proposal_floor, "classifier_floor": verify_floor,
+                    "end_to_end": metrics["micro"], "image_coverage": metrics["image_coverage"],
+                    "added_ms_per_candidate": latency,
+                }))
+        report["selective_hybrid"] = max(policies, key=lambda row: row[0])[1]
     write(destination / "classifier-report.json", report)
     print(json.dumps({name: values for name, values in report.items() if name.startswith("val-")}), flush=True)
 
@@ -236,5 +309,8 @@ if __name__ == "__main__":
     parser.add_argument("--cap", type=int, default=90)
     parser.add_argument("--detector-predictions", type=Path)
     parser.add_argument("--existing-head", type=Path)
+    parser.add_argument("--train-full-frames", action="store_true")
+    parser.add_argument("--frozen-policy", type=Path)
     args = parser.parse_args()
-    run(args.weights, args.output, args.cap, args.detector_predictions, args.existing_head)
+    run(args.weights, args.output, args.cap, args.detector_predictions, args.existing_head,
+        args.train_full_frames, args.frozen_policy)

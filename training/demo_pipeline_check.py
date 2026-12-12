@@ -10,6 +10,8 @@ import cv2
 import numpy as np
 
 from backend.nutrition.records import nutrient_totals
+from backend.meals.service import MealService
+from backend.nutrition.demo_catalog import install
 from computer_vision.detection.demo_profile import load_demo_detector
 from computer_vision.preprocessing.pipeline import FrameTransform, ProcessingResult
 from training.demo_recovery import DATA, write
@@ -54,12 +56,26 @@ def check(profile, output):
         raise ValueError("The selected profile has no accepted validation examples to verify")
     if not any(item["detections"] for item in outputs):
         raise ValueError("The backend adapter did not reproduce any accepted validation detections")
+    catalog_db = output.with_name("demo-nutrition.sqlite3")
+    install(catalog_db, DATA / "taxonomy.json", "smartnutri-demo-catalog-review")
+    service = MealService(catalog_db, source_mode="production")
+    catalog = {item["food_id"]: item for item in service.catalog()}
+    expected_ids = {detector.class_map[index] for index in detector.allowed_class_ids}
+    if not expected_ids.issubset(catalog):
+        raise ValueError("Some selected food IDs have no nutrition reference")
+    for item in outputs:
+        for detection in item["detections"]:
+            reference = catalog[detection["food_id"]]
+            detection["nutrition_at_demo_100g"] = {
+                key: str(value) if value is not None else None
+                for key, value in nutrient_totals(reference["nutrients_per_100g"], 100_000).items()
+            }
     write(output, {
         "dataset_images": outputs,
         "adapter_returned_detections": any(item["detections"] for item in outputs),
         "nutrition_formula_fixture": {"input_kcal_per_100g": 100, "input_mass_g": 150,
                                       "result_kcal": str(values["energy_kcal"])},
-        "production_catalog_status": "unverified",
+        "production_catalog_records": len(catalog),
     })
 
 

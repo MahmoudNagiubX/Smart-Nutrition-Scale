@@ -1,5 +1,6 @@
 ﻿"""Sequence demo checkpoint comparison, conditional pilot, and independent evaluation."""
 import argparse
+import csv
 import json
 from datetime import datetime
 import os
@@ -14,7 +15,7 @@ def read(path):
     return json.loads(path.read_text(encoding="utf-8"))
 
 
-def workflow(backup, output, dataset):
+def workflow(backup, output, dataset, completed_pilot=None):
     output.mkdir(parents=True, exist_ok=False)
     candidates = []
 
@@ -57,7 +58,34 @@ def workflow(backup, output, dataset):
     # Reserve eight hours before the earliest possible Monday submission time.
     pilot_cutoff = datetime(2026, 12, 13, 12).astimezone()
     pilot_status = "unneeded; Experiment A met both targets"
-    if not validation_key(best)[0]:
+    if completed_pilot:
+        before_pilot = max(candidates, key=candidate_key)[0]
+        start = len(candidates)
+        for mode in ("one", "many"):
+            evaluate(completed_pilot / "weights" / "best.pt", f"b-{mode}", mode,
+                     taxonomy=dataset / "taxonomy.json")
+        pilot_status = "completed dedicated five-epoch run"
+        pilot_best = max(candidates[start:], key=candidate_key)[0]["micro"]
+        baseline = before_pilot["micro"]
+        with (completed_pilot / "results.csv").open(newline="", encoding="utf-8") as stream:
+            history = list(csv.DictReader(stream))
+        fitness = [float(row["metrics/mAP50-95(B)"]) for row in history]
+        improving = len(fitness) >= 5 and max(fitness[-2:]) >= max(fitness[:-2]) + .003
+        if (improving and pilot_best["precision"] >= .80 and
+            pilot_best["recall"] >= baseline["recall"] + .03 and
+            datetime.now().astimezone() < pilot_cutoff):
+            try:
+                extension = output / "b-refinement"
+                run("training.demo_pilot", "--dataset", dataset, "--checkpoint",
+                    completed_pilot / "weights" / "best.pt", "--output", extension,
+                    "--epochs", "5", "--refine")
+                for mode in ("one", "many"):
+                    evaluate(extension / "weights" / "best.pt", f"b-refined-{mode}", mode,
+                             taxonomy=dataset / "taxonomy.json")
+                pilot_status += " and separate five-epoch low-rate refinement"
+            except subprocess.CalledProcessError as error:
+                pilot_status += f"; extension failed ({error.returncode})"
+    elif not validation_key(best)[0]:
         if datetime.now().astimezone() >= pilot_cutoff:
             pilot_status = "skipped to preserve the submission buffer"
         elif not (dataset / "taxonomy.json").is_file():
@@ -113,5 +141,6 @@ if __name__ == "__main__":
     parser.add_argument("--backup", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--pilot-dataset", type=Path, required=True)
+    parser.add_argument("--completed-pilot", type=Path)
     args = parser.parse_args()
-    workflow(args.backup, args.output, args.pilot_dataset)
+    workflow(args.backup, args.output, args.pilot_dataset, args.completed_pilot)
