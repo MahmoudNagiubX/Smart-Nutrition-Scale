@@ -50,6 +50,10 @@ def check(profile, output):
     values = nutrient_totals({"energy_kcal": Decimal("100")}, 150_000)
     if values["energy_kcal"] != Decimal("150.000"):
         raise ValueError("Nutrition mass scaling failed for known arithmetic fixture")
+    if not outputs:
+        raise ValueError("The selected profile has no accepted validation examples to verify")
+    if not any(item["detections"] for item in outputs):
+        raise ValueError("The backend adapter did not reproduce any accepted validation detections")
     write(output, {
         "dataset_images": outputs,
         "adapter_returned_detections": any(item["detections"] for item in outputs),
