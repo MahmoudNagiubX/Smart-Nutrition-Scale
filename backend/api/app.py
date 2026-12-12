@@ -1,7 +1,7 @@
 """Versioned FastAPI adapter over the existing authentication and meal domains."""
 
 from collections.abc import Mapping
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 from dataclasses import fields, is_dataclass
 from datetime import date, datetime, timedelta, timezone
 from collections.abc import Callable
@@ -684,10 +684,10 @@ def create_app(
             return
         await websocket.accept()
         last_revision = snapshot.revision
-        await websocket.send_json(
-            {"type": "snapshot", "revision": snapshot.revision, "data": _to_payload(snapshot)}
-        )
         try:
+            await websocket.send_json(
+                {"type": "snapshot", "revision": snapshot.revision, "data": _to_payload(snapshot)}
+            )
             while True:
                 auth.current_user(token)
                 batch = meals.event_history(
@@ -711,7 +711,8 @@ def create_app(
         except WebSocketDisconnect:
             return
         except (AuthenticationError, OwnershipError):
-            await websocket.close(code=4401, reason="session no longer available")
+            with suppress(WebSocketDisconnect):
+                await websocket.close(code=4401, reason="session no longer available")
 
     return app
 

@@ -32,3 +32,21 @@ Use a single local USB serial monitor at 115200 baud with newline termination. C
 ## Verification
 
 Run `./scripts/test-scale-logic.ps1` from the project root with the existing Windows NDK and Node. It checks only the portable headers using simulated counts and storage. It does not exercise Arduino, Preferences, flash, timing, wiring or serial hardware. The [serial contract](../../docs/hardware/scale-protocol.md) lists provisional limits. Bench checks still include disconnected or stuck DOUT, reboot persistence, drift, plate removal, timing and USB reconnect. Camera acquisition remains on the laptop.
+
+
+## External calibration handoff
+
+This sketch derives the signed counts per gram as `(loaded_counts - zero_counts) / known_grams`.
+It calculates gross grams as `(counts - zero_counts) / counts_per_gram`. A negative slope
+is valid for reversed sensor polarity. A factor expressed in grams per count is the
+reciprocal. HX711 library factors may depend on the weight unit, offset or averaging.
+Provide the exact sketch or formula before converting a library factor.
+
+From a verified ESP32-WROOM-32 board profile and its USB COM port in Arduino IDE,
+record the measured factor and units, stable unloaded counts, stable counts and
+actual grams for one span mass, and stable counts and actual grams for a different
+check mass. Include the date and whether the platform or any fixture was present
+at zero. Use the same gain and wiring in both sketches. The factor alone cannot
+be imported. Use the procedure above to record the references on the target device,
+check the resulting slope and verification mass, then save. Keep session tare
+separate and confirm it using the empty plate.

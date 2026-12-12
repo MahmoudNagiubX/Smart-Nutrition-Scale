@@ -79,6 +79,7 @@ class MealScanPipeline:
         self._camera_epoch = camera_epoch
         self._live_phase = live_phase
         self._camera_running = False
+        self._baseline_revision: int | None = None
         self._scale_source = scale_source
         self._frame_source = frame_source
         self._detector = detector
@@ -155,6 +156,7 @@ class MealScanPipeline:
             self._frame_source.open()
             frame_open = True
             self._baseline_weight = baseline
+            self._baseline_revision = snapshot.revision
             self._baseline_frames = self._capture_burst(f"{session_id}-baseline", after=baseline.host_received_at)
             self._camera_running = True
             self._idle_camera()
@@ -197,7 +199,7 @@ class MealScanPipeline:
             raise ValueError("hand_clear_confirmed must be a callable checked at capture time")
         baseline = self._baseline_weight
         before_frames = self._baseline_frames
-        if baseline is None or len(before_frames) < 2:
+        if baseline is None or self._baseline_revision is None or len(before_frames) < 2:
             raise ScanPipelineError("scan has no valid baseline weight and frame burst")
 
         try:
@@ -234,14 +236,13 @@ class MealScanPipeline:
             idempotency_key = f"capture-{uuid4().hex}"
             after_frames = self._capture_burst(event_id, after=capture_weights[-1].host_received_at)
             after_weight = self._read_stable_weight()
-            current = self._meal_service.snapshot(self._user_id, self._session_id)
             observation = MealObservation(
                 event_id=event_id,
                 idempotency_key=idempotency_key,
                 user_id=self._user_id,
                 device_id=baseline.device_id,
                 session_id=self._session_id,
-                expected_revision=current.revision,
+                expected_revision=self._baseline_revision,
                 source_mode=self._source_mode,
                 before_weight=baseline,
                 capture_weights=tuple(capture_weights),
@@ -261,6 +262,7 @@ class MealScanPipeline:
                 fresh = self._read_stable_weight()
                 if abs(self._weight_grams(fresh) - float(result.net_mass_g)) > float(self._meal_service.mass_tolerance_g):
                     raise ScanPipelineError("plate changed before a new reference could be captured")
+                self._baseline_revision = result.revision
                 self._baseline_weight = fresh
                 self._baseline_frames = self._capture_burst(f"{self._session_id}-baseline", after=fresh.host_received_at)
                 self._idle_camera()

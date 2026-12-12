@@ -20,7 +20,8 @@ class LiveHardware:
     detector: object
 
     @classmethod
-    def configured(cls, *, port, device_id, camera_index, backend, manifest, checkpoint_load_approved):
+    def configured(cls, *, port, device_id, camera_index, backend, manifest, checkpoint_load_approved,
+                   requested_size=(1920, 1080)):
         from backend.model_handoff import build_local_yolo_detector
         detector = build_local_yolo_detector(
             manifest, checkpoint_load_approved=checkpoint_load_approved, scan_session_active=False
@@ -30,7 +31,8 @@ class LiveHardware:
             return UsbSerialScaleSource(port, expected_device_id=device_id, transport_factory=_TareTransport)
 
         def camera(session_id):
-            return OpenCVCameraSource(camera_index, session_id=session_id, backend=backend)
+            return OpenCVCameraSource(camera_index, session_id=session_id, backend=backend,
+                                      requested_size=requested_size)
 
         return cls(device_id, manifest.taxonomy_version, scale, camera, detector)
 

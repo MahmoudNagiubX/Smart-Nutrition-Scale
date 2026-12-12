@@ -253,6 +253,29 @@ def test_rearm_uses_new_weight_and_frames_for_second_portion(tmp_path):
         service.close()
 
 
+def test_capture_keeps_expected_revision_of_its_reference(tmp_path, monkeypatch):
+    clock = SharedClock()
+    service = _ready_fixture_service(tmp_path)
+    scale = FakeScaleSource(clock, ((2, 0), (3, 50), (4, 50), (5, 50), (6, 50)))
+    camera = FakeFrameSource(clock, "session-1")
+    pipeline = MealScanPipeline(scale, camera, BrightFoodDetector(), service,
+                                source_mode="fixture", monotonic_ns=clock.monotonic_ns)
+    try:
+        baseline = pipeline.start("owner-1", "session-1")
+        original_snapshot = service.snapshot
+
+        def concurrent_snapshot(*args):
+            return replace(original_snapshot(*args), revision=baseline.revision + 1)
+
+        monkeypatch.setattr(service, "snapshot", concurrent_snapshot)
+        result = pipeline.process_next_change(hand_clear_confirmed=lambda: True)
+        assert result.revision == baseline.revision + 1
+        assert result.net_mass_g == Decimal(50)
+    finally:
+        pipeline.close()
+        service.close()
+
+
 def test_wrong_starting_mass_never_opens_camera(tmp_path) -> None:
     clock = SharedClock()
     service = _ready_fixture_service(tmp_path)

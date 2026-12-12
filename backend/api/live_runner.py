@@ -45,6 +45,7 @@ def main():
     parser.add_argument("--port", required=True, help="Explicit USB COM port")
     parser.add_argument("--device-id", required=True)
     parser.add_argument("--camera-index", required=True, type=int)
+    parser.add_argument("--camera-size", choices=("720p", "1080p"), default="1080p")
     parser.add_argument("--backend", required=True, choices=["dshow", "msmf"])
     parser.add_argument("--manifest", required=True, type=Path)
     parser.add_argument("--trusted-root", required=True, type=Path)
@@ -67,7 +68,8 @@ def main():
     print(f"Classes without verified nutrition ({len(missing)}): {', '.join(missing)}")
     hardware = LiveHardware.configured(
         port=args.port, device_id=args.device_id, camera_index=args.camera_index,
-        backend=args.backend, manifest=manifest, checkpoint_load_approved=args.approve_checkpoint_load,
+        backend=args.backend, requested_size=(1280, 720) if args.camera_size == "720p" else (1920, 1080),
+        manifest=manifest, checkpoint_load_approved=args.approve_checkpoint_load,
     )
     app = create_app(args.database, hardware=hardware)
     uvicorn.run(app, host="127.0.0.1", port=8000, ws_max_size=1_048_576)
