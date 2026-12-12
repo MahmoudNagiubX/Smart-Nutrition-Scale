@@ -13,6 +13,9 @@ from computer_vision.detection.yolo_adapter import _sha256
 
 
 def run(weights, destination, cap):
+    expected = "c35c147384e385a5bab5a8eabdabe5a3df0487ee4a554108626ae474a5bf755"
+    if _sha256(weights) != expected:
+        raise ValueError("Cached EfficientNet-B2 checkpoint hash differs from the reviewed artifact")
     os.environ["CUDA_VISIBLE_DEVICES"] = "-1"
     def offline(*args, **kwargs):
         raise OSError("Network disabled for the classifier pilot")
@@ -75,8 +78,11 @@ def run(weights, destination, cap):
     write(destination / "samples.json", data)
     if len(train_count) != len(CORE):
         raise ValueError(f"Missing training examples for selected classes: {train_count}")
+    print({key: len(samples) for key, samples in data.items()}, flush=True)
 
     def embeddings(samples):
+        if not samples:
+            raise ValueError("The selected single-food split has no eligible images")
         vectors = []
         started = time.perf_counter()
         with torch.inference_mode():
@@ -90,6 +96,8 @@ def run(weights, destination, cap):
                                                zip(box, (image.width, image.height) * 2, strict=True)))
                         images.append(transform(image))
                 vectors.append(model(torch.stack(images)))
+                if start % 256 == 0:
+                    print(f"Extracted {min(start + 16, len(samples))}/{len(samples)} embeddings", flush=True)
         return torch.cat(vectors).clone(), torch.tensor([row[2] for row in samples]), (
             time.perf_counter() - started) * 1000 / len(samples)
 
@@ -156,6 +164,11 @@ def run(weights, destination, cap):
         _write_confusion_svg(destination / f"{name}-confusion.svg", matrix, list(CORE),
                              title="Single-food classification confusion matrix",
                              predicted_axis="Predicted class before confidence rejection")
+    full = report["val-full"]
+    report["validation_target_met"] = (
+        report["validation_target_met"] and full["top1_accuracy"] >= .80
+        and full["macro_precision"] >= .80
+    )
     write(destination / "classifier-report.json", report)
     print(json.dumps({name: values for name, values in report.items() if name.startswith("val-")}), flush=True)
 
