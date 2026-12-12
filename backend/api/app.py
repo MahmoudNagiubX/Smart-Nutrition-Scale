@@ -469,7 +469,8 @@ def create_app(
         result = []
         for row in rows:
             reference = demo_references.get(row["food_id"])
-            if reference and row["source_record_id"] == reference["source_record_id"]:
+            if (reference and row["source_record_id"] == reference["source_record_id"]
+                    and row["source"] == "USDA FoodData Central SR Legacy"):
                 row = dict(row, display_name=reference["english"], display_name_ar=reference["arabic"],
                            reference_preparation=reference["reference_preparation"],
                            reference_url=reference["source_url"])
