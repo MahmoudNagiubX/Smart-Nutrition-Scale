@@ -57,7 +57,8 @@ def run(weights, destination, cap, detector_predictions=None, existing_head=None
         rows = [row for row in rows if row["split"] in ("train", "val")]
     random.Random(17).shuffle(rows)
     groups = {}
-    data = {"train-crops": [], "val-crops": [], "val-full": [], "val-unsupported": []}
+    data = {"train-crops": [], "train-unsupported": [], "val-crops": [],
+            "val-full": [], "val-unsupported": []}
     train_count = Counter()
     for row in rows:
         split = row["split"]
@@ -74,6 +75,8 @@ def run(weights, destination, cap, detector_predictions=None, existing_head=None
         if label is None:
             if split == "val":
                 data["val-unsupported"].append((row["image"], None, -1))
+            elif train_full_frames and len(data["train-unsupported"]) < 500:
+                data["train-unsupported"].append((row["image"], None, len(CORE)))
             continue
         if split == "train" and train_count[label] >= cap:
             continue
@@ -111,18 +114,23 @@ def run(weights, destination, cap, detector_predictions=None, existing_head=None
         return torch.cat(vectors).clone(), torch.tensor([row[2] for row in samples]), (
             time.perf_counter() - started) * 1000 / len(samples)
 
-    head = nn.Linear(features, len(CORE))
+    head_size = len(CORE) + int(train_full_frames)
+    if existing_head is not None:
+        saved = torch.load(existing_head, map_location="cpu", weights_only=True)
+        head_size = saved["weight"].shape[0]
+    head = nn.Linear(features, head_size)
     history = []
     if existing_head is not None:
-        head.load_state_dict(torch.load(existing_head, map_location="cpu", weights_only=True))
+        head.load_state_dict(saved)
     else:
         training_samples = data["train-crops"]
         if train_full_frames:
             training_samples = training_samples + [(path, None, label)
                                                     for path, _, label in training_samples]
+            training_samples += data["train-unsupported"]
         x, y, _ = embeddings(training_samples)
         optimizer = torch.optim.AdamW(head.parameters(), lr=.003)
-        counts = torch.bincount(y, minlength=len(CORE)).float()
+        counts = torch.bincount(y, minlength=head_size).float()
         loss = nn.CrossEntropyLoss(weight=counts.rsqrt(), label_smoothing=.03)
         for epoch in range(8):
             losses = []
@@ -136,6 +144,7 @@ def run(weights, destination, cap, detector_predictions=None, existing_head=None
     torch.save(head.state_dict(), destination / "classifier-head.pt")
     report = {"taxonomy": CORE, "pretrained_sha256": _sha256(weights), "training_history": history,
               "head_sha256": _sha256(destination / "classifier-head.pt"),
+              "explicit_unknown_output": head_size > len(CORE),
               "split": "test" if frozen else "val",
               "sample_counts": {name: len(rows) for name, rows in data.items()},
               "training_examples_per_food": {food: train_count[index] for index, food in enumerate(CORE)}}
@@ -143,8 +152,12 @@ def run(weights, destination, cap, detector_predictions=None, existing_head=None
     for name in ("val-crops", "val-full", "val-unsupported"):
         z, truth, latency = embeddings(data[name])
         with torch.no_grad():
-            top, indices = head(z).softmax(dim=1).topk(2, dim=1)
-        scores[name] = top[:, 0], indices[:, 0], truth, latency, top[:, 0] - top[:, 1]
+            scores_full = head(z).softmax(dim=1)
+            top, indices = scores_full[:, :len(CORE)].topk(2, dim=1)
+            runner_up = top[:, 1]
+            if head_size > len(CORE):
+                runner_up = torch.maximum(runner_up, scores_full[:, len(CORE)])
+        scores[name] = top[:, 0], indices[:, 0], truth, latency, top[:, 0] - runner_up
     confidence, predicted, truth, _, margin = scores["val-full"]
     unsupported_confidence, _, _, _, unsupported_margin = scores["val-unsupported"]
     curve = []
@@ -248,7 +261,7 @@ def run(weights, destination, cap, detector_predictions=None, existing_head=None
             record["predictions"] = []
         z, _, latency = embeddings(crops)
         with torch.no_grad():
-            probabilities, guesses = head(z).softmax(dim=1).max(dim=1)
+            probabilities, guesses = head(z).softmax(dim=1)[:, :len(CORE)].max(dim=1)
         corrected = incorrect = 0
         original_by_image = {}
         from training.evaluate import _box_iou

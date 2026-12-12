@@ -10,7 +10,8 @@ from computer_vision.detection.yolo_adapter import _sha256
 
 def main():
     root = Path("runs/food-detection")
-    runs = [root / "demo-c-final-calibration", root / "demo-c-final-adaptation"]
+    runs = [root / "demo-c-final-calibration", root / "demo-c-final-adaptation",
+            root / "demo-c-explicit-unknown"]
     candidates = []
     for run in runs:
         report_path = run / "classifier-report.json"
