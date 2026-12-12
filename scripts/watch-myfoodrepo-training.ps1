@@ -9,12 +9,25 @@ function Format-RunTime([object]$Seconds) {
     return ([TimeSpan]::FromSeconds([double]$Seconds)).ToString()
 }
 
+function Read-ProgressFile([string]$Path) {
+    for ($attempt = 0; $attempt -lt 5; $attempt++) {
+        try {
+            $content = Get-Content -LiteralPath $Path -Raw -ErrorAction Stop
+            return ($content | ConvertFrom-Json -ErrorAction Stop)
+        } catch {
+            if ($attempt -eq 4) { return $null }
+            Start-Sleep -Milliseconds (25 * ($attempt + 1))
+        }
+    }
+    return $null
+}
+
 while ($true) {
     Clear-Host
     $config = Get-Content -LiteralPath $configPath -Raw | ConvertFrom-Json
     $progress = $null
     if (Test-Path -LiteralPath $progressPath) {
-        try { $progress = Get-Content -LiteralPath $progressPath -Raw | ConvertFrom-Json } catch { $progress = $null }
+        $progress = Read-ProgressFile -Path $progressPath
     }
 
     Write-Host 'SmartNutri MyFoodRepo v24 - live continuation monitor' -ForegroundColor Cyan
@@ -34,7 +47,14 @@ while ($true) {
     }
 
     $rows = @()
-    if (Test-Path -LiteralPath $csvPath) { $rows = @(Import-Csv -LiteralPath $csvPath) }
+    for ($attempt = 0; $attempt -lt 5; $attempt++) {
+        try {
+            if (Test-Path -LiteralPath $csvPath) { $rows = @(Import-Csv -LiteralPath $csvPath -ErrorAction Stop) }
+            break
+        } catch {
+            if ($attempt -lt 4) { Start-Sleep -Milliseconds (25 * ($attempt + 1)) }
+        }
+    }
     $fallbackCompleted = if ($rows.Count) { [int]$rows[-1].epoch } else { 0 }
     $currentEpoch = if ($progress -and $progress.current_epoch) { [int]$progress.current_epoch } else { [Math]::Min($fallbackCompleted + 1, [int]$config.epochs) }
     $completedEpochs = if ($progress -and $null -ne $progress.completed_epochs) { [int]$progress.completed_epochs } else { $fallbackCompleted }

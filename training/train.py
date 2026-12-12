@@ -41,9 +41,37 @@ def _deny_network(*_args: object, **_kwargs: object) -> None:
 
 
 def _atomic_json(path: Path, value: dict[str, object]) -> None:
-    temporary = path.with_suffix(path.suffix + ".tmp")
-    temporary.write_text(json.dumps(value, sort_keys=True, indent=2, default=str) + "\n", encoding="utf-8")
-    os.replace(temporary, path)
+    temporary = path.with_name(f"{path.name}.{os.getpid()}.{time.time_ns()}.tmp")
+    try:
+        temporary.write_text(json.dumps(value, sort_keys=True, indent=2, default=str) + "\n", encoding="utf-8")
+        for attempt in range(20):
+            try:
+                os.replace(temporary, path)
+                return
+            except PermissionError:
+                if attempt == 19:
+                    raise
+                time.sleep(0.01)
+    finally:
+        try:
+            temporary.unlink(missing_ok=True)
+        except OSError:
+            pass
+
+
+def _write_progress(path: Path, value: dict[str, object], warning_state: dict[str, Any]) -> None:
+    try:
+        _atomic_json(path, value)
+    except OSError as exc:
+        now = time.perf_counter()
+        previous_warning = float(warning_state.get("last_progress_warning", 0.0))
+        if now - previous_warning >= 60:
+            print(
+                f"progress update skipped after transient file-lock retries: {type(exc).__name__}: {exc}",
+                file=sys.stderr,
+                flush=True,
+            )
+            warning_state["last_progress_warning"] = now
 
 
 def _history_summary(output_dir: Path, completed_epochs: int) -> tuple[float, list[float]]:
@@ -168,7 +196,7 @@ def _install_live_progress(model: object, config: TrainingConfig, starting_compl
         }
         if error:
             document["error"] = error
-        _atomic_json(progress_path, document)
+        _write_progress(progress_path, document, state)
 
     def on_train_start(trainer: object) -> None:
         state["stage_started"] = time.perf_counter()
@@ -437,7 +465,7 @@ def run_training(
             progress_state["status"] = "COMPLETED"
             progress_state["completed_epochs"] = min(config.epochs, int(getattr(model.trainer, "epoch", -1)) + 1)
             progress_state["target_epochs"] = config.epochs
-            _atomic_json(output_dir / "training-progress.json", {
+            _write_progress(output_dir / "training-progress.json", {
                 "status": "COMPLETED",
                 "target_epochs": config.epochs,
                 "completed_epochs": progress_state["completed_epochs"],
@@ -446,7 +474,7 @@ def run_training(
                 "patience": config.patience,
                 "written_at": datetime.now().astimezone().isoformat(),
                 "best_validation_metrics": _best_metric_row(output_dir),
-            })
+            }, progress_state)
         except ConfigurationError:
             raise
         except Exception as exc:
