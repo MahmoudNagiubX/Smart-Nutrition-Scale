@@ -3,6 +3,7 @@ from __future__ import annotations
 import hashlib
 import importlib
 from importlib import metadata
+import math
 import os
 from pathlib import Path
 import threading
@@ -37,6 +38,12 @@ class LocalYoloDetector:
         trusted_checkpoint: bool,
         confidence_threshold: float = 0.25,
         image_size: int = 640,
+        nms: bool | None = None,
+        iou_threshold: float = 0.7,
+        augment: bool = False,
+        agnostic_nms: bool = False,
+        max_det: int = 300,
+        class_confidence_thresholds: dict[int, float] | None = None,
         expected_ultralytics_version: str | None = None,
     ) -> None:
         path = Path(checkpoint_path)
@@ -61,8 +68,26 @@ class LocalYoloDetector:
             raise ModelUnavailableError("class map must use contiguous deterministic IDs and nonempty food IDs")
         if set(class_names) != set(class_map) or any(not name for name in class_names.values()):
             raise ModelUnavailableError("display-name map must align exactly with canonical class IDs")
-        if not 0 <= confidence_threshold <= 1 or not 32 <= image_size <= 2048 or image_size % 32:
+        if not isinstance(confidence_threshold, (int, float)) or isinstance(confidence_threshold, bool) or not math.isfinite(confidence_threshold) or not 0 <= confidence_threshold <= 1 or not 32 <= image_size <= 2048 or image_size % 32:
             raise ModelUnavailableError("confidence or input size is outside its supported range")
+        if nms is not None and not isinstance(nms, bool):
+            raise ModelUnavailableError("NMS mode must be boolean or unspecified")
+        if not isinstance(iou_threshold, (int, float)) or isinstance(iou_threshold, bool) or not math.isfinite(iou_threshold) or not 0 < iou_threshold <= 1:
+            raise ModelUnavailableError("IoU threshold must be finite and in (0, 1]")
+        if not isinstance(augment, bool) or not isinstance(agnostic_nms, bool):
+            raise ModelUnavailableError("augmentation and agnostic NMS settings must be boolean")
+        if augment and nms is not True:
+            raise ModelUnavailableError("test-time augmentation requires one-to-many inference with NMS")
+        if isinstance(max_det, bool) or not isinstance(max_det, int) or not 1 <= max_det <= 3000:
+            raise ModelUnavailableError("maximum detections must be an integer in [1, 3000]")
+        if class_confidence_thresholds is not None:
+            if not isinstance(class_confidence_thresholds, dict):
+                raise ModelUnavailableError("class confidence thresholds must be a class-ID map")
+            for class_id, threshold in class_confidence_thresholds.items():
+                if isinstance(class_id, bool) or not isinstance(class_id, int) or class_id not in class_map:
+                    raise ModelUnavailableError("class confidence threshold contains an unmapped class ID")
+                if isinstance(threshold, bool) or not isinstance(threshold, (int, float)) or not math.isfinite(threshold) or not 0 <= threshold <= 1:
+                    raise ModelUnavailableError("class confidence thresholds must be finite and in [0, 1]")
         self.checkpoint_path = resolved
         self.class_map = dict(class_map)
         self.class_names = dict(class_names)
@@ -71,6 +96,12 @@ class LocalYoloDetector:
         self.trusted_checkpoint = trusted_checkpoint
         self.confidence_threshold = confidence_threshold
         self.image_size = image_size
+        self.nms = nms
+        self.iou_threshold = float(iou_threshold)
+        self.augment = augment
+        self.agnostic_nms = agnostic_nms
+        self.max_det = max_det
+        self.class_confidence_thresholds = dict(class_confidence_thresholds or {})
         self.expected_ultralytics_version = expected_ultralytics_version
         self._model: object | None = None
         self._lock = threading.Lock()
@@ -139,16 +170,33 @@ class LocalYoloDetector:
         if processed_frame.image_bgr.dtype != np.uint8 or processed_frame.image_bgr.ndim != 3 or processed_frame.image_bgr.shape[2] != 3:
             raise ValueError("detector input must be a uint8 BGR image")
         model = self._load_model()
+        confidence_floor = min((self.confidence_threshold, *self.class_confidence_thresholds.values()))
+        native_model = getattr(model, "model", None)
+        previous_end2end: bool | None = None
+        change_end2end = self.nms is not None
         try:
+            if change_end2end:
+                if native_model is None or not hasattr(native_model, "end2end"):
+                    raise ValueError("loaded model cannot select the requested one-to-one or NMS head")
+                previous_end2end = bool(native_model.end2end)
+                native_model.end2end = self.nms is False
             results = model.predict(
                 source=processed_frame.image_bgr.copy(),
                 imgsz=self.image_size,
-                conf=self.confidence_threshold,
+                conf=confidence_floor,
+                iou=self.iou_threshold,
+                nms=self.nms,
+                augment=self.augment,
+                max_det=self.max_det,
+                agnostic_nms=self.agnostic_nms,
                 verbose=False,
                 stream=False,
             )
         except Exception as exc:
             raise ModelUnavailableError(f"local YOLO inference failed: {type(exc).__name__}") from exc
+        finally:
+            if change_end2end and previous_end2end is not None:
+                native_model.end2end = previous_end2end
         detections: list[Detection] = []
         for result in results or ():
             boxes = getattr(result, "boxes", None)
@@ -162,6 +210,9 @@ class LocalYoloDetector:
                 food_id = self.class_map.get(class_index)
                 if food_id is None:
                     raise ModelUnavailableError(f"model returned unmapped class ID {class_index}")
+                threshold = self.class_confidence_thresholds.get(class_index, self.confidence_threshold)
+                if float(confidence) < threshold:
+                    continue
                 mapped_box = processed_frame.transform.to_source_bbox(tuple(float(value) for value in box))
                 detections.append(
                     Detection(

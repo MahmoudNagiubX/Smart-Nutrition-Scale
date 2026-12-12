@@ -30,6 +30,7 @@ from training.config import (
 )
 from training.evaluate import summarize_validation_result
 from training.augmentation.corruptions import corrupt_image
+import training.evaluation_analysis as evaluation_analysis_module
 from training.augmentation.camera_training import (
     CameraPhotometricAugmentation,
     install_camera_photometric_augmentation,
@@ -477,26 +478,40 @@ def test_trusted_detector_reports_missing_runtime_without_network_fallback(tmp_p
 def test_detector_adapter_maps_local_predictions_back_through_roi(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     checkpoint = tmp_path / "local.pt"
     checkpoint.write_bytes(b"fixture")
+    predictor_options: dict[str, object] = {}
+    predictor_end2end: list[bool] = []
     detector = LocalYoloDetector(
         checkpoint.resolve(),
-        {0: "apple"},
-        class_names={0: "Apple"},
+        {0: "apple", 1: "pear"},
+        class_names={0: "Apple", 1: "Pear"},
         taxonomy_version="fixture-taxonomy-v1",
         checkpoint_sha256=sha256(checkpoint),
         trusted_checkpoint=True,
+        confidence_threshold=0.25,
+        image_size=768,
+        nms=True,
+        iou_threshold=0.6,
+        agnostic_nms=True,
+        max_det=100,
+        class_confidence_thresholds={0: 0.85, 1: 0.9},
         expected_ultralytics_version="8.4.230",
     )
 
     class FakeModel:
-        names = {0: "Apple"}
+        names = {0: "Apple", 1: "Pear"}
+
+        def __init__(self) -> None:
+            self.model = SimpleNamespace(end2end=True)
 
         def predict(self, *, source: np.ndarray, **_kwargs: object) -> list[object]:
+            predictor_options.update(_kwargs)
+            predictor_end2end.append(self.model.end2end)
             assert source.flags.writeable
             source[0, 0] = 255
             boxes = SimpleNamespace(
-                xyxy=np.asarray([[1.0, 2.0, 10.0, 8.0]], dtype=np.float32),
-                cls=np.asarray([0], dtype=np.float32),
-                conf=np.asarray([0.9], dtype=np.float32),
+                xyxy=np.asarray([[1.0, 2.0, 10.0, 8.0], [20.0, 4.0, 30.0, 15.0]], dtype=np.float32),
+                cls=np.asarray([0, 1], dtype=np.float32),
+                conf=np.asarray([0.9, 0.8], dtype=np.float32),
             )
             return [SimpleNamespace(boxes=boxes)]
 
@@ -516,6 +531,27 @@ def test_detector_adapter_maps_local_predictions_back_through_roi(tmp_path: Path
     assert detections[0].score == pytest.approx(0.9)
     assert detections[0].captured_at == processed.captured_at
     assert source_image[0, 0].tolist() == [0, 0, 0]
+    assert predictor_options["imgsz"] == 768
+    assert predictor_options["conf"] == pytest.approx(0.25)
+    assert predictor_options["iou"] == pytest.approx(0.6)
+    assert predictor_options["nms"] is True
+    assert predictor_options["agnostic_nms"] is True
+    assert predictor_options["max_det"] == 100
+    assert predictor_end2end == [False]
+    assert detector._model.model.end2end is True
+
+    with pytest.raises(ModelUnavailableError, match="test-time augmentation"):
+        LocalYoloDetector(
+            checkpoint.resolve(),
+            {0: "apple"},
+            class_names={0: "Apple"},
+            taxonomy_version="fixture-taxonomy-v1",
+            checkpoint_sha256=sha256(checkpoint),
+            trusted_checkpoint=True,
+            nms=False,
+            augment=True,
+            expected_ultralytics_version="8.4.230",
+        )
 
 
 def test_deterministic_corruptions_preserve_geometry_and_original_pixels() -> None:
@@ -562,11 +598,37 @@ def test_evaluation_requires_identical_sample_ids_and_annotation_hashes(
         "confidence_threshold": 0.25,
         "iou_threshold": 0.5,
         "conditions": condition_values,
+        "nms": True,
+        "augment": True,
+        "plots": True,
+        "max_det": 900,
+        "agnostic_nms": False,
     }
     config = EvaluationConfig.from_dict(evaluation_document)
     plan = validate_evaluation_config(config)
     assert plan.matched_sample_count == 1
     assert len(plan.conditions) == 2
+    assert config.nms is True
+    assert config.augment is True
+    assert config.plots is True
+    assert config.max_det == 900
+
+    unsupported_tta_config = EvaluationConfig(
+        training_config,
+        "test",
+        0.001,
+        0.5,
+        tuple(EvaluationCondition.from_dict(item) for item in condition_values[:1]),
+        nms=False,
+        augment=True,
+    )
+    with pytest.raises(ConfigurationError, match="test-time augmentation requires nms=true"):
+        validate_evaluation_config(unsupported_tta_config)
+
+    single_condition_config = EvaluationConfig.from_dict(
+        {**evaluation_document, "conditions": condition_values[:1]}
+    )
+    assert len(validate_evaluation_config(single_condition_config).conditions) == 1
     assert not config.model.output_dir.exists()
     eval_path = tmp_path / "evaluation.json"
     eval_path.write_text(json.dumps(evaluation_document), encoding="utf-8")
@@ -604,7 +666,7 @@ def test_evaluation_output_must_be_outside_every_condition_dataset(tmp_path: Pat
         data_yaml.write_text(f"path: {json.dumps(str(root))}\ntest: images/test\nnc: 1\nnames: [\"Apple\"]\n", encoding="utf-8")
         conditions.append(EvaluationCondition(name, data_yaml, manifest, digest))
     training_config.output_dir = condition_roots[0] / "evaluation-output"
-    config = EvaluationConfig(training_config, "test", 0.25, 0.5, tuple(conditions))
+    config = EvaluationConfig(training_config, "test", 0.25, 0.5, tuple(conditions), nms=True)
     with pytest.raises(ConfigurationError, match="outside every evaluation dataset"):
         validate_evaluation_config(config)
 
@@ -641,9 +703,34 @@ def test_evaluation_metric_summary_handles_list_names_and_missing_arrays() -> No
         evaluate_module._verify_model_class_names(SimpleNamespace(names={0: "Pear"}), {0: {"food_id": "apple", "display_name": "Apple"}})
 
 
+def test_tide_inspired_error_categories_separate_class_localization_duplicate_and_background() -> None:
+    truth = [{"class_id": 0, "bbox_xyxy": [0.0, 0.0, 100.0, 100.0]}]
+    predictions = [
+        {"class_id": 0, "bbox_xyxy": [0.0, 0.0, 100.0, 100.0], "score": 0.99},
+        {"class_id": 0, "bbox_xyxy": [0.0, 0.0, 100.0, 100.0], "score": 0.95},
+        {"class_id": 1, "bbox_xyxy": [0.0, 0.0, 100.0, 100.0], "score": 0.9},
+        {"class_id": 0, "bbox_xyxy": [50.0, 0.0, 150.0, 100.0], "score": 0.85},
+        {"class_id": 1, "bbox_xyxy": [50.0, 0.0, 150.0, 100.0], "score": 0.8},
+        {"class_id": 0, "bbox_xyxy": [200.0, 200.0, 300.0, 300.0], "score": 0.75},
+    ]
+    result = evaluate_module._error_categories(predictions, truth, 0.001, 0.5)
+    assert result["counts"] == {
+        "true_positive": 1,
+        "class_confusion": 1,
+        "localization": 1,
+        "combined_classification_localization": 1,
+        "duplicate": 1,
+        "background_false_positive": 1,
+        "missed_ground_truth": 0,
+    }
+
+
+@pytest.mark.parametrize(("nms_value", "expected_end2end"), ((True, False), (False, True)))
 def test_evaluation_runner_records_matched_predictions_class_map_and_error_counts(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
+    nms_value: bool,
+    expected_end2end: bool,
 ) -> None:
     training_config, _ = make_training_assets(tmp_path)
     image = np.zeros((24, 32, 3), dtype=np.uint8)
@@ -662,7 +749,7 @@ def test_evaluation_runner_records_matched_predictions_class_map_and_error_count
         data_yaml = root / "data.yaml"
         data_yaml.write_text(f"path: {json.dumps(str(root))}\ntest: images/test\nnc: 1\nnames: [\"Apple\"]\n", encoding="utf-8")
         conditions.append(EvaluationCondition(name, data_yaml, manifest, digest))
-    config = EvaluationConfig(training_config, "test", 0.25, 0.5, tuple(conditions))
+    config = EvaluationConfig(training_config, "test", 0.25, 0.5, tuple(conditions), nms=nms_value)
     monkeypatch.setattr(config_module.importlib.metadata, "version", lambda _name: "8.4.230")
     plan = validate_evaluation_config(config)
     assert plan.execution_ready
@@ -675,7 +762,13 @@ def test_evaluation_runner_records_matched_predictions_class_map_and_error_count
     class FakeModel:
         names = {0: "Apple"}
 
+        def __init__(self) -> None:
+            self.model = SimpleNamespace(end2end=True)
+            self.end2end_seen_by_validator: bool | None = None
+            self.end2end_seen_by_predictor: bool | None = None
+
         def val(self, **_kwargs: object) -> object:
+            self.end2end_seen_by_validator = self.model.end2end
             return SimpleNamespace(
                 results_dict={"metrics/mAP50(B)": 0.5},
                 names=self.names,
@@ -687,6 +780,7 @@ def test_evaluation_runner_records_matched_predictions_class_map_and_error_count
             )
 
         def predict(self, *, source: list[str], **_kwargs: object) -> object:
+            self.end2end_seen_by_predictor = self.model.end2end
             for path in source:
                 yield SimpleNamespace(
                     path=path,
@@ -698,10 +792,20 @@ def test_evaluation_runner_records_matched_predictions_class_map_and_error_count
                     ),
                 )
 
+    fake_torch = SimpleNamespace(
+        cuda=SimpleNamespace(
+            is_available=lambda: True,
+            get_device_name=lambda _index: "NVIDIA GeForce RTX 4050 Laptop GPU",
+            reset_peak_memory_stats=lambda _index: None,
+            max_memory_allocated=lambda _index: 1234,
+            max_memory_reserved=lambda _index: 5678,
+        )
+    )
+    fake_model = FakeModel()
     monkeypatch.setattr(
         evaluate_module.importlib,
         "import_module",
-        lambda _name: SimpleNamespace(YOLO=lambda _path: FakeModel()),
+        lambda name: fake_torch if name == "torch" else SimpleNamespace(YOLO=lambda _path: fake_model),
     )
     output = evaluate_module.run_evaluation(plan)
     summary = json.loads((output / "evaluation-summary.json").read_text(encoding="utf-8"))
@@ -711,11 +815,132 @@ def test_evaluation_runner_records_matched_predictions_class_map_and_error_count
     assert summary["conditions"][0]["error_categories"]["counts"]["true_positive"] == 1
     assert summary["conditions"][0]["error_categories"]["denominators"] == {"ground_truth": 1, "predictions": 1}
     assert summary["conditions"][0]["known_acceptance"]["denominator"] is None
+    assert fake_model.end2end_seen_by_validator is expected_end2end
+    assert fake_model.end2end_seen_by_predictor is expected_end2end
+    assert fake_model.model.end2end is True
     records = (output / "predictions" / "clean_standard.jsonl").read_text(encoding="utf-8").splitlines()
     prediction_record = json.loads(records[0])
     assert prediction_record["sample_id"] == "test-1"
+    assert Path(prediction_record["image_path"]).is_file()
     assert prediction_record["predictions"][0]["canonical_food_id"] == "apple"
     assert prediction_record["error_categories"]["counts"]["true_positive"] == 1
+
+
+def test_evaluation_analysis_thresholds_confusion_and_artifact_generation(tmp_path: Path) -> None:
+    predictions_path = tmp_path / "predictions.jsonl"
+    predictions = {
+        "source": "MyFoodRepo-v24",
+        "sample_id": "plate-1",
+        "image_path": str(tmp_path / "plate.jpg"),
+        "image_width": 200,
+        "image_height": 100,
+        "image_context": {
+            "annotation_object_count": 2,
+            "mean_grayscale_luminance_0_255": 120.0,
+            "grayscale_contrast_stddev_0_255": 45.0,
+        },
+        "ground_truth": [
+            {"class_id": 0, "bbox_xyxy": [10.0, 10.0, 60.0, 60.0]},
+            {"class_id": 1, "bbox_xyxy": [100.0, 10.0, 150.0, 60.0]},
+        ],
+        "predictions": [
+            {"class_id": 0, "bbox_xyxy": [10.0, 10.0, 60.0, 60.0], "score": 0.95},
+            {"class_id": 1, "bbox_xyxy": [100.0, 10.0, 150.0, 60.0], "score": 0.85},
+            {"class_id": 0, "bbox_xyxy": [10.0, 10.0, 60.0, 60.0], "score": 0.65},
+        ],
+    }
+    predictions_path.write_text(json.dumps(predictions) + "\n", encoding="utf-8")
+    summary_path = tmp_path / "evaluation-summary.json"
+    summary_path.write_text(
+        json.dumps(
+            {
+                "split": "val",
+                "checkpoint_sha256": "a" * 64,
+                "image_size": 640,
+                "class_map": {
+                    "0": {"food_id": "apple", "display_name": "Apple"},
+                    "1": {"food_id": "pear", "display_name": "Pear"},
+                },
+                "conditions": [
+                    {
+                        "condition": "e2e_640",
+                        "prediction_records": "predictions.jsonl",
+                        "per_class_metrics": [
+                            {"class_id": 0, "ap50": 0.9, "ap50_95": 0.7},
+                            {"class_id": 1, "ap50": 0.8, "ap50_95": 0.6},
+                        ],
+                    }
+                ],
+            }
+        ),
+        encoding="utf-8",
+    )
+    output_dir = tmp_path / "analysis"
+    result = evaluation_analysis_module.analyze(
+        predictions_path,
+        summary_path,
+        output_dir,
+        condition_name="e2e_640",
+        iou_threshold=0.5,
+    )
+    assert result["recommended_global_confidence_threshold"] == pytest.approx(0.85)
+    assert result["global_operating_point"]["micro"]["precision"] == pytest.approx(1.0)
+    assert result["global_operating_point"]["micro"]["recall"] == pytest.approx(1.0)
+    assert result["inference_metrics_from_prediction_records"]["map50"] == pytest.approx(1.0)
+    assert result["inference_metrics_from_prediction_records"]["map50_95"] == pytest.approx(1.0)
+    assert result["class_specific_regularized_thresholds"]["status"] == "IN_SAMPLE_VALIDATION_CANDIDATE"
+    for artifact in (
+        "analysis-summary.json",
+        "threshold-curves.csv",
+        "per-class-performance.csv",
+        "per-class-confidence-thresholds.csv",
+        "confusion-matrix-iou50.csv",
+        "confusion-matrix-iou50.svg",
+        "precision-recall.svg",
+        "precision-confidence.svg",
+        "recall-confidence.svg",
+        "f1-confidence.svg",
+        "subgroup-recall.csv",
+        "error-categories.json",
+        "inference-candidate.json",
+    ):
+        assert (output_dir / artifact).is_file()
+
+    test_summary_path = tmp_path / "held-out-summary.json"
+    held_out_summary = json.loads(summary_path.read_text(encoding="utf-8"))
+    held_out_summary["split"] = "test"
+    test_summary_path.write_text(json.dumps(held_out_summary), encoding="utf-8")
+    with pytest.raises(ValueError, match="frozen on selection validation"):
+        evaluation_analysis_module.analyze(
+            predictions_path,
+            test_summary_path,
+            tmp_path / "rejected-test-analysis",
+            condition_name="e2e_640",
+        )
+    held_out_result = evaluation_analysis_module.analyze(
+        predictions_path,
+        test_summary_path,
+        tmp_path / "held-out-analysis",
+        condition_name="e2e_640",
+        fixed_threshold=0.85,
+    )
+    assert held_out_result["recommended_global_confidence_threshold"] == pytest.approx(0.85)
+    assert held_out_result["threshold_tradeoffs"]["status"] == "NOT_OPTIMIZED_ON_HELD_OUT"
+    assert held_out_result["class_specific_regularized_thresholds"]["status"] == "NOT_TUNED_ON_HELD_OUT"
+
+
+def test_prediction_average_precision_matches_installed_ultralytics_coco_101_point_method() -> None:
+    from ultralytics.utils.metrics import compute_ap
+
+    cases = (
+        ([0.0, 0.5, 1.0], [1.0, 0.5, 0.4]),
+        ([0.0, 1.0], [0.0, 0.5]),
+        ([], []),
+    )
+    for recall, precision in cases:
+        expected = float(compute_ap(recall, precision)[0])
+        actual = evaluation_analysis_module._average_precision(recall, precision)
+        assert actual == pytest.approx(expected, abs=1e-12)
 
 
 def test_corruption_benchmark_is_bounded_matched_and_repeatable(tmp_path: Path) -> None:

@@ -532,12 +532,28 @@ class EvaluationConfig:
     confidence_threshold: float
     iou_threshold: float
     conditions: tuple[EvaluationCondition, ...]
+    nms: bool | None = None
+    augment: bool = False
+    plots: bool = False
+    max_det: int = 300
+    agnostic_nms: bool = False
 
     @classmethod
     def from_dict(cls, value: object) -> "EvaluationConfig":
         if not isinstance(value, dict):
             raise ConfigurationError("evaluation config must be a JSON object")
-        unknown = set(value) - {"model", "split", "confidence_threshold", "iou_threshold", "conditions"}
+        unknown = set(value) - {
+            "model",
+            "split",
+            "confidence_threshold",
+            "iou_threshold",
+            "conditions",
+            "nms",
+            "augment",
+            "plots",
+            "max_det",
+            "agnostic_nms",
+        }
         if unknown:
             raise ConfigurationError(f"unknown evaluation config fields: {sorted(unknown)}")
         try:
@@ -550,7 +566,18 @@ class EvaluationConfig:
             raise ConfigurationError(f"evaluation config lacks {exc.args[0]}") from exc
         if not isinstance(raw_conditions, list):
             raise ConfigurationError("evaluation conditions must be a list")
-        return cls(model, split, confidence, iou, tuple(EvaluationCondition.from_dict(item) for item in raw_conditions))
+        return cls(
+            model,
+            split,
+            confidence,
+            iou,
+            tuple(EvaluationCondition.from_dict(item) for item in raw_conditions),
+            value.get("nms"),
+            value.get("augment", False),
+            value.get("plots", False),
+            value.get("max_det", 300),
+            value.get("agnostic_nms", False),
+        )
 
 
 @dataclass(frozen=True)
@@ -575,8 +602,17 @@ def validate_evaluation_config(config: EvaluationConfig) -> EvaluationPlan:
     iou = config.iou_threshold
     if isinstance(iou, bool) or not isinstance(iou, (int, float)) or not math.isfinite(iou) or not 0 < iou <= 1:
         raise ConfigurationError("iou_threshold must be finite and in (0, 1]")
-    if len(config.conditions) < 2 or len({condition.name for condition in config.conditions}) != len(config.conditions):
-        raise ConfigurationError("at least two uniquely named matched evaluation conditions are required")
+    if not config.conditions or len({condition.name for condition in config.conditions}) != len(config.conditions):
+        raise ConfigurationError("at least one uniquely named evaluation condition is required")
+    if config.nms is not None and not isinstance(config.nms, bool):
+        raise ConfigurationError("evaluation nms must be boolean or null")
+    if config.augment and config.nms is not True:
+        raise ConfigurationError("the installed YOLO26 end-to-end head does not support augment=True; test-time augmentation requires nms=true one-to-many inference")
+    for name in ("augment", "plots", "agnostic_nms"):
+        if not isinstance(getattr(config, name), bool):
+            raise ConfigurationError(f"evaluation {name} must be boolean")
+    if isinstance(config.max_det, bool) or not isinstance(config.max_det, int) or not 1 <= config.max_det <= 3000:
+        raise ConfigurationError("evaluation max_det must be an integer in [1, 3000]")
     taxonomy_file = _local_file(config.model.taxonomy_path, "taxonomy", ".json")
     taxonomy = _read_taxonomy(taxonomy_file, config.model.taxonomy_sha256, config.model.taxonomy_version)
     try:

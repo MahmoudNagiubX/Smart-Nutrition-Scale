@@ -1,13 +1,16 @@
 from __future__ import annotations
 
 import argparse
+import cv2
 import importlib
 import json
 import math
 import numbers
 import os
 from pathlib import Path
+import socket
 import sys
+import time
 from unittest.mock import patch
 
 from training.config import (
@@ -269,6 +272,7 @@ def _error_categories(
         "true_positive": 0,
         "class_confusion": 0,
         "localization": 0,
+        "combined_classification_localization": 0,
         "duplicate": 0,
         "background_false_positive": 0,
         "missed_ground_truth": 0,
@@ -289,6 +293,8 @@ def _error_categories(
             counts["class_confusion"] += 1
         elif any(item[0] >= iou_threshold for item in same_class):
             counts["duplicate"] += 1
+        elif any(item[0] > localization_iou_floor for item in overlaps if item[2]["class_id"] != prediction["class_id"]):
+            counts["combined_classification_localization"] += 1
         elif any(item[0] > localization_iou_floor for item in same_class):
             counts["localization"] += 1
         else:
@@ -357,13 +363,34 @@ def _prediction_rows(
         )
     predictions.sort(key=lambda prediction: (prediction["class_id"], prediction["bbox_xyxy"], prediction["score"]))
     ground_truth = _ground_truth_rows(Path(sample["label_path"]), width, height, class_map)
+    image = getattr(result, "orig_img", None)
+    image_luminance_mean: float | None = None
+    image_luminance_stddev: float | None = None
+    if image is not None and getattr(image, "size", 0) > 0:
+        gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY) if len(image.shape) == 3 else image
+        image_luminance_mean = float(gray.mean())
+        image_luminance_stddev = float(gray.std())
+    box_area_fractions = [
+        ((truth["bbox_xyxy"][2] - truth["bbox_xyxy"][0]) * (truth["bbox_xyxy"][3] - truth["bbox_xyxy"][1])) / (width * height)
+        for truth in ground_truth
+    ]
     return {
         "source": sample["source"],
         "sample_id": sample["sample_id"],
+        "image_path": str(Path(sample["image_path"]).resolve()),
         "image_sha256": sample["image_sha256"],
         "annotation_sha256": sample["annotation_sha256"],
         "image_width": width,
         "image_height": height,
+        "image_context": {
+            "annotation_object_count": len(ground_truth),
+            "small_object_count_under_1pct_image_area": sum(area < 0.01 for area in box_area_fractions),
+            "very_small_object_count_under_0_25pct_image_area": sum(area < 0.0025 for area in box_area_fractions),
+            "mean_box_area_fraction": sum(box_area_fractions) / len(box_area_fractions) if box_area_fractions else None,
+            "mean_grayscale_luminance_0_255": image_luminance_mean,
+            "grayscale_contrast_stddev_0_255": image_luminance_stddev,
+            "occlusion_annotation_available": False,
+        },
         "ground_truth": ground_truth,
         "predictions": predictions,
         "error_categories": _error_categories(predictions, ground_truth, confidence_threshold, iou_threshold),
@@ -379,6 +406,11 @@ def _write_prediction_records(
     image_size: int,
     confidence_threshold: float,
     iou_threshold: float,
+    batch_size: int,
+    nms: bool | None,
+    augment: bool,
+    max_det: int,
+    agnostic_nms: bool,
 ) -> dict[str, object]:
     by_path = {
         os.path.normcase(str(Path(sample["image_path"]).resolve(strict=True))): sample
@@ -389,12 +421,14 @@ def _write_prediction_records(
         "true_positive": 0,
         "class_confusion": 0,
         "localization": 0,
+        "combined_classification_localization": 0,
         "duplicate": 0,
         "background_false_positive": 0,
         "missed_ground_truth": 0,
     }
     denominators = {"ground_truth": 0, "predictions": 0}
     output_path.parent.mkdir(parents=True, exist_ok=True)
+    prediction_started = time.perf_counter()
     with output_path.open("x", encoding="utf-8", newline="\n") as stream:
         for offset in range(0, len(samples), 64):
             batch = samples[offset : offset + 64]
@@ -404,6 +438,11 @@ def _write_prediction_records(
                 imgsz=image_size,
                 conf=confidence_threshold,
                 iou=iou_threshold,
+                batch=batch_size,
+                nms=nms,
+                augment=augment,
+                max_det=max_det,
+                agnostic_nms=agnostic_nms,
                 device=0,
                 verbose=False,
                 save=False,
@@ -426,12 +465,16 @@ def _write_prediction_records(
                 seen_paths.add(key)
     if seen_paths != set(by_path):
         raise ConfigurationError("prediction pass did not return exactly one record per evaluation image")
+    prediction_wall_seconds = time.perf_counter() - prediction_started
     return {
         "sample_count": len(seen_paths),
         "counts": aggregate_counts,
         "denominators": denominators,
         "confidence_threshold": confidence_threshold,
         "iou_threshold": iou_threshold,
+        "host_prediction_pass_wall_seconds": prediction_wall_seconds,
+        "host_prediction_pass_ms_per_image": prediction_wall_seconds * 1000 / len(seen_paths),
+        "host_prediction_pass_images_per_second": len(seen_paths) / prediction_wall_seconds if prediction_wall_seconds > 0 else None,
     }
 
 
@@ -453,8 +496,26 @@ def run_evaluation(plan: EvaluationPlan) -> Path:
     )
     output_root.mkdir()
     results_summary: list[dict[str, object]] = []
-    with patch.dict(os.environ, _OFFLINE_ENV):
+    gpu_name: str | None = None
+    peak_allocated_bytes: int | None = None
+    peak_reserved_bytes: int | None = None
+
+    def deny_network(*_args: object, **_kwargs: object) -> None:
+        raise OSError("network access is blocked by the local evaluation harness")
+
+    with (
+        patch.dict(os.environ, _OFFLINE_ENV),
+        patch.object(socket.socket, "connect", side_effect=deny_network),
+        patch.object(socket.socket, "connect_ex", side_effect=deny_network),
+        patch.object(socket.socket, "sendto", side_effect=deny_network),
+        patch.object(socket, "create_connection", side_effect=deny_network),
+    ):
         try:
+            torch = importlib.import_module("torch")
+            if not torch.cuda.is_available():
+                raise ConfigurationError("CUDA device 0 is unavailable; refusing an unmeasured CPU evaluation")
+            gpu_name = str(torch.cuda.get_device_name(0))
+            torch.cuda.reset_peak_memory_stats(0)
             ultralytics = importlib.import_module("ultralytics")
             settings = getattr(ultralytics, "settings", None)
             if settings is not None:
@@ -466,43 +527,85 @@ def run_evaluation(plan: EvaluationPlan) -> Path:
                 samples = _load_condition_samples(condition, config.split)
                 if len(samples) != plan.matched_sample_count:
                     raise ConfigurationError("evaluation sample count changed after preflight")
-                results = model.val(
-                    data=str(condition.data_yaml),
-                    split=config.split,
-                    imgsz=config.model.image_size,
-                    conf=config.confidence_threshold,
-                    iou=config.iou_threshold,
-                    device=0,
-                    plots=False,
-                    save_json=False,
-                    verbose=False,
-                    project=str(output_root),
-                    name=condition.name,
-                    exist_ok=False,
-                )
-                summary = summarize_validation_result(results)
-                prediction_path = output_root / "predictions" / f"{condition.name}.jsonl"
-                prediction_summary = _write_prediction_records(
-                    model,
-                    samples,
-                    prediction_path,
-                    class_map,
-                    image_size=config.model.image_size,
-                    confidence_threshold=config.confidence_threshold,
-                    iou_threshold=config.iou_threshold,
-                )
+                native_model = getattr(model, "model", None)
+                previous_end2end: bool | None = None
+                change_end2end = config.nms is not None
+                if change_end2end:
+                    if native_model is None or not hasattr(native_model, "end2end"):
+                        raise ConfigurationError("installed model cannot select the requested one-to-one or NMS head")
+                    previous_end2end = bool(native_model.end2end)
+                    # Both DetectionValidator and DetectionPredictor read the
+                    # native model's end2end flag. Keep the selected head mode
+                    # active for both passes so their metrics describe the same
+                    # inference path.
+                    native_model.end2end = config.nms is False
+                try:
+                    if config.augment:
+                        summary = {
+                            "status": "NOT_RUN",
+                            "reason": "Ultralytics 8.4.230 DetectionValidator does not forward augment to model.forward; inference metrics are computed from the separate predict pass",
+                            "per_class_metrics": [],
+                            "per_class_metrics_status": {"status": "COMPUTED_FROM_PREDICTIONS"},
+                            "host_validation_speed_ms_per_image": None,
+                        }
+                    else:
+                        results = model.val(
+                            data=str(condition.data_yaml),
+                            split=config.split,
+                            imgsz=config.model.image_size,
+                            conf=config.confidence_threshold,
+                            iou=config.iou_threshold,
+                            batch=config.model.batch,
+                            nms=config.nms,
+                            max_det=config.max_det,
+                            agnostic_nms=config.agnostic_nms,
+                            device=0,
+                            plots=config.plots,
+                            save_json=False,
+                            verbose=False,
+                            project=str(output_root),
+                            name=condition.name,
+                            exist_ok=False,
+                        )
+                        summary = summarize_validation_result(results)
+                    prediction_path = output_root / "predictions" / f"{condition.name}.jsonl"
+                    prediction_summary = _write_prediction_records(
+                        model,
+                        samples,
+                        prediction_path,
+                        class_map,
+                        image_size=config.model.image_size,
+                        confidence_threshold=config.confidence_threshold,
+                        iou_threshold=config.iou_threshold,
+                        batch_size=int(config.model.batch) if isinstance(config.model.batch, int) else 1,
+                        nms=config.nms,
+                        augment=config.augment,
+                        max_det=config.max_det,
+                        agnostic_nms=config.agnostic_nms,
+                    )
+                finally:
+                    if change_end2end and previous_end2end is not None:
+                        native_model.end2end = previous_end2end
                 results_summary.append(
                     {
                         "condition": condition.name,
                         "manifest_sha256": condition.manifest_sha256,
                         "prediction_records": prediction_path.relative_to(output_root).as_posix(),
                         "prediction_sample_count": prediction_summary["sample_count"],
+                        "prediction_pass_timing": {
+                            "host_wall_seconds": prediction_summary["host_prediction_pass_wall_seconds"],
+                            "host_wall_ms_per_image": prediction_summary["host_prediction_pass_ms_per_image"],
+                            "images_per_second": prediction_summary["host_prediction_pass_images_per_second"],
+                            "scope": "end-to-end host pass over image paths, including decoding and predictor setup; not camera capture latency",
+                        },
                         "error_categories": prediction_summary,
                         **summary,
                         "known_acceptance": {"status": "NOT_COMPUTED", "denominator": None, "reason": "requires an explicit known-food acceptance protocol and labeled denominator"},
                         "unknown_rejection": {"status": "NOT_COMPUTED", "denominator": None, "reason": "requires a separately labeled unknown-food evaluation set and denominator"},
                     }
                 )
+            peak_allocated_bytes = int(torch.cuda.max_memory_allocated(0))
+            peak_reserved_bytes = int(torch.cuda.max_memory_reserved(0))
         except Exception as exc:
             raise ConfigurationError(f"local offline evaluation failed: {type(exc).__name__}") from exc
     (output_root / "evaluation-summary.json").write_text(
@@ -516,6 +619,19 @@ def run_evaluation(plan: EvaluationPlan) -> Path:
                 "class_map": {str(index): value for index, value in sorted(class_map.items())},
                 "confidence_threshold": config.confidence_threshold,
                 "iou_threshold": config.iou_threshold,
+                "inference_settings": {
+                    "nms": config.nms,
+                    "augment": config.augment,
+                    "agnostic_nms": config.agnostic_nms,
+                    "max_det": config.max_det,
+                    "batch": config.model.batch,
+                    "plots": config.plots,
+                },
+                "gpu": {
+                    "name": gpu_name,
+                    "peak_cuda_allocated_bytes": peak_allocated_bytes,
+                    "peak_cuda_reserved_bytes": peak_reserved_bytes,
+                },
                 "latency_method": {
                     "source": "Ultralytics validation results.speed",
                     "units": "milliseconds per image",
