@@ -118,7 +118,8 @@ def analyze(records, selected, names, output, frozen=None):
         index = max(range(len(candidates)), key=lambda index: validation_key(candidates[index]))
         threshold, per_class = policies[index]
         write(output / "comparison.json", {"targets": targets, "original_025": candidates[0],
-                                           "global": candidates[1], "per_class": candidates[2]})
+                                           "global": candidates[1], "per_class": candidates[2],
+                                           "balanced_f1": candidates[3]})
     else:
         threshold = frozen["confidence"]
         per_class = {int(k): v for k, v in frozen["per_class"].items()} or None

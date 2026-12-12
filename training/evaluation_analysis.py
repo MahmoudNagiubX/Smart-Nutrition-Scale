@@ -520,14 +520,18 @@ def _write_simple_svg(path: Path, title: str, x_label: str, y_label: str, series
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
-def _write_confusion_svg(path: Path, matrix: list[list[int]], names: list[str]) -> None:
+def _write_confusion_svg(
+    path: Path, matrix: list[list[int]], names: list[str], *,
+    title: str = "Detection confusion matrix at IoU 0.50",
+    predicted_axis: str = "Predicted class (background is final row/column)",
+) -> None:
     size = len(matrix)
     cell = max(4, min(10, 660 // size))
     left, top, label_space = 160, 50, 90
     width, height = left + size * cell + label_space, top + size * cell + label_space
     maximum = max((value for row in matrix for value in row), default=1) or 1
     lines = [f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" viewBox="0 0 {width} {height}">', '<rect width="100%" height="100%" fill="white"/>']
-    lines.append(f'<text x="{width / 2}" y="24" text-anchor="middle" font-family="Arial" font-size="16">Detection confusion matrix at IoU 0.50</text>')
+    lines.append(f'<text x="{width / 2}" y="24" text-anchor="middle" font-family="Arial" font-size="16">{escape(title)}</text>')
     for row in range(size):
         for column in range(size):
             value = matrix[row][column]
@@ -538,7 +542,7 @@ def _write_confusion_svg(path: Path, matrix: list[list[int]], names: list[str]) 
         if index % 5 == 0 or index == size - 1:
             lines.append(f'<text x="{left - 5}" y="{top + index * cell + cell}" text-anchor="end" font-family="Arial" font-size="9">{escape(name[:20])}</text>')
             lines.append(f'<text x="{left + index * cell + cell}" y="{top + size * cell + 12}" transform="rotate(60 {left + index * cell + cell} {top + size * cell + 12})" font-family="Arial" font-size="9">{escape(name[:20])}</text>')
-    lines.append(f'<text x="{left + size * cell / 2}" y="{height - 8}" text-anchor="middle" font-family="Arial" font-size="12">Predicted class (background is final row/column)</text>')
+    lines.append(f'<text x="{left + size * cell / 2}" y="{height - 8}" text-anchor="middle" font-family="Arial" font-size="12">{escape(predicted_axis)}</text>')
     lines.append(f'<text x="16" y="{top + size * cell / 2}" text-anchor="middle" transform="rotate(-90 16 {top + size * cell / 2})" font-family="Arial" font-size="12">True class</text>')
     lines.append('</svg>')
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
