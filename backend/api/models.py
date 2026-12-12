@@ -46,12 +46,17 @@ class RegistrationOut(StrictModel):
     message: str
 
 
+class LiveCommand(StrictModel):
+    action: Literal["start", "tare_empty", "resume", "hands_clear", "stop", "poll"]
+    session_id: str | None = Field(default=None, min_length=1, max_length=96)
+
+
 class HealthOut(StrictModel):
     api: Literal["available"]
     mode: Literal["production", "fixture"]
     host: Literal["loopback"]
-    camera: Literal["not_configured"]
-    scale: Literal["not_configured"]
+    camera: Literal["not_configured", "configured"]
+    scale: Literal["not_configured", "configured"]
     detector: Literal[
         "not_configured", "local_checkpoint_available", "model_not_ready", "ready"
     ]

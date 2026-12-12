@@ -58,6 +58,8 @@ class MealScanPipeline:
         burst_frames: int = 3,
         max_source_reads: int = 64,
         change_threshold_g: float = 0.5,
+        live_phase: Callable[[str], None] | None = None,
+        camera_epoch: str | None = None,
         monotonic_ns: Callable[[], int] = time.monotonic_ns,
         freshness_guard: FreshnessGuard | None = None,
     ) -> None:
@@ -74,6 +76,9 @@ class MealScanPipeline:
         ):
             raise ValueError("change_threshold_g must be finite and nonnegative")
         self._change_threshold_g = change_threshold_g
+        self._camera_epoch = camera_epoch
+        self._live_phase = live_phase
+        self._camera_running = False
         self._scale_source = scale_source
         self._frame_source = frame_source
         self._detector = detector
@@ -106,25 +111,38 @@ class MealScanPipeline:
             error_code=self._error_code,
         )
 
-    def start(self, user_id: str, session_id: str) -> MealSnapshot:
+    def start(self, user_id: str, session_id: str, *, confirm_empty: bool = False) -> MealSnapshot:
         """Open both configured sources and arm a fresh pre-event frame burst."""
         if self._active or self._used:
             raise ScanPipelineError("a scan pipeline instance can be started only once")
         snapshot = self._meal_service.snapshot(user_id, session_id)
         if snapshot.source_mode != self._source_mode:
             raise ScanPipelineError("meal session source mode does not match the pipeline")
-        if snapshot.status != "ready" or not snapshot.tare_acknowledged:
+        if confirm_empty:
+            if snapshot.status != "awaiting_tare" or self._live_phase is None:
+                raise ScanPipelineError("cannot tare an active session")
+        elif snapshot.status != "ready" or not snapshot.tare_acknowledged:
             raise ScanPipelineError("scan requires a ready session with an acknowledged empty-plate tare")
         self._used = True
         self._user_id = user_id
         self._session_id = session_id
         self._expected_weight_boot = snapshot.latest_boot_id
-        self._camera_boot_id = uuid4().hex
+        self._camera_boot_id = self._camera_epoch or uuid4().hex
         scale_open = False
         frame_open = False
         try:
             self._scale_source.open()
             scale_open = True
+            if confirm_empty:
+                self._live_phase("zeroing")
+                zero = self._scale_source.tare_empty(ensure_active=lambda: self._live_phase("heartbeat"))
+                snapshot = self._meal_service.acknowledge_tare(
+                    user_id, session_id, event_id=uuid4().hex, idempotency_key=uuid4().hex,
+                    expected_revision=snapshot.revision, weight=zero,
+                    empty_plate_verified=True, tare_acknowledged=True,
+                )
+                self._expected_weight_boot = zero.boot_id
+                self._live_phase("baseline")
             baseline = self._read_stable_weight()
             if baseline.device_id != snapshot.device_id:
                 raise ScanPipelineError("scale source device does not match the meal session")
@@ -137,7 +155,9 @@ class MealScanPipeline:
             self._frame_source.open()
             frame_open = True
             self._baseline_weight = baseline
-            self._baseline_frames = self._capture_burst(f"{session_id}-baseline")
+            self._baseline_frames = self._capture_burst(f"{session_id}-baseline", after=baseline.host_received_at)
+            self._camera_running = True
+            self._idle_camera()
             self._active = True
             return snapshot
         except Exception as exc:
@@ -155,6 +175,12 @@ class MealScanPipeline:
             if isinstance(exc, (ScanPipelineError, SourceError)):
                 raise
             raise ScanPipelineError("scan could not be armed with fresh calibrated weight and camera data") from exc
+
+    def _idle_camera(self) -> None:
+        if self._live_phase:
+            self._frame_source.close()
+            self._camera_running = False
+            self._live_phase("waiting")
 
     def process_next_change(
         self, *, hand_clear_confirmed: Callable[[], bool]
@@ -182,7 +208,11 @@ class MealScanPipeline:
                 if abs(self._weight_grams(candidate) - baseline_grams) > self._change_threshold_g:
                     first_change = candidate
                     break
+                if self._live_phase and self._camera_running:
+                    self._idle_camera()
             if first_change is None:
+                if self._camera_running:
+                    self._idle_camera()
                 return None
 
             capture_weights = [first_change]
@@ -193,9 +223,16 @@ class MealScanPipeline:
                 self.close()
                 raise ScanPipelineError("post-event capture stopped because hand clearance was not confirmed")
 
+            if self._live_phase:
+                self._live_phase("detecting")
+                confirmed = self._read_stable_weight()
+                if abs(self._weight_grams(confirmed) - self._weight_grams(first_change)) > 0.5:
+                    raise ScanPipelineError("load changed before confirmation")
+                capture_weights.append(confirmed)
+
             event_id = f"capture-{uuid4().hex}"
             idempotency_key = f"capture-{uuid4().hex}"
-            after_frames = self._capture_burst(event_id)
+            after_frames = self._capture_burst(event_id, after=capture_weights[-1].host_received_at)
             after_weight = self._read_stable_weight()
             current = self._meal_service.snapshot(self._user_id, self._session_id)
             observation = MealObservation(
@@ -212,14 +249,21 @@ class MealScanPipeline:
                 before_frames=before_frames,
                 after_frames=after_frames,
             )
+            if self._live_phase:
+                self._live_phase("heartbeat")
             result = self._meal_service.apply_observation(observation)
             if result.status != "ready":
                 self._error_code = "meal_review_required"
                 self.close()
                 return result
-            self._baseline_weight = after_weight
             try:
-                self._baseline_frames = self._capture_burst(f"{self._session_id}-baseline")
+                # The committed terminal sequence cannot be reused as the next before-weight.
+                fresh = self._read_stable_weight()
+                if abs(self._weight_grams(fresh) - float(result.net_mass_g)) > float(self._meal_service.mass_tolerance_g):
+                    raise ScanPipelineError("plate changed before a new reference could be captured")
+                self._baseline_weight = fresh
+                self._baseline_frames = self._capture_burst(f"{self._session_id}-baseline", after=fresh.host_received_at)
+                self._idle_camera()
             except Exception:
                 self._error_code = "scan_rearm_failed"
                 self.close()
@@ -237,6 +281,8 @@ class MealScanPipeline:
 
     def _read_stable_weight(self) -> WeightObservation:
         for _ in range(self._max_source_reads):
+            if self._live_phase:
+                self._live_phase("heartbeat")
             weight = self._scale_source.read()
             if not isinstance(weight, WeightObservation):
                 raise ScanPipelineError("scale source returned an unsupported observation")
@@ -258,6 +304,12 @@ class MealScanPipeline:
                 raise ScanPipelineError("scale identity or calibration changed during capture")
             # Drain delayed samples within the same bounded read budget.
             # Identity, sequence, calibration and tare checks still apply.
+            if (self._live_phase and baseline is not None and not self._camera_running
+                    and weight.stability_state != "stale"
+                    and abs(self._weight_grams(weight) - self._weight_grams(baseline)) > self._change_threshold_g):
+                self._live_phase("settling")
+                self._frame_source.open()
+                self._camera_running = True
             if weight.stability_state != "stable":
                 continue
             self._weight_grams(weight)
@@ -271,7 +323,7 @@ class MealScanPipeline:
             raise ScanPipelineError("scale weight must be a finite calibrated value")
         return float(value)
 
-    def _capture_burst(self, event_id: str) -> tuple[DetectionFrame, ...]:
+    def _capture_burst(self, event_id: str, *, after=None) -> tuple[DetectionFrame, ...]:
         if self._session_id is None or self._camera_boot_id is None:
             raise ScanPipelineError("camera capture requires an explicitly started scan")
         accepted: list[DetectionFrame] = []
@@ -289,6 +341,10 @@ class MealScanPipeline:
                 self._camera_id = packet.device_id
             elif packet.device_id != self._camera_id:
                 raise ScanPipelineError("camera identity changed during the scan session")
+            if after is not None and packet.captured_at <= after:
+                continue
+            if self._live_phase:
+                self._live_phase("heartbeat")
             process_packet = replace(packet, event_id=event_id)
             processed = process_frame(
                 process_packet,

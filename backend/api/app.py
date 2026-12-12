@@ -34,6 +34,7 @@ from backend.api.models import (
     GoalsInput,
     GoalsOut,
     HealthOut,
+    LiveCommand,
     IngredientOut,
     MealDeleteInput,
     MealEditInput,
@@ -222,11 +223,14 @@ def create_app(
     allow_insecure_test_transport: bool = False,
     login_throttle: LoginThrottle | None = None,
     session_ttl_seconds: int = 12 * 60 * 60,
+    hardware=None,
     auth_clock: Callable[[], datetime] | None = None,
 ) -> FastAPI:
     """Create an API instance; fixture mode is an explicit, separate test database."""
     if source_mode not in {"production", "fixture"}:
         raise ValueError("source_mode must be production or fixture")
+    if hardware is not None and source_mode != "production":
+        raise ValueError("hardware requires production mode")
     path = Path(database_path) if database_path is not None and str(database_path) != ":memory:" else database_path
     if path is None:
         path = _default_database_path()
@@ -244,6 +248,10 @@ def create_app(
     )
     meals = MealService(path, source_mode=source_mode)
     goals = GoalService(path, source_mode=source_mode)
+    live = None
+    if hardware is not None:
+        from backend.acquisition.live import LiveScan
+        live = LiveScan(hardware, meals)
     limiter = login_throttle or LoginThrottle()
 
     @asynccontextmanager
@@ -251,6 +259,8 @@ def create_app(
         try:
             yield
         finally:
+            if live:
+                live.close()
             goals.close()
             meals.close()
             auth.close()
@@ -352,9 +362,9 @@ def create_app(
             api="available",
             mode=source_mode,
             host="loopback",
-            camera="not_configured",
-            scale="not_configured",
-            detector="not_configured" if source_mode == "fixture" else "model_not_ready",
+            camera="configured" if live else "not_configured",
+            scale="configured" if live else "not_configured",
+            detector="ready" if live else ("not_configured" if source_mode == "fixture" else "model_not_ready"),
         )
 
     @app.post(
@@ -426,6 +436,8 @@ def create_app(
 
     @app.post(f"{_API_PREFIX}/devices", response_model=DeviceOut, tags=["devices"])
     def register_device(body: DeviceInput, user: Principal) -> DeviceOut:
+        if live and body.device_id != hardware.device_id:
+            raise HTTPException(status_code=422)
         meals.register_device(user.user_id, body.device_id)
         return DeviceOut(device_id=body.device_id, state="registered_offline")
 
@@ -472,6 +484,19 @@ def create_app(
     ) -> list[dict[str, object]]:
         del user
         return jsonable_encoder(_to_payload(meals.catalog(query=query, limit=limit)))
+
+    @app.post(f"{_API_PREFIX}/scan/live", tags=["sessions"])
+    def live_command(body: LiveCommand, user: Principal):
+        if live is None:
+            raise _TrustedSourceUnavailable
+        if (body.action == "start") != (body.session_id is None):
+            raise HTTPException(status_code=422)
+        from backend.acquisition.live import Busy
+        try:
+            snapshot, phase = live.command(user.user_id, body.action, body.session_id)
+        except Busy:
+            return _error("scan_busy", "Check the active session and scale.", 409)
+        return {"phase": phase, "session": SnapshotOut.model_validate(_to_payload(snapshot))}
 
     @app.post(f"{_API_PREFIX}/sessions", response_model=SnapshotOut, tags=["sessions"])
     def start_session(body: SessionStartInput, user: Principal) -> SnapshotOut:
@@ -549,6 +574,8 @@ def create_app(
 
     @app.post(f"{_API_PREFIX}/sessions/{{session_id}}/invalidate", response_model=SnapshotOut, tags=["sessions"])
     def invalidate(session_id: str, body: SessionInvalidateInput, user: Principal) -> SnapshotOut:
+        if live:
+            live.stop_session(user.user_id, session_id)
         result = meals.invalidate_session(
             user.user_id,
             session_id,
@@ -572,6 +599,8 @@ def create_app(
 
     @app.post(f"{_API_PREFIX}/sessions/{{session_id}}/save", response_model=SavedMealOut, tags=["meals"])
     def save_meal(session_id: str, body: MealSaveInput, user: Principal) -> SavedMealOut:
+        if live:
+            live.stop_session(user.user_id, session_id)
         saved = meals.save_meal(
             user.user_id,
             session_id,

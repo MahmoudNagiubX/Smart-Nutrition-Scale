@@ -1,4 +1,4 @@
-"""Explicit, read-only USB serial source for the ESP32/HX711 weight stream."""
+"""Pinned ESP32/HX711 stream, read-only unless explicitly configured for tare."""
 
 from __future__ import annotations
 
@@ -6,6 +6,7 @@ import ctypes
 from ctypes import wintypes
 from dataclasses import replace
 from datetime import datetime, timezone
+import json
 import os
 import re
 import time
@@ -117,7 +118,7 @@ class _WindowsSerialTransport:
 
         handle = kernel32.CreateFileW(
             f"\\\\.\\{self._port}",
-            0x80000000,  # GENERIC_READ: the host never writes commands to the scale.
+            0xC0000000 if isinstance(self, _TareTransport) else 0x80000000,
             0,
             None,
             3,  # OPEN_EXISTING
@@ -183,6 +184,20 @@ class _WindowsSerialTransport:
         self._handle = None
         self._kernel32 = None
         self._buffer.clear()
+
+
+class _TareTransport(_WindowsSerialTransport):
+    """Only this explicit transport can send the fixed empty-plate command."""
+
+    def request_tare(self) -> None:
+        write = self._kernel32.WriteFile
+        write.argtypes = [wintypes.HANDLE, ctypes.c_void_p, wintypes.DWORD,
+                          ctypes.POINTER(wintypes.DWORD), ctypes.c_void_p]
+        write.restype = wintypes.BOOL
+        command = b"TARE EMPTY\n"
+        sent = wintypes.DWORD()
+        if not write(self._handle, command, len(command), ctypes.byref(sent), None) or sent.value != len(command):
+            raise self._error("WriteFile")
 
 
 class UsbSerialScaleSource:
@@ -251,6 +266,58 @@ class UsbSerialScaleSource:
         self._transport = transport
         self._state = "ready"
         self._error_code = None
+
+    def tare_empty(self, *, ensure_active=lambda: None) -> WeightObservation:
+        """An explicit owner confirmation must precede this call. Never retry a write."""
+        if not isinstance(self._transport, _TareTransport):
+            raise SourceError("read_only", "Tare transport is disabled")
+        deadline = time.monotonic() + 15
+        while time.monotonic() < deadline:
+            ensure_active()
+            sample = self.read()
+            if sample.tare_status == "tared":
+                raise SourceError("tare_latched", "End the previous scale session first")
+            if (sample.stability_state == "stable" and sample.calibration_status == "valid"
+                    and sample.tare_status == "not_tared" and sample.calibrated_grams is not None
+                    and 0 < sample.calibrated_grams < 5000):
+                break
+        else:
+            raise SourceError("plate_unstable", "Check plate and calibration")
+        ensure_active()
+        self._transport.request_tare()
+        # Consume pre-command samples up to the matching acknowledgement.
+        while time.monotonic() < deadline:
+            ensure_active()
+            line = self._transport.read_line(self._read_timeout_seconds, self._max_line_bytes)
+            try:
+                payload = json.loads(line)
+            except (ValueError, RecursionError) as exc:
+                raise SourceError("tare_protocol", "Invalid acknowledgement") from exc
+            if not isinstance(payload, dict):
+                raise SourceError("tare_protocol", "Invalid acknowledgement")
+            if "reply" in payload:
+                if payload.get("device_id") != sample.device_id or payload["reply"] != "tare_pending_zero":
+                    raise SourceError("tare_refused", "Scale refused tare")
+                break
+            queued = parse_weight_json(line, host_received_at=self._clock())
+            self._sequence_guard.accept(queued)
+            if (queued.device_id, queued.boot_id, queued.calibration_version) != (
+                sample.device_id, sample.boot_id, sample.calibration_version
+            ):
+                raise SourceError("scale_changed", "Scale changed during tare")
+        else:
+            raise SourceError("tare_timeout", "No acknowledgement")
+        while time.monotonic() < deadline:
+            ensure_active()
+            zero = self.read()
+            if zero.boot_id != sample.boot_id:
+                raise SourceError("scale_changed", "Scale restarted during tare")
+            if zero.tare_status == "tared" and zero.stability_state == "stable":
+                if (zero.calibration_version == sample.calibration_version and zero.calibrated_grams is not None
+                        and abs(zero.calibrated_grams) <= 0.5):
+                    return zero
+                raise SourceError("tare_failed", "Zero check failed")
+        raise SourceError("tare_timeout", "Zero was not confirmed")
 
     def read(self) -> WeightObservation:
         if self._state != "ready" or self._transport is None:
