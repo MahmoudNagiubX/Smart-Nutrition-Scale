@@ -61,3 +61,28 @@ and compares crop and full-frame performance separately. The hybrid
 supervisor proceeds only if the trained classifier reaches 65% top-1
 accuracy on validation crops, then measures relabeling on actual detector
 boxes with the original validation set.
+
+## Final optimization and catalog
+
+The dedicated detector pilot runs in `runs/food-detection/demo-final-pilot`.
+The final supervisor compares the completed checkpoints on selection
+validation and freezes the detector configuration before evaluating held-out
+images. It may train a separate five-epoch continuation when the pilot
+improves recall by three percentage points at 80% precision or higher and
+its late mAP50–95 improves by at least 0.003. The continuation has a fresh
+optimizer and a lower learning rate.
+
+The [bilingual coverage table](demo-food-coverage.md) lists every food
+and its measured baseline support and performance. The [demo catalog](../../backend/nutrition/demo_catalog.json)
+contains 20 USDA FoodData Central reference foods, their reference preparations,
+and per-100 g nutrient values. Use the preparation text when confirming a
+recognized food. The photo alone does not establish the recipe or brand.
+
+```powershell
+& .\venv\Scripts\python.exe -B -m backend.nutrition.demo_catalog --database <demo-production.sqlite3> --taxonomy data/processed/myfoodrepo-v2.1-yolo/taxonomy.json --reviewer smartnutri-demo-catalog-review
+```
+
+The authenticated catalog endpoint was checked against the dedicated
+production-mode database. A detector sample reached the nutrition resolver
+using its canonical ID and calculated intake from reference values and the
+provided mass. No physical weight or camera measurement was involved.
