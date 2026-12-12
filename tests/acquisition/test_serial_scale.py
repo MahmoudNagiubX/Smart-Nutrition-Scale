@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 import json
+from types import SimpleNamespace
 
 import pytest
 
@@ -74,6 +75,22 @@ def source_for(lines: list[bytes], *, max_line_bytes: int = 2048) -> tuple[UsbSe
     return source, created[0]
 
 
+def test_delayed_serial_backlog_is_stale_until_caught_up(monkeypatch) -> None:
+    ticks = iter([0, 600_000_000, 610_000_000, 1_500_000_000])
+    monkeypatch.setattr("computer_vision.acquisition.serial_scale.time",
+                        SimpleNamespace(monotonic_ns=lambda: next(ticks)))
+    source, _ = source_for([
+        firmware_message(),
+        firmware_message(sequence=2, device_monotonic_ms=200),
+        firmware_message(sequence=3, device_monotonic_ms=700),
+        firmware_message(boot_id="next-boot"),
+    ])
+    assert source.read().stability_state == "unknown"
+    assert source.read().stability_state == "stale"
+    assert source.read().stability_state == "unknown"
+    assert source.read().stability_state == "unknown"
+
+
 def test_serial_source_requires_explicit_port_and_open() -> None:
     with pytest.raises(ValueError, match="explicit Windows COM port"):
         UsbSerialScaleSource("COM0", expected_device_id="scale-generic-conditional")
@@ -124,3 +141,17 @@ def test_serial_source_rejects_oversized_lines_and_closes_explicitly() -> None:
     source.close()
     assert transport.closed
     assert source.health().state == "closed"
+
+
+@pytest.mark.parametrize("line", [
+    firmware_message(stability_state="stable"),
+    firmware_message(tare_status="tared"),
+    firmware_message(filtered_counts=10**400),
+    firmware_message(calibrated_grams=10**400),
+    b"[" * 1100,
+])
+def test_invalid_scale_input_fails_closed(line: bytes) -> None:
+    source, _ = source_for([line])
+    with pytest.raises(SourceError, match="failed contract"):
+        source.read()
+    assert source.health().state == "error"

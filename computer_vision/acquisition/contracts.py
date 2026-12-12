@@ -94,7 +94,7 @@ def _parse_object(raw: str | bytes) -> dict[str, Any]:
         value = json.loads(raw, object_pairs_hook=_unique_object, parse_constant=_reject_constant)
     except ObservationValidationError:
         raise
-    except (json.JSONDecodeError, UnicodeError, TypeError, ValueError) as exc:
+    except (RecursionError, UnicodeError, TypeError, ValueError) as exc:
         raise ObservationValidationError("malformed JSON metadata") from exc
     if not isinstance(value, dict):
         raise ObservationValidationError("metadata must be a JSON object")
@@ -206,16 +206,19 @@ def parse_weight_json(
     elif isinstance(filtered_value, bool) or not isinstance(filtered_value, (int, float)):
         raise ObservationValidationError("filtered_counts must be a finite number or null")
     else:
+        if not -8_388_608 <= filtered_value <= 8_388_607:
+            raise ObservationValidationError("filtered_counts outside HX711 range")
         filtered_counts = float(filtered_value)
-        if not math.isfinite(filtered_counts) or not -8_388_608 <= filtered_counts <= 8_388_607:
-            raise ObservationValidationError("filtered_counts must be finite and within the signed HX711 range")
     grams_value = _required(data, "calibrated_grams")
     if grams_value is None:
         grams = None
     elif isinstance(grams_value, bool) or not isinstance(grams_value, (int, float)):
         raise ObservationValidationError("calibrated_grams must be a finite number or null")
     else:
-        grams = float(grams_value)
+        try:
+            grams = float(grams_value)
+        except OverflowError as exc:
+            raise ObservationValidationError("calibrated_grams out of range") from exc
         if not math.isfinite(grams):
             raise ObservationValidationError("calibrated_grams must be finite")
 
@@ -237,6 +240,8 @@ def parse_weight_json(
     tare_status = _required(data, "tare_status")
     if not isinstance(tare_status, str) or tare_status not in {"tared", "not_tared", "unknown"}:
         raise ObservationValidationError("unknown tare_status")
+    if calibration_status != "valid" and (tare_status == "tared" or stability == "stable"):
+        raise ObservationValidationError("stable or tared weights require valid calibration")
     return WeightObservation(
         schema_version=common[0],
         device_id=common[1],

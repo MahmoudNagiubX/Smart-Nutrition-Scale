@@ -1,26 +1,21 @@
 # Scale observation and serial protocol
 
-## Current firmware output
+## Device records
 
-The conditional ESP32 scale sketch emits newline-terminated UTF-8 JSON records at 115200 baud using the default 8-N-1 serial framing. Each complete line is one record. The sketch currently reports:
+The ESP32 sketch emits newline-framed JSON over USB serial at 115200 baud, 8-N-1. Samples are limited to 10 Hz. Each schema v1 event carries a device identifier derived from the chip ID, a random boot ID, increasing sequence and extended device uptime in milliseconds. Keep hardware identifiers out of published logs.
 
-- `schema_version`, `device_id`, a random `boot_id`, increasing per-boot `sequence`, and `device_monotonic_ms`;
-- signed raw HX711 counts and a filtered count value (or `null` while the filter warms up);
-- `calibrated_grams: null`, `stability_state: "unknown"`, `calibration_status: "missing"`, `calibration_version: null`, and `tare_status: "not_tared"`;
-- a status/error line after the HX711 readiness timeout.
+- A successful sample has `status=ok`, null error, signed 24-bit raw counts and filtered counts after median-of-five and EMA warmup (alpha 0.25).
+- Before calibration, during setup or while tare confirmation is pending, grams and calibration version are null and stability is unknown. Invalid storage is flagged. Only valid calibrated readings carry grams and a version. Grams are gross until a confirmed session tare, then net.
+- A stable window requires 1500 ms within 0.5 g total excursion. Exit hysteresis adds 0.25 g. An instantaneous deviation above 0.5 g from the filter resets stability. More than 400 ms without a sample clears session state. A 1500 ms readiness timeout, stuck-low output, rail count or invalid load/zero produces an error event. Repeated errors are suppressed until recovery.
+- Calibration uses settled counts within 200 counts over 1500 ms, a span above 1000 counts in either direction and two different whole-gram references from 1 to 5000. The independent check allows 0.5 g plus 0.5% of the check mass. All limits await bench characterization.
+- The Preferences namespace `sn-scale` stores key `refs` only on explicit save. Format, chip, calendar date, version, counts, masses and checksum are checked on restore. The checksum detects accidental corruption and provides no authentication. Repeat calibration after changing the sensor or mounting.
 
-This is not calibrated weight evidence. Filtered counts must never be treated as grams. The source has not been compiled, flashed, or checked against physical hardware in this workspace.
+## Owner commands
 
-## Host adapter requirements
+See the [manual procedure](../../firmware/esp32-scale/README.md). ASCII commands are case-sensitive, limited to 63 printable characters and terminated by CR or LF within two seconds. Calibration expires five minutes after begin or zero. Replies contain `reply`, device ID, stage, saved date and version. They are maintenance responses and must never enter the weight stream.
 
-The future serial adapter must be explicitly configured with one COM port and must not scan or open ports automatically. Use a bounded line reader (maximum 32 KiB, matching the metadata contract), strict UTF-8 and JSON validation, and newline framing. Ignore no malformed record silently: surface a typed source error with a bounded reason and preserve diagnostics without logging secrets.
+## Host boundary
 
-The existing `parse_weight_json` contract expects a timezone-aware `host_received_at`. The current firmware does not send that field. The host must stamp the record at receipt using its UTC wall clock before validating it; retain `device_monotonic_ms` separately and do not compare it to host monotonic time. Error records become typed acquisition errors, not weight samples.
+`UsbSerialScaleSource` is read-only, uses one explicit COM port and expected ID, and bounds lines to 2048 bytes by default. Host UTC receipt time is distinct from device uptime. Reject malformed records, sequence replay, device changes and firmware errors. A new boot requires a new scan. The adapter marks relative queue delay above 400 ms stale using elapsed intervals within a boot. It cannot detect an initially delayed first line. Host receipt time alone cannot prove freshness of queued USB samples. Validate buffering and reconnect behavior on the actual device before production use.
 
-Reject duplicate or decreasing sequences within a `boot_id`. A changed `boot_id` starts a new device sequence epoch and must be visible as a reconnect in source health. On disconnect, discard any partial line; reconnect only on explicit policy, then require a complete valid record before reporting the scale ready. Preserve the device ID, boot ID, sequence, raw counts, filtered counts, calibration state/version, tare state, and host receipt timestamp in every accepted observation.
-
-When calibration is later approved and performed by the owner, a versioned firmware/host contract may report calibrated grams and stability. Until then, grams remain `null`, tare is unconfirmed, and any production meal transition that needs stable calibrated mass must remain blocked.
-
-## Offline adapter status
-
-`FixtureScaleSource` replays typed `WeightObservation` records in deterministic order and signals end-of-fixture explicitly. It is for tests and explicitly labeled demos; it does not write to a production diary or establish physical calibration. A serial adapter is not included because the owner performs hardware operation manually and the current firmware emits uncalibrated measurements only.
+`MealScanPipeline` requires stable calibrated tared weight and rejects identity or calibration changes during capture. Its provisional change trigger is greater than 0.5 g from baseline. `FixtureScaleSource` is for deterministic tests only. Production tare and observation writes remain gated pending trusted integration. No physical measurements are established by portable tests.

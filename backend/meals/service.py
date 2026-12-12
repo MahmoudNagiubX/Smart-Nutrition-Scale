@@ -247,6 +247,10 @@ class MealService:
             raise DomainValidationError("minimum_box_iou must be in (0, 1]")
         self._minimum_box_iou = minimum_box_iou
 
+    @property
+    def mass_tolerance_g(self) -> Decimal:
+        return milligrams_to_grams(self._mass_tolerance_mg)
+
     def close(self) -> None:
         self._store.close()
 

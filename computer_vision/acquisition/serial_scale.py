@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import ctypes
 from ctypes import wintypes
+from dataclasses import replace
 from datetime import datetime, timezone
 import os
 import re
@@ -232,6 +233,8 @@ class UsbSerialScaleSource:
         self._state = "closed"
         self._error_code: str | None = None
         self._last_sequence: int | None = None
+        self._timing_boot: str | None = None
+        self._best_offset_ns = 0
 
     def open(self) -> None:
         if self._state == "ready":
@@ -261,6 +264,15 @@ class UsbSerialScaleSource:
             if observation.device_id != self._expected_device_id:
                 raise ObservationValidationError("serial device ID does not match the configured scale")
             self._sequence_guard.accept(observation)
+            # Compare elapsed intervals only. The clocks have unrelated origins.
+            # A slow camera burst can leave older complete lines in the COM queue.
+            offset = time.monotonic_ns() - observation.device_monotonic_ms * 1_000_000
+            if self._timing_boot != observation.boot_id:
+                self._timing_boot = observation.boot_id
+                self._best_offset_ns = offset
+            self._best_offset_ns = min(self._best_offset_ns, offset)
+            if offset - self._best_offset_ns > 400_000_000:
+                observation = replace(observation, stability_state="stale")
         except TimeoutError as exc:
             self._error_code = "serial_read_timeout"
             raise SourceError(self._error_code, "no complete weight event arrived before timeout", recoverable=True) from exc

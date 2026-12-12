@@ -1,0 +1,175 @@
+#pragma once
+
+#include <cstring>
+#include "scale_logic.hpp"
+
+namespace scale_logic {
+
+constexpr double kEmaAlpha = 0.25;
+constexpr StabilityConfig kMassWindow{0.5, 0.25, 1500, 400};
+constexpr StabilityConfig kCountWindow{200, 0, 1500, 400};
+
+template<class Storage>
+struct ScaleController {
+    Storage& storage;
+    explicit ScaleController(Storage& store) : storage(store) {}
+    Median5EmaFilter scaleFilter{kEmaAlpha};
+    StabilityTracker massWindow{kMassWindow}, countWindow{kCountWindow};
+    ReferenceSet saved, pending;
+    Calibration calibration;
+    SessionTare tare;
+    uint64_t chip = 0, stageStart = 0, lastSampleExtendedMs = 0;
+    uint8_t stage = 0;
+    bool storageReady = false, invalidRecord = false, filteredReady = false;
+    double filtered = 0, gross = 0;
+    bool pendingZero = false;
+    int32_t latestRaw = 0;
+
+    void resetWindows() {
+        scaleFilter = Median5EmaFilter(kEmaAlpha);
+        massWindow = StabilityTracker(kMassWindow);
+        countWindow = StabilityTracker(kCountWindow);
+        filteredReady = false;
+    }
+
+    void invalidateSession() {
+        resetWindows();
+        tare.clear();
+        pendingZero = false;
+        stage = 0;
+    }
+
+    bool readRecord(ReferenceSet& record, Calibration& result) {
+        return storageReady && storage.getBytesLength("refs") == sizeof(record) &&
+            storage.getBytes("refs", &record, sizeof(record)) == sizeof(record) &&
+            record.restore(chip, result);
+    }
+
+    bool number(const char* input, uint32_t& value) {
+        value = 0;
+        if (!*input) return false;
+        for (; *input; ++input) {
+            if (*input < '0' || *input > '9' || value > 9999999) return false;
+            value = value * 10 + (*input - '0');
+        }
+        return true;
+    }
+
+    // Maintenance commands are local to USB. No command can supply a count or a factor.
+    const char* command(const char* line, uint64_t now, uint32_t nonce) {
+        if (!strcmp(line, "STATUS")) return "status";
+        if (!strcmp(line, "RESET SESSION")) {
+            invalidateSession();
+            return "session_cleared";
+        }
+        if (stage && !strcmp(line, "CAL CANCEL")) {
+            stage = 0;
+            resetWindows();
+            return "cancelled";
+        }
+        if (tare.valid) return "reset_session_first";
+        if (!strcmp(line, "CAL BEGIN")) {
+            if (!storageReady) return "storage_unavailable";
+            resetWindows();
+            stageStart = now;
+            stage = 4;
+            return "remove_all_loads";
+        }
+        if (!filteredReady || now - lastSampleExtendedMs > 250) return "need_fresh_sample";
+        if (!strcmp(line, "TARE EMPTY")) {
+            if (stage || !calibration.valid || gross < 0 || gross >= 5000 ||
+                massWindow.state_at(now) != StabilityState::Stable ||
+                !tare.set_explicitly(gross, true, true)) return "need_stable_empty_plate";
+            resetWindows();
+            pendingZero = true;
+            return "tare_pending_zero";
+        }
+        if (!storageReady) return "storage_unavailable";
+        if (countWindow.state_at(now) != StabilityState::Stable ||
+            std::fabs(latestRaw - filtered) > 200) return "wait_for_settling";
+        uint32_t value;
+        const int32_t counts = static_cast<int32_t>(filtered + (filtered < 0 ? -0.5 : 0.5));
+        if (stage == 4 && !strncmp(line, "CAL ZERO EMPTY ", 15) &&
+            std::strlen(line + 15) == 8 && number(line + 15, value) && ReferenceSet::validDate(value)) {
+            pending = ReferenceSet{};
+            pending.chipHigh = chip >> 32;
+            pending.chipLow = static_cast<uint32_t>(chip);
+            pending.date = value;
+            pending.zero = counts;
+            pending.version = nonce ? nonce : 1u;
+            stageStart = now;
+            stage = 1;
+            resetWindows();
+            return "zero_recorded";
+        }
+        if (stage == 1 && !strncmp(line, "CAL SPAN ", 9) && number(line + 9, value) &&
+            value && value <= 5000 && std::fabs(double(counts) - pending.zero) > 1000) {
+            pending.span = counts;
+            pending.spanGrams = value;
+            stage = 2;
+            resetWindows();
+            return "span_recorded";
+        }
+        if (stage == 2 && !strncmp(line, "CAL CHECK ", 10) && number(line + 10, value)) {
+            pending.check = counts;
+            pending.checkGrams = value;
+            pending.checksum = pending.digest();
+            Calibration candidate;
+            if (!pending.restore(chip, candidate)) return "reference_mismatch";
+            stage = 3;
+            return "check_passed";
+        }
+        if (stage == 3 && !strcmp(line, "CAL SAVE")) {
+            if (storage.putBytes("refs", &pending, sizeof(pending)) != sizeof(pending))
+                return "write_failed";
+            calibration = Calibration{};
+            invalidRecord = !readRecord(saved, calibration) || saved.checksum != pending.checksum;
+            if (invalidRecord) calibration = Calibration{};
+            invalidateSession();
+            return invalidRecord ? "readback_failed" : "saved";
+        }
+        return "invalid_command_or_stage";
+    }
+
+    void tick(uint64_t now) {
+        if ((stage && now - stageStart > 300000) ||
+            now - lastSampleExtendedMs > kMassWindow.stale_after_ms) invalidateSession();
+    }
+
+    bool sample(int32_t raw, uint64_t now) {
+        tick(now);
+        latestRaw = raw;
+        lastSampleExtendedMs = now;
+        if (raw <= -8388608 || raw >= 8388607) {
+            invalidateSession();
+            return false;
+        }
+        filteredReady = scaleFilter.update(latestRaw, filtered);
+        if (filteredReady) {
+            countWindow.update(latestRaw, now);
+            if (calibration.valid && !stage) {
+                gross = (filtered - calibration.zero_reference_counts) / calibration.counts_per_gram;
+                double instant;
+                if (!grams_from_counts(calibration, latestRaw, instant) ||
+                    instant > 5000 || gross > 5000 || instant < -2 || gross < -2 ||
+                    (tare.valid && tare.apply(instant) < -2)) {
+                    invalidateSession();
+                    return false;
+                }
+                if (std::fabs(instant - gross) > kMassWindow.stable_delta_grams)
+                    massWindow = StabilityTracker(kMassWindow);
+                else
+                    massWindow.update(gross, now);
+                if (pendingZero && massWindow.state_at(now) == StabilityState::Stable) {
+                    if (std::fabs(tare.apply(gross)) > 0.5) {
+                        invalidateSession();
+                        return false;
+                    }
+                    pendingZero = false;
+                }
+            }
+        }
+        return true;
+    }
+};
+}  // namespace scale_logic
