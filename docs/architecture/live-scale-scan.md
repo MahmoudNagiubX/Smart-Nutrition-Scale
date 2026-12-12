@@ -22,3 +22,32 @@ The runner checks the [model handoff](model-handoff-contract.md) and hashes the 
 - The authenticated API test drives simulated scale and JPEG sources plus a deterministic detector through real preprocessing, storage, nutrition and polling. It checks that 50 g of the test strawberry mapping returns 16 kcal. A separate test verifies repeat additions of 50 g and 40 g aggregate to 90 g.
 - Serial tests use an in-memory transport. The portable scale checks do not build Arduino firmware. Flutter tests exercise the controls and read both dataset taxonomies. Related foods share original drawing families. To export the visual index from the Flutter package run `flutter test --no-pub --dart-define=EXPORT_FOOD_PREVIEW=true test/food_illustrations_test.dart` with the repository outputs directory present.
 - The owner still needs to compile and upload the firmware, calibrate, verify physical empty-plate and removal behavior, check timing and USB reconnect, provide the approved model and reviewed nutrition links, then verify a real plate through the phone. No serial device, webcam, training weights or physical food were used during these checks.
+
+## Owner physical acceptance procedure
+
+This checklist is prepared for owner-operated hardware testing. It has not been run on the ESP32, load cell, camera, or physical food. Keep fixture mode out of the physical acceptance result.
+
+### Firmware and calibrated weight
+
+1. Verify the ESP32-WROOM board revision, HX711 carrier supply/logic, load-cell wiring, mounting and clear travel. GPIO32 DOUT and GPIO33 SCK are source candidates only; confirm them against the actual wiring before upload.
+2. In Arduino IDE, open `firmware/esp32-scale/esp32_scale/`, compile `esp32_scale.ino` with the already installed matching board core, and upload manually. Keep full-flash erase disabled to preserve Preferences. The configured factor is `432.413452` counts per gram; the firmware equation is `(raw_counts - zero_reference_counts) / factor` and reports grams.
+3. Use one USB serial reader at 115200 baud with newline termination. Send `STATUS`, record the private device ID, boot ID, calibration status and version. Check at least two distinct known masses against the configured factor. If the calibration record is absent or invalid, use the calibration steps in the firmware README, then confirm `CAL SAVE` readback. Keep the serial monitor closed during backend use.
+4. Check overload/error response and return to empty zero. Confirm session tare does not change the calibration version or factor. Never use the app tare with food on the platform.
+
+### App tare through backend, food scan and save
+
+5. Before starting a production runner, verify the approved immutable model, reviewed taxonomy and reviewed production nutrition records. The production runner requires all three; do not substitute an active training checkpoint, fixture data, or the COCO diagnostic model. Use the exact serial COM port and device ID from `STATUS`, and an explicitly identified camera index/backend.
+6. Start the backend only after those gates pass. Confirm `/api/v1/health` reports `mode=production`, camera and scale configured, and detector ready. Pair the same scale ID in the app and start a new scan. The app's **Tare empty plate** button sends authenticated `POST /api/v1/scan/live` with `action=tare_empty`; it does not send an arbitrary serial payload.
+7. Put only an empty plate on the weighing surface and tap **Tare empty plate** once. Confirm the backend waits for a stable positive gross reading, sends one `TARE EMPTY` line to the ESP32, receives `tare_pending_zero`, and then sees a stable tared reading within 0.5 g of zero. Check that the calibration version is unchanged. Stop if the scale reports a prior tare, instability, calibration error, or a zero outside tolerance.
+8. Add one known food type and a measured quantity while keeping hands clear after placement. The weight change should open the camera during settling; after the weight stabilizes, tap **Hands clear**. Confirm a fresh post-stability frame reaches the detector and the scan shows the recognized food with the measured mass in grams. Compare that mass with an independent reference and record the error.
+9. Verify the food ID and preparation match the reviewed catalog record. The backend should show the per-food nutrition estimate, source/version and coverage. For example, a verified record of 32 kcal per 100 g at 50 g should produce 16 kcal. Missing or incomplete nutrient values must remain marked unavailable.
+10. Save the meal once. Confirm the save response, one diary entry, the same measured ingredient grams and the same sourced nutrition totals. Retry the same save command if a response is lost and verify it does not create a duplicate. Then stop/discard the session and confirm the camera and serial source close.
+
+### Recovery checks and evidence
+
+- Repeat with a second food and an additional portion of the first. Check that repeated same-food additions aggregate, unresolved mass remains visible, and the combined grams conserve the scale reading.
+- Remove a known portion and verify a signed negative change; reject any correction that would underflow a food's attributed mass. Never send tare while food is on the plate; the hardware cannot detect plate contents.
+- Reboot or disconnect only after saving/stopping. Confirm the persistent calibration version returns, the new boot ID is different, session tare is not restored, and a fresh tare is required.
+- Keep the record of board/core versions, firmware commit, factor, reference masses/counts, zero, device/boot/calibration IDs, COM/camera configuration, expected and observed grams, capture timestamps, food/nutrition record IDs, saved meal ID, and errors. Do not publish device IDs or account data.
+
+This run remains blocked until the production model handoff, reviewed production nutrition mapping, owner board/wiring confirmation, and owner-operated Arduino compile/upload are available. The existing simulated backend and Flutter tests validate software paths only; they do not qualify physical measurements or food recognition.

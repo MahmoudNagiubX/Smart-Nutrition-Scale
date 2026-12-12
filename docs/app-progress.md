@@ -1,6 +1,6 @@
 # App implementation progress
 
-Updated: 2026-12-12
+Updated: 2026-12-13
 
 ## Pre-calibration acceptance checklist
 
@@ -127,6 +127,15 @@ Updated: 2026-12-12
 - One initial `flutter test` command omitted `--no-pub`; Flutter printed dependency resolution/download status and listed `material_color_utilities 0.13.0`, `meta 1.18.3`, `test_api 0.7.12`, and `vector_math 2.4.0`. Exact network bytes cannot be recovered. `pubspec.yaml` and `pubspec.lock` were not changed. All final checks used `--no-pub`; Gradle used explicit `--offline`.
 - The earlier live fixture UI attempt remains partial: tare and 100 g plus 50 g raw apple additions were accepted and the app saved one 150 g apple meal, confirmed in the fixture database with no unresolved mass. The intended strawberry action did not submit; no full 230 g or strawberry result is claimed. This latest APK review used the in-memory local preview and did not mutate fixture/API data.
 - Stopped the QA fixture API process and removed the `adb reverse tcp:8766` mapping after review. The fixture database, logs and ignored screenshot evidence remain preserved.
+
+## Completed batch: measured ESP32 factor and live tare verification — 2026-12-13
+
+- Inspected the HX711 equation and sign/unit convention. The firmware converts `(raw_counts - zero_reference_counts) / counts_per_gram` to grams and now configures the owner-supplied `432.413452` as positive counts per gram. The factor is checked against both saved span and independent check readings when saving and restoring the existing device-bound Preferences record. Incompatible records remain stored and are reported invalid.
+- Kept tare as a session offset. `TARE EMPTY` requires a stable calibrated reading, then the firmware confirms a stable near-zero sample; the calibration factor, raw zero reference, and calibration version remain unchanged. No automatic boot tare was added.
+- Traced the app button through authenticated `POST /api/v1/scan/live`, the backend live coordinator and scan pipeline, then the fixed USB serial `TARE EMPTY` command and acknowledgement. Added a Flutter HTTP contract regression for the authenticated action and payload. Existing serial tests verify the single fixed command; backend live-flow tests verify acknowledged tare, measured grams, food attribution and the 50 g strawberry nutrition fixture result (16 kcal).
+- Added the manual Arduino IDE upload and factor-check instructions in the firmware README, plus the owner-operated tare-to-save physical acceptance procedure in `docs/architecture/live-scale-scan.md`.
+- Verification in this batch: portable firmware logic script passed; Python backend/acquisition/computer-vision suite **139 passed** with one existing Starlette/httpx deprecation warning; Flutter suite **27 passed**; `dart analyze lib test` reported **No issues found**. The portable logic check is not an Arduino compile or hardware test.
+- The owner-reported factor is interpreted as counts per gram, which matches the firmware equation. The original calibration sketch was not supplied, so its exact unit convention was not independently confirmed. The owner still needs to compile/upload manually and confirm the factor using the device's two reference masses. Physical load-cell/camera operation and production food recognition remain unverified; production scanning still requires a reviewed model, taxonomy and nutrition mapping. No training run or training workspace was modified.
 
 ## Verification
 

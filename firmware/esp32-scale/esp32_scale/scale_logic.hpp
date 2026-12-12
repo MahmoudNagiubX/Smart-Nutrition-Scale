@@ -41,6 +41,9 @@ struct Calibration {
     bool valid = false;
 };
 
+// Owner-measured factor, interpreted as signed HX711 counts per gram.
+constexpr double kMeasuredCalibrationFactorCountsPerGram = 432.413452;
+
 inline bool make_calibration(
     int32_t zero_reference_counts,
     int32_t known_mass_counts,
@@ -73,7 +76,7 @@ inline bool grams_from_counts(const Calibration& calibration, int32_t raw_counts
     return std::isfinite(grams);
 }
 
-// Persist reference measurements so a stored factor can always be re-derived.
+// Persist raw references so the configured measured factor is revalidated on restore.
 // Fixed-width fields only. The final word covers all preceding bytes.
 struct ReferenceSet {
     uint32_t format = 1;
@@ -101,16 +104,20 @@ struct ReferenceSet {
 
     bool restore(uint64_t chip, Calibration& out) const {
         out = Calibration{};
-        Calibration candidate;
-        double measured = 0;
+        Calibration candidate{zero, kMeasuredCalibrationFactorCountsPerGram, true};
+        double spanMeasuredGrams = 0;
+        double checkMeasuredGrams = 0;
         if (format != 1 || checksum != digest() || !version || !validDate(date) ||
             chipHigh != (chip >> 32) || chipLow != static_cast<uint32_t>(chip) ||
+            zero < -8388608 || zero > 8388607 || span < -8388608 || span > 8388607 ||
+            check < -8388608 || check > 8388607 ||
             spanGrams < 1 || spanGrams > 5000 || checkGrams < 1 || checkGrams > 5000 ||
             std::fabs(double(span) - zero) <= 1000 ||
             checkGrams == spanGrams || check == span || check == zero ||
-            !make_calibration(zero, span, spanGrams, candidate) ||
-            !grams_from_counts(candidate, check, measured) || measured <= 0 ||
-            std::fabs(measured - checkGrams) > 0.5 + checkGrams * 0.005) return false;
+            !grams_from_counts(candidate, span, spanMeasuredGrams) || spanMeasuredGrams <= 0 ||
+            std::fabs(spanMeasuredGrams - spanGrams) > 0.5 + spanGrams * 0.005 ||
+            !grams_from_counts(candidate, check, checkMeasuredGrams) || checkMeasuredGrams <= 0 ||
+            std::fabs(checkMeasuredGrams - checkGrams) > 0.5 + checkGrams * 0.005) return false;
         out = candidate;
         return true;
     }
