@@ -13,6 +13,15 @@ Updated: 2026-12-12
 - **Blocked for production.** Owner Arduino Verify and Upload, physical HX711 calibration and tare, real known loads, final-model publication and owner review of identity and preparation mappings. The firmware README lists the exact signed factor and zero/span/check evidence required. No hardware commands were sent to the scale.
 - **Visual reference.** Reused existing Crimson Editorial artwork and compared against captured older layouts and the supplied HTML structure. A fresh render of the supplied bundled HTML was unavailable in the offline browser run. See ignored outputs/precal-qa for the camera logs, nutrition review and phone evidence.
 
+## UI and backend regression review
+
+- Reviewed the connected routes and fixture API, including onboarding, Today and Trends, scan and nutrition states, Diary and saved detail, Profile and device status. The pre-calibration production gates above remain open.
+- A 320 px widget audit at 160% text scaling reproduced Profile overflow. Status rows now stack when width is limited, and all four connected tabs pass the regression.
+- A WebSocket poll could advance past a meal event committed between separate reads. The snapshot now precedes the event query, and idle sockets stop polling after a client disconnect. A test reproduces the interleaved write.
+- Final checks passed with 200 Python tests, 26 Flutter tests, clean Dart analysis and an offline Android build. The rebuilt APK is 165916482 bytes and its SHA-256 is B754413AB62F3D4F1EFFA29417F288C0E61057DF962E187ECF2EAA75063CB39B.
+
+- Installed the rebuilt APK on the A54 and restarted the loopback fixture service. On the final APK, Today reopened with the saved total, Profile displayed device and target state, and Scan showed the fixture start action. Returned to Today. The app-process log check found no matching fatal errors, ANRs, Flutter overflows or unhandled exceptions.
+
 ## Workspace
 
 - Isolated worktree: `C:\Users\mahmo\Documents\Computer Vision Project\Smart Scale App`

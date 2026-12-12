@@ -75,6 +75,40 @@ class _HardwareApi extends _FakeApi {
 }
 
 void main() {
+  testWidgets('connected tabs fit a narrow phone with large text', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(320, 710);
+    tester.view.devicePixelRatio = 1;
+    tester.platformDispatcher.textScaleFactorTestValue = 1.6;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    final api = _FakeApi()
+      ..activeSession = _liveSession(revision: 3, netMassG: 230)
+      ..diaryMeal = _savedMeal();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: ConnectedSmartNutriShell(
+          api: api,
+          user: const ApiUser(
+            userId: 'user-1',
+            email: 'qa@example.test',
+            displayName: 'Alexandria',
+          ),
+          onLogout: () async {},
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull, reason: 'Today');
+    for (final tab in ['scan', 'diary', 'profile', 'today']) {
+      await tester.tap(find.byKey(ValueKey('connected-$tab-tab')));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull, reason: tab);
+    }
+  });
+
   testWidgets('live tare requires a tap and presents a measured result', (
     tester,
   ) async {

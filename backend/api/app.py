@@ -1,5 +1,6 @@
 """Versioned FastAPI adapter over the existing authentication and meal domains."""
 
+import asyncio
 from collections.abc import Mapping
 from contextlib import asynccontextmanager, suppress
 from dataclasses import fields, is_dataclass
@@ -690,6 +691,9 @@ def create_app(
             )
             while True:
                 auth.current_user(token)
+                # Read the snapshot first so it cannot advance past an event
+                # committed between the event query and the snapshot query.
+                latest = meals.snapshot(user.user_id, session_id)
                 batch = meals.event_history(
                     user.user_id, session_id, after_revision=last_revision, limit=128
                 )
@@ -699,14 +703,17 @@ def create_app(
                     )
                     last_revision = event.revision
                 if len(batch) < 128:
-                    latest = meals.snapshot(user.user_id, session_id)
                     if latest.revision > last_revision:
                         await websocket.send_json(
                             {"type": "snapshot", "revision": latest.revision, "data": _to_payload(latest)}
                         )
                         last_revision = latest.revision
-                import asyncio
-
+                try:
+                    message = await asyncio.wait_for(websocket.receive(), timeout=0.25)
+                except TimeoutError:
+                    continue
+                if message["type"] == "websocket.disconnect":
+                    return
                 await asyncio.sleep(0.25)
         except WebSocketDisconnect:
             return

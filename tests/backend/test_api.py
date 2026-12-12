@@ -376,6 +376,35 @@ def test_websocket_auth_event_order_and_reconnect_snapshot(api):
         assert resumed["type"] == "snapshot" and resumed["revision"] == 3
 
 
+def test_websocket_keeps_event_committed_during_poll(api, monkeypatch):
+    app, client = api
+    token = _account(client)
+    _register_food(app)
+    _start_and_tare(client, token)
+    original = app.state.meals.event_history
+    committed = False
+
+    def event_history(*args, **kwargs):
+        nonlocal committed
+        batch = original(*args, **kwargs)
+        if not committed:
+            committed = True
+            # Use an independent portal while the socket's poll is in progress.
+            writer = TestClient(app)
+            result = writer.post(
+                "/api/v1/sessions/session-1/observations",
+                headers=_auth(token), json=_observation_body(),
+            )
+            assert result.status_code == 200
+        return batch
+
+    monkeypatch.setattr(app.state.meals, "event_history", event_history)
+    with client.websocket_connect("/api/v1/ws/sessions/session-1", headers=_auth(token)) as socket:
+        assert socket.receive_json()["revision"] == 2
+        update = socket.receive_json()
+        assert update["type"] == "event" and update["revision"] == 3
+
+
 def test_request_body_is_bounded_and_production_rejects_fixture_mode(api, tmp_path):
     _app, client = api
     assert client.get("/api/v1/health").json()["detector"] == "not_configured"

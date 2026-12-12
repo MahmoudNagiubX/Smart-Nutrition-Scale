@@ -4437,13 +4437,31 @@ class _StateLine extends StatelessWidget {
     };
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 4),
-      child: Row(
-        children: [
-          Expanded(
-            child: Text(label, style: Theme.of(context).textTheme.titleMedium),
-          ),
-          SnStatusBadge(label: state.replaceAll('_', ' '), tone: tone),
-        ],
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final title = Text(
+            label,
+            style: Theme.of(context).textTheme.titleMedium,
+          );
+          final badge = SnStatusBadge(
+            label: state.replaceAll('_', ' '),
+            tone: tone,
+          );
+          if (constraints.maxWidth <
+              MediaQuery.textScalerOf(context).scale(240)) {
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [title, const SizedBox(height: 4), badge],
+            );
+          }
+          return Row(
+            children: [
+              Expanded(child: title),
+              const SizedBox(width: 8),
+              badge,
+            ],
+          );
+        },
       ),
     );
   }
