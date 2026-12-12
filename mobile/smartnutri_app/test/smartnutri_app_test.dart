@@ -181,9 +181,18 @@ void main() {
       );
       await _tapVisible(tester, const ValueKey('sign-in'));
       await _tapVisible(tester, const ValueKey('connected-scan-tab'));
-      expect(find.text('Revision 2 · 100 g'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('scan-measured-weight')),
+          matching: find.text('100 g'),
+        ),
+        findsOneWidget,
+      );
       expect(find.byKey(const ValueKey('plate-food-apple')), findsOneWidget);
-      expect(find.text('Energy 52 kcal'), findsOneWidget);
+      expect(find.text('Energy'), findsOneWidget);
+      expect(find.text('52 kcal'), findsOneWidget);
+      expect(find.text('Protein'), findsOneWidget);
+      expect(find.text('0.3 g'), findsOneWidget);
 
       final snapshot = _liveSession(revision: 4, netMassG: 150);
       api.activeSession = snapshot;
@@ -191,7 +200,13 @@ void main() {
         SessionUpdate(type: 'snapshot', revision: 4, snapshot: snapshot),
       );
       await tester.pumpAndSettle();
-      expect(find.text('Revision 4 · 150 g'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('scan-measured-weight')),
+          matching: find.text('150 g'),
+        ),
+        findsOneWidget,
+      );
 
       final afterEvent = _liveSession(revision: 5, netMassG: 225);
       api.activeSession = afterEvent;
@@ -210,19 +225,32 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.text('Revision 5 · 225 g'), findsOneWidget);
       expect(
         find.descendant(
-          of: find.byKey(const ValueKey('session-event-event-5')),
-          matching: find.text('apple'),
+          of: find.byKey(const ValueKey('scan-measured-weight')),
+          matching: find.text('225 g'),
         ),
         findsOneWidget,
       );
+      expect(find.byKey(const ValueKey('session-event-event-5')), findsNothing);
+      final appleMass = find.byKey(
+        const ValueKey('ingredient-mass-apple'),
+        skipOffstage: false,
+      );
+      expect(appleMass, findsOneWidget);
+      await tester.ensureVisible(appleMass);
+      expect(find.text('225 g'), findsNWidgets(2));
       api.sessionUpdates.add(
         SessionUpdate(type: 'snapshot', revision: 4, snapshot: snapshot),
       );
       await tester.pumpAndSettle();
-      expect(find.text('Revision 5 · 225 g'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('scan-measured-weight')),
+          matching: find.text('225 g'),
+        ),
+        findsOneWidget,
+      );
 
       api.failNextSave = true;
       await _tapVisible(tester, const ValueKey('save-live-meal'));
@@ -410,31 +438,29 @@ void main() {
     await api.sessionUpdates.close();
   });
 
-  testWidgets(
-    'live scan clearly reports that no devices or backend are connected',
-    (tester) async {
-      await tester.pumpWidget(SmartNutriApp(key: UniqueKey()));
-      expect(find.text('Your plate, understood.'), findsOneWidget);
-      await _tapVisible(tester, const ValueKey('open-fixture-preview'));
-      expect(find.text('LOCAL PREVIEW'), findsOneWidget);
-      expect(find.text('NOT CONNECTED'), findsOneWidget);
-      expect(
-        find.text(
-          'No live device data.',
-        ),
-        findsOneWidget,
-      );
+  testWidgets('preview empty states keep connection messaging concise', (
+    tester,
+  ) async {
+    await tester.pumpWidget(SmartNutriApp(key: UniqueKey()));
+    expect(find.text('Your plate, understood.'), findsOneWidget);
+    await _tapVisible(tester, const ValueKey('open-fixture-preview'));
+    expect(find.text('LOCAL PREVIEW'), findsOneWidget);
+    expect(find.text('No meals yet'), findsOneWidget);
+    expect(find.text('NOT CONNECTED'), findsNothing);
+    expect(find.text('No live device data.'), findsNothing);
 
-      await _tapVisible(tester, const ValueKey('scan-tab'));
-      expect(find.text('Connect to scan'), findsOneWidget);
-      expect(
-        find.text(
-          'A local service, camera, and scale are required.',
-        ),
-        findsOneWidget,
-      );
-    },
-  );
+    await _tapVisible(tester, const ValueKey('diary-tab'));
+    expect(find.text('No saved meals'), findsOneWidget);
+    expect(find.text('Fixture meals stay in this demo.'), findsNothing);
+
+    await _tapVisible(tester, const ValueKey('profile-tab'));
+    expect(find.text('Connections'), findsOneWidget);
+    expect(find.text('Local app preview'), findsNothing);
+
+    await _tapVisible(tester, const ValueKey('scan-tab'));
+    expect(find.text('Scan unavailable'), findsOneWidget);
+    expect(find.text('Connect service, camera and scale.'), findsOneWidget);
+  });
 
   testWidgets(
     'manual fixture flow saves an isolated diary entry without inventing nutrition',
@@ -467,10 +493,7 @@ void main() {
       expect(find.byType(SnSaveCheck), findsNothing);
 
       await _tapVisible(tester, const ValueKey('diary-tab'));
-      expect(
-        find.text('Fixture meals stay in memory only.'),
-        findsOneWidget,
-      );
+      expect(find.text('LOCAL PREVIEW'), findsOneWidget);
       expect(find.text('Fixture meal 1'), findsOneWidget);
       expect(find.text('135 g'), findsOneWidget);
       expect(find.text('Nutrition was not calculated.'), findsOneWidget);
@@ -486,7 +509,8 @@ void main() {
     expect(find.text('Not connected'), findsOneWidget);
     expect(find.text('Not configured'), findsNWidgets(2));
 
-    await _tapVisible(tester, const ValueKey('fixture-preview-from-profile'));
+    await _tapVisible(tester, const ValueKey('scan-tab'));
+    await _tapVisible(tester, const ValueKey('fixture-preview'));
     await _tapVisible(tester, const ValueKey('profile-tab'));
     await _tapVisible(tester, const ValueKey('reset-fixture-data'));
     expect(find.text('LOCAL PREVIEW'), findsOneWidget);
@@ -515,7 +539,10 @@ void main() {
     );
     await _tapVisible(tester, const ValueKey('sign-in'));
     expect(find.text('Signed in to the local service.'), findsNothing);
-    expect(find.text('TODAY · LIVE ACCOUNT'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('connected-today-heading')),
+      findsOneWidget,
+    );
     expect(find.text('40 kcal'), findsNothing);
     expect(
       find.text('A complete energy total is unavailable.'),
@@ -523,10 +550,23 @@ void main() {
     );
 
     await _tapVisible(tester, const ValueKey('connected-today-open-scan'));
-    expect(find.text('No active meal session'), findsOneWidget);
+    expect(find.text('No active scan'), findsOneWidget);
     expect(find.byKey(const ValueKey('fixture-start-session')), findsNothing);
-    await _tapVisible(tester, const ValueKey('connected-today-tab'));
-    await _tapVisible(tester, const ValueKey('connected-today-open-trends'));
+    await tester.tap(find.byKey(const ValueKey('connected-today-tab')));
+    await tester.pumpAndSettle();
+    final todayHeading = find.byKey(
+      const ValueKey('connected-today-heading'),
+      skipOffstage: false,
+    );
+    expect(todayHeading, findsOneWidget);
+    await tester.ensureVisible(todayHeading);
+    await tester.pumpAndSettle();
+    final trendsButton = find.byKey(
+      const ValueKey('connected-today-open-trends'),
+    );
+    expect(trendsButton, findsOneWidget);
+    await tester.tap(trendsButton);
+    await tester.pumpAndSettle();
     expect(find.text('This week'), findsOneWidget);
     expect(find.text('No saved meals this week'), findsOneWidget);
     expect(api.dailyRequests, hasLength(7));
@@ -539,7 +579,7 @@ void main() {
     await tester.pumpAndSettle();
 
     await _tapVisible(tester, const ValueKey('connected-diary-tab'));
-    expect(find.text('Your diary.'), findsOneWidget);
+    expect(find.text('Diary').first, findsOneWidget);
     expect(find.text('100 g meal'), findsOneWidget);
     await _tapVisible(tester, const ValueKey('meal-detail-meal-1'));
     expect(find.text('Saved meal'), findsOneWidget);
@@ -608,7 +648,8 @@ void main() {
       await _tapVisible(tester, const ValueKey('sign-in'));
       await _tapVisible(tester, const ValueKey('connected-today-open-scan'));
 
-      expect(find.text('FIXTURE DEMO'), findsOneWidget);
+      expect(find.text('FIXTURE MODE'), findsOneWidget);
+      expect(find.text('No hardware is contacted.'), findsOneWidget);
       await _tapVisible(tester, const ValueKey('fixture-start-session'));
       expect(api.registeredDeviceIds, ['fixture-scale']);
       expect(api.sessionStartCommands, hasLength(1));
@@ -616,6 +657,7 @@ void main() {
       await _tapVisible(tester, const ValueKey('fixture-tare'));
       expect(api.tareCommands.single.emptyPlateVerified, isTrue);
       expect(api.tareCommands.single.weight.calibratedGrams, 0);
+      expect(find.text('Test foods'), findsOneWidget);
 
       await _tapVisible(tester, const ValueKey('fixture-add-apple-100g'));
       await _tapVisible(tester, const ValueKey('fixture-add-apple-50g'));

@@ -19,6 +19,8 @@ ThemeData _buildTheme() {
         primary: SnColors.primary,
         onPrimary: SnColors.canvas,
         secondary: SnColors.pressed,
+        secondaryContainer: SnColors.subtle,
+        onSecondaryContainer: SnColors.ink,
         surface: SnColors.canvas,
         onSurface: SnColors.ink,
         error: SnColors.error,
@@ -27,7 +29,7 @@ ThemeData _buildTheme() {
   return ThemeData(
     useMaterial3: true,
     colorScheme: scheme,
-    scaffoldBackgroundColor: SnColors.canvas,
+    scaffoldBackgroundColor: SnColors.warm,
     // Use Android's rounder system sans-serif where supported, with Roboto fallback.
     // No external font is downloaded or bundled.
     fontFamily: SnText.fontFamily,
@@ -110,30 +112,36 @@ ThemeData _buildTheme() {
         disabledBackgroundColor: const Color(0xFFF1E1E3),
         disabledForegroundColor: SnColors.muted,
         minimumSize: const Size.fromHeight(56),
-        padding: const EdgeInsets.symmetric(horizontal: SnSpace.page, vertical: 14),
-        textStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(18),
+        padding: const EdgeInsets.symmetric(
+          horizontal: SnSpace.page,
+          vertical: 14,
         ),
+        textStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
       ),
     ),
     outlinedButtonTheme: OutlinedButtonThemeData(
       style: OutlinedButton.styleFrom(
         foregroundColor: SnColors.ink,
+        backgroundColor: SnColors.canvas,
         side: const BorderSide(color: SnColors.border, width: 1.3),
-        minimumSize: const Size.fromHeight(54),
-        padding: const EdgeInsets.symmetric(horizontal: SnSpace.lg, vertical: 14),
-        textStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(18),
+        minimumSize: const Size.fromHeight(52),
+        padding: const EdgeInsets.symmetric(
+          horizontal: SnSpace.lg,
+          vertical: 14,
         ),
+        textStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
       ),
     ),
     textButtonTheme: TextButtonThemeData(
       style: TextButton.styleFrom(
         foregroundColor: SnColors.primary,
         minimumSize: const Size(48, 48),
-        padding: const EdgeInsets.symmetric(horizontal: SnSpace.md, vertical: 10),
+        padding: const EdgeInsets.symmetric(
+          horizontal: SnSpace.md,
+          vertical: 10,
+        ),
         textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
       ),
     ),
@@ -272,7 +280,7 @@ class SmartNutriApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'SmartNutri',
+      title: 'Smart Nutrition',
       debugShowCheckedModeBanner: false,
       theme: _buildTheme(),
       home: SmartNutriLanding(
@@ -387,7 +395,6 @@ class _SmartNutriShellState extends State<SmartNutriShell> {
       DiaryScreen(fixtureMode: _fixtureMode, meals: _fixtureMeals),
       ProfileScreen(
         fixtureMode: _fixtureMode,
-        onStartFixture: _startFixtureFlow,
         onResetFixtureData: _resetFixtureData,
         onExitPreview: widget.onExitPreview,
       ),
@@ -469,7 +476,7 @@ class _AppHeader extends StatelessWidget {
               const SizedBox(width: SnSpace.md),
               Expanded(
                 child: Text(
-                  'SmartNutri',
+                  'Smart Nutrition',
                   style: Theme.of(context).textTheme.titleLarge,
                 ),
               ),
@@ -517,42 +524,33 @@ class TodayScreen extends StatelessWidget {
             children: [
               const _PageHeading(
                 eyebrow: 'TODAY',
-                title: 'Your day.',
+                title: 'Today',
                 description: 'Saved meals appear here.',
+                compact: true,
               ),
               const SizedBox(height: SnSpace.xl),
               SnResultReveal(
                 child: SnCard(
                   color: SnColors.warm,
                   radius: SnRadius.hero,
-                  padding: const EdgeInsets.all(SnSpace.page),
+                  padding: const EdgeInsets.all(SnSpace.lg),
                   child: Row(
                     children: [
-                      const SnPlateRing(progress: 0, hasTarget: false, size: 108),
+                      const SnPlateRing(
+                        progress: 0,
+                        hasTarget: false,
+                        size: 84,
+                      ),
                       const SizedBox(width: SnSpace.lg),
                       Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            SnStatusBadge(
-                              label: fixtureMode
-                                  ? 'FIXTURE PREVIEW'
-                                  : 'NOT CONNECTED',
-                              tone: fixtureMode ? SnTone.warning : SnTone.neutral,
-                            ),
-                            const SizedBox(height: SnSpace.sm),
                             Text(
                               fixtureMode && meals.isNotEmpty
                                   ? '${meals.length} fixture ${meals.length == 1 ? 'meal' : 'meals'}'
                                   : 'No meals yet',
-                              style: Theme.of(context).textTheme.titleLarge,
-                            ),
-                            const SizedBox(height: SnSpace.xs),
-                            Text(
-                              fixtureMode
-                                  ? 'Fixture entries stay separate.'
-                                  : 'No live device data.',
-                              style: Theme.of(context).textTheme.bodyMedium,
+                              style: Theme.of(context).textTheme.titleMedium,
                             ),
                           ],
                         ),
@@ -561,7 +559,7 @@ class TodayScreen extends StatelessWidget {
                   ),
                 ),
               ),
-              const SizedBox(height: SnSpace.xl),
+              const SizedBox(height: SnSpace.md),
               if (fixtureMode && meals.isNotEmpty) ...[
                 _SectionHeading(
                   title: 'Fixture entries',
@@ -569,7 +567,9 @@ class TodayScreen extends StatelessWidget {
                   onAction: onOpenDiary,
                 ),
                 const SizedBox(height: SnSpace.sm),
-                ...meals.map((meal) => _FixtureMealCard(meal: meal, compact: true)),
+                ...meals.map(
+                  (meal) => _FixtureMealCard(meal: meal, compact: true),
+                ),
                 const SizedBox(height: SnSpace.sm),
                 OutlinedButton.icon(
                   key: const ValueKey('another-fixture-from-today'),
@@ -583,31 +583,7 @@ class TodayScreen extends StatelessWidget {
                     key: const ValueKey('fixture-preview-from-today'),
                     onPressed: onStartFixture,
                     icon: const Icon(Icons.play_circle_outline_rounded),
-                    label: const Text('Preview the fixture flow'),
-                  ),
-                ),
-                const SizedBox(height: SnSpace.lg),
-                SnResultReveal(
-                  child: SnCard(
-                    color: SnColors.warm,
-                    radius: SnRadius.hero,
-                    padding: const EdgeInsets.fromLTRB(
-                      SnSpace.lg,
-                      SnSpace.lg,
-                      SnSpace.lg,
-                      SnSpace.md,
-                    ),
-                    child: Column(
-                      children: [
-                        const SnTodayJournalArt(height: 158),
-                        const SizedBox(height: SnSpace.sm),
-                        Text(
-                          'Meals and macros build here as you log.',
-                          textAlign: TextAlign.center,
-                          style: Theme.of(context).textTheme.bodySmall,
-                        ),
-                      ],
-                    ),
+                    label: const Text('Preview scan'),
                   ),
                 ),
               ],
@@ -674,8 +650,7 @@ class _ScanScreenState extends State<ScanScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final reduceMotion =
-        MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    final reduceMotion = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
     return SnEditorialBackdrop(
       variant: SnBackdropVariant.scan,
       child: Center(
@@ -692,9 +667,7 @@ class _ScanScreenState extends State<ScanScreen> {
               _PageHeading(
                 eyebrow: widget.fixtureMode ? 'FIXTURE SESSION' : 'SMART SCAN',
                 title: widget.fixtureMode ? 'Fixture session.' : 'Scan a meal.',
-                description: widget.fixtureMode
-                    ? 'Manual fixture values; no device readings.'
-                    : 'Connect your local service and devices.',
+                description: null,
               ),
               const SizedBox(height: SnSpace.xl),
               AnimatedSwitcher(
@@ -721,8 +694,8 @@ class _ScanScreenState extends State<ScanScreen> {
       children: [
         const SnStateBlock(
           icon: Icons.sensors_off_rounded,
-          title: 'Connect to scan',
-          body: 'A local service, camera, and scale are required.',
+          title: 'Scan unavailable',
+          body: 'Connect service, camera and scale.',
         ),
         const SizedBox(height: SnSpace.lg),
         SnPressScale(
@@ -730,7 +703,7 @@ class _ScanScreenState extends State<ScanScreen> {
             key: const ValueKey('fixture-preview'),
             onPressed: widget.onStartFixture,
             icon: const Icon(Icons.science_outlined),
-            label: const Text('Use the fixture walkthrough'),
+            label: const Text('Preview scan'),
           ),
         ),
         const SizedBox(height: SnSpace.lg),
@@ -746,10 +719,10 @@ class _ScanScreenState extends State<ScanScreen> {
             ),
             child: Column(
               children: [
-                const SnScanRigArt(height: 164),
+                const SnScanRigArt(height: 128),
                 const SizedBox(height: SnSpace.sm),
                 Text(
-                  'Place an empty plate, tare, then add one food at a time.',
+                  'Tare an empty plate, then add food.',
                   textAlign: TextAlign.center,
                   style: Theme.of(context).textTheme.bodySmall,
                 ),
@@ -895,6 +868,22 @@ class _ScanScreenState extends State<ScanScreen> {
                 style: Theme.of(context).textTheme.titleLarge,
               ),
               const SizedBox(height: SnSpace.md),
+              Center(
+                child: SnFoodPlate(
+                  size: 164,
+                  ingredients: {
+                    for (final entry in widget.additions)
+                      switch (entry.food.toLowerCase()) {
+                        'apple' => 'apple_raw',
+                        'bread' => 'bread_white',
+                        'rice' => 'rice_cooked',
+                        _ => entry.food.toLowerCase(),
+                      }: entry.grams
+                          .toDouble(),
+                  },
+                ),
+              ),
+              const SizedBox(height: SnSpace.md),
               ...widget.additions.map((entry) => _AdditionRow(addition: entry)),
               const SizedBox(height: SnSpace.md),
               const SnStateBlock(
@@ -990,40 +979,28 @@ class DiaryScreen extends StatelessWidget {
             children: [
               const _PageHeading(
                 eyebrow: 'DIARY',
-                title: 'Your diary.',
+                title: 'Diary',
                 description: 'Saved meals only.',
+                compact: true,
               ),
               const SizedBox(height: SnSpace.xl),
               if (!fixtureMode || meals.isEmpty)
                 SnCard(
                   color: SnColors.warm,
-                  radius: SnRadius.hero,
-                  padding: const EdgeInsets.all(SnSpace.xl),
-                  child: Column(
+                  radius: SnRadius.card,
+                  padding: const EdgeInsets.all(SnSpace.lg),
+                  child: Row(
                     children: [
-                      const SnEmptyPlateArt(size: 82),
-                      const SizedBox(height: SnSpace.md),
+                      const SnEmptyPlateArt(size: 60),
+                      const SizedBox(width: SnSpace.lg),
                       Text(
                         'No saved meals',
-                        style: Theme.of(context).textTheme.titleLarge,
-                      ),
-                      const SizedBox(height: SnSpace.xs),
-                      Text(
-                        'Fixture meals stay in this demo.',
-                        textAlign: TextAlign.center,
-                        style: Theme.of(context).textTheme.bodyMedium,
+                        style: Theme.of(context).textTheme.titleMedium,
                       ),
                     ],
                   ),
                 )
               else ...[
-                const SnStateBlock(
-                  icon: Icons.science_outlined,
-                  tone: SnTone.warning,
-                  title: 'Demo diary',
-                  body: 'Fixture meals stay in memory only.',
-                ),
-                const SizedBox(height: SnSpace.lg),
                 ...meals.reversed.map((meal) => _FixtureMealCard(meal: meal)),
               ],
             ],
@@ -1037,14 +1014,12 @@ class DiaryScreen extends StatelessWidget {
 class ProfileScreen extends StatelessWidget {
   const ProfileScreen({
     required this.fixtureMode,
-    required this.onStartFixture,
     required this.onResetFixtureData,
     this.onExitPreview,
     super.key,
   });
 
   final bool fixtureMode;
-  final VoidCallback onStartFixture;
   final VoidCallback onResetFixtureData;
   final VoidCallback? onExitPreview;
 
@@ -1065,16 +1040,17 @@ class ProfileScreen extends StatelessWidget {
             children: [
               const _PageHeading(
                 eyebrow: 'PROFILE',
-                title: 'Your system.',
+                title: 'Profile',
                 description: 'Local service and device status.',
+                compact: true,
               ),
               const SizedBox(height: SnSpace.lg),
               const SnResultReveal(
                 child: SnCard(
                   color: SnColors.warm,
                   radius: SnRadius.hero,
-                  padding: EdgeInsets.all(SnSpace.lg),
-                  child: SnProfileSystemArt(height: 120),
+                  padding: EdgeInsets.all(SnSpace.md),
+                  child: SnProfileSystemArt(height: 88),
                 ),
               ),
               const SizedBox(height: SnSpace.lg),
@@ -1084,7 +1060,7 @@ class ProfileScreen extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'Devices and service',
+                      'Connections',
                       style: Theme.of(context).textTheme.titleLarge,
                     ),
                     const SizedBox(height: SnSpace.lg),
@@ -1108,25 +1084,15 @@ class ProfileScreen extends StatelessWidget {
                   ],
                 ),
               ),
-              const SizedBox(height: SnSpace.lg),
-              SnStateBlock(
-                icon: Icons.shield_outlined,
-                title: fixtureMode
-                    ? 'Fixture values stay in memory'
-                    : 'Local app preview',
-                body: fixtureMode
-                    ? 'Manual fixture labels and grams reset when the app closes.'
-                    : 'No account, network, camera, or scale connection is active.',
-              ),
-              const SizedBox(height: SnSpace.lg),
-              if (!fixtureMode)
-                OutlinedButton.icon(
-                  key: const ValueKey('fixture-preview-from-profile'),
-                  onPressed: onStartFixture,
-                  icon: const Icon(Icons.science_outlined),
-                  label: const Text('Open fixture walkthrough'),
-                )
-              else
+              if (fixtureMode)
+                Padding(
+                  padding: const EdgeInsets.only(top: SnSpace.md),
+                  child: Text(
+                    'Demo values reset when the app closes.',
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                ),
+              if (fixtureMode)
                 OutlinedButton.icon(
                   key: const ValueKey('reset-fixture-data'),
                   onPressed: onResetFixtureData,
@@ -1154,23 +1120,30 @@ class _PageHeading extends StatelessWidget {
   const _PageHeading({
     required this.eyebrow,
     required this.title,
-    required this.description,
+    this.description,
+    this.compact = false,
   });
 
   final String eyebrow;
   final String title;
-  final String description;
+  final String? description;
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
+    if (compact) {
+      return Text(title, style: Theme.of(context).textTheme.headlineSmall);
+    }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(eyebrow, style: SnText.eyebrow(context)),
         const SizedBox(height: SnSpace.sm),
         Text(title, style: Theme.of(context).textTheme.headlineSmall),
-        const SizedBox(height: SnSpace.sm),
-        Text(description, style: Theme.of(context).textTheme.bodyMedium),
+        if (description != null && description!.isNotEmpty) ...[
+          const SizedBox(height: SnSpace.sm),
+          Text(description!, style: Theme.of(context).textTheme.bodyMedium),
+        ],
       ],
     );
   }
@@ -1298,9 +1271,8 @@ class _AdditionRow extends StatelessWidget {
           ),
           Text(
             '${addition.grams} g',
-            style: Theme.of(context).textTheme.titleMedium?.copyWith(
-              fontFeatures: SnText.tabular,
-            ),
+            style: Theme.of(context).textTheme.titleMedium
+                ?.copyWith(fontFeatures: SnText.tabular),
           ),
         ],
       ),

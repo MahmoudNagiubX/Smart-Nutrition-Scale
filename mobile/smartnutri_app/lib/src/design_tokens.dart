@@ -22,14 +22,14 @@ abstract final class SnColors {
   static const carbs = Color(0xFFA96727);
   static const fat = Color(0xFF795779);
 
-  static const success = Color(0xFF344C69);
-  static const successBackground = Color(0xFFE9EEF5);
+  static const success = Color(0xFF365F4F);
+  static const successBackground = Color(0xFFE8F1EB);
   static const warning = Color(0xFF8A5119);
   static const warningBackground = Color(0xFFFFF4E5);
   static const error = Color(0xFF9D1730);
   static const errorBackground = Color(0xFFFFF3F3);
-  static const info = Color(0xFF3C5577);
-  static const infoBackground = Color(0xFFEEF2F7);
+  static const info = Color(0xFF536579);
+  static const infoBackground = Color(0xFFEFF2F4);
 }
 
 abstract final class SnSpace {
@@ -76,20 +76,20 @@ abstract final class SnText {
 
   static TextStyle heroMetric(BuildContext context, {Color? color}) =>
       (Theme.of(context).textTheme.displaySmall ?? const TextStyle()).copyWith(
-        fontSize: 48,
-        height: 1.06,
+        fontSize: 52,
+        height: 1.08,
         fontWeight: FontWeight.w800,
-        letterSpacing: -1.5,
+        letterSpacing: -1.6,
         color: color ?? SnColors.ink,
         fontFeatures: tabular,
       );
 
   static TextStyle metric(BuildContext context, {Color? color}) =>
       (Theme.of(context).textTheme.headlineSmall ?? const TextStyle()).copyWith(
-        fontSize: 30,
-        height: 1.16,
+        fontSize: 32,
+        height: 1.15,
         fontWeight: FontWeight.w800,
-        letterSpacing: -0.8,
+        letterSpacing: -0.9,
         color: color ?? SnColors.ink,
         fontFeatures: tabular,
       );

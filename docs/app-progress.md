@@ -1,6 +1,6 @@
 # App implementation progress
 
-Updated: 2026-12-11
+Updated: 2026-12-12
 
 ## Workspace
 
@@ -97,21 +97,33 @@ Updated: 2026-12-11
 - Final device captures cover Welcome, sign-in, create account, local-preview Today, Scan, Diary and Profile in ignored `outputs/android-qa/`. They confirm the redesigned screens render and the opening view has no 3D scale preview. This was visual UI QA only; account creation, live API, real camera/scale operation, and small/large screen or accessibility qualification were not exercised.
 - The supplied artboards were inspected as source, but no usable rendered reference was available for side-by-side comparison. The visual review therefore confirms app rendering, not pixel parity with the archive.
 
+## Completed batch: density, copy and palette refinement — 2026-12-12
+
+- Responded to the owner's report of crowded screens and repeated text. Today now shows one empty-state message and one scan-preview action; Diary uses a compact vector empty state; Scan states device requirements once; Profile keeps connection statuses without repeating the preview limitations. Connected scan and diary empty states were also shortened.
+- Reduced Welcome illustration size and tagline length. Updated canvas, warm, cream, subtle and border colors to the approved neutral Crimson Editorial tokens. Existing custom vector art, rounded typography, transitions, press feedback and reduced-motion behavior remain.
+- Installed the updated debug APK on the owner-authorized Samsung SM-A546E (Android 16/API 36). Latest captures show Today, Scan and Profile. The attempted Diary capture remained on Today, so a fresh device capture for Diary is not claimed; its empty state is covered by Flutter tests. The app was left on Today as requested. Captures and UI hierarchy evidence are ignored under `outputs/android-qa-density-20261212/`.
+- Flutter tests passed: 23/23. `flutter analyze --no-pub` reported no issues (125.6 s). The offline Gradle wrapper build succeeded with 55 actionable tasks. Latest APK: `mobile/smartnutri_app/build/app/outputs/apk/debug/app-debug.apk`, 165,863,626 bytes, SHA-256 `F38B5DB10AC46753EF3889F6D206A1D246CF95E25058AB844C7E39BEA01313E1`; `aapt` confirms package `org.smartnutri.smartnutri_app`, version `0.1.0`, min API 24 and target API 36. APK remains ignored build output.
+- The requested Agy Hydrogen-medium follow-up returned HTTP 429 quota exhaustion before producing an implementation; it was stopped without changing subscription or permissions. This density pass was implemented and reviewed locally.
+- One initial `flutter test` command omitted `--no-pub`; Flutter printed dependency resolution/download status and listed `material_color_utilities 0.13.0`, `meta 1.18.3`, `test_api 0.7.12`, and `vector_math 2.4.0`. Exact network bytes cannot be recovered. `pubspec.yaml` and `pubspec.lock` were not changed. All final checks used `--no-pub`; Gradle used explicit `--offline`.
+- The earlier live fixture UI attempt remains partial: tare and 100 g plus 50 g raw apple additions were accepted and the app saved one 150 g apple meal, confirmed in the fixture database with no unresolved mass. The intended strawberry action did not submit; no full 230 g or strawberry result is claimed. This latest APK review used the in-memory local preview and did not mutate fixture/API data.
+- Stopped the QA fixture API process and removed the `adb reverse tcp:8766` mapping after review. The fixture database, logs and ignored screenshot evidence remain preserved.
+
 ## Verification
 
 - Python: 112 backend, acquisition and preprocessing tests passed; one existing Starlette/httpx deprecation warning. The manifest-specific rerun passed 14 tests after the full suite.
 - Python: the corrected schema-v3 migration test passed and preserves an existing account and session.
 - Python dependency check: `pip check` reported no broken requirements.
-- Flutter: the latest UI/app suite passed all 21 tests; the latest `flutter analyze --no-pub` reported no issues. The earlier 18-test client run covered typed session nutrition parsing, vector lookup/fallback, idempotent review retry, and negative-removal bounds.
+- Flutter: the previous redesign passed 21 tests; the latest density pass passed 23/23 tests. `flutter analyze --no-pub` reported no issues (125.6 s). The earlier 18-test client run covered typed session nutrition parsing, vector lookup/fallback, idempotent review retry, and negative-removal bounds.
 - Active-session snapshot/API nutrition checks: 35 focused backend tests passed across `tests/backend/test_meal_service.py` and `tests/backend/test_api.py`; one existing Starlette/httpx deprecation warning.
 - USDA continuation: 40 focused tests passed across `tests/backend/test_usda_catalog.py`, `tests/backend/test_meal_service.py` and `tests/backend/test_api.py`; the source archive verifier passed for all 12 curated records.
-- `flutter build apk --debug --no-pub` was not the successful build path: its JVM offline property did not enforce Gradle offline mode and the attempt was stopped after repository metadata `HEAD` probes. The successful debug package was produced through the existing wrapper with `--offline`; see the fixture-scan batch for artifact size/hash and the incomplete metadata-transfer evidence.
+- A prior `flutter build apk --debug --no-pub` attempt was stopped after repository metadata `HEAD` probes; its JVM offline property did not enforce Gradle offline mode. The latest package was built successfully through the existing wrapper with explicit `--offline` (55 actionable tasks); its digest and metadata are recorded in the density-refinement batch.
+- One earlier test invocation in this continuation omitted `--no-pub` and triggered Flutter dependency resolution; four package names were printed, but exact transfer bytes are unknown. Final tests and analysis used `--no-pub`; Gradle ran `--offline`; no lockfile change occurred.
 - `git diff --check` passes on the reviewed changes.
 
 ## Remaining evidence gates
 
-- Visual side-by-side comparison against the supplied design artboards remains unverified because no usable rendered reference was available. Final redesigned screens were captured on the authorized phone; Welcome uses original vector artwork and no longer displays the F3D preview. A fresh Fusion render remains unverified.
-- Android debug APK build, install, launch, and visual rendering of the auth and local-preview tabs are verified on the owner-authorized phone. Account creation, live API calls over USB reverse, fixture scan events and save, and small/large screen or accessibility checks remain pending.
+- Visual side-by-side comparison against the supplied design artboards remains unverified because no usable rendered reference was available. Welcome uses original vector artwork and no longer displays the F3D preview. Latest-device captures cover Today, Scan and Profile; a fresh Diary capture is pending. A fresh Fusion render remains unverified.
+- The latest Android debug APK built, installed, launched, and rendered on the authorized phone. A prior APK exercised the fixture service over USB reverse through tare and two apple additions; 150 g apple was saved and confirmed in the fixture database. Strawberry submission and latest-APK live API interaction remain pending. Account creation, small/large screen, accessibility and physical camera/scale checks remain unverified.
 - The manifest gate is implemented, but no trusted published food model is configured or loaded; no inference was run.
 - The connected scan consumes the existing WebSocket contract, but the mobile app still cannot start a production session because no trusted camera/scale/model lifecycle is configured. Physical operation and end-to-end food logging remain unverified.
 - S05, S07-S10, S12 and S14-S15 remain partial or unverified. Event review supports verified-ID attribution of an unresolved signed change, but it lacks human-readable food/preparation details and the planned correction stepper. Physical camera/scale operation and a fresh Fusion render remain unverified; the app UI was visually reviewed on the connected phone.

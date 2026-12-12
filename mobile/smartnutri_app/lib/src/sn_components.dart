@@ -250,9 +250,8 @@ class SnStateBlock extends StatelessWidget {
                   children: [
                     Text(
                       title,
-                      style: Theme.of(
-                        context,
-                      ).textTheme.titleMedium?.copyWith(color: fg),
+                      style: Theme.of(context).textTheme.titleMedium
+                          ?.copyWith(color: fg),
                     ),
                     const SizedBox(height: SnSpace.xs),
                     Text(
@@ -309,8 +308,7 @@ class SnPlateRing extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final reduceMotion =
-        MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    final reduceMotion = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
     final clamped = hasTarget ? progress.clamp(0.0, 1.0) : 0.0;
 
     return TweenAnimationBuilder<double>(
@@ -332,17 +330,13 @@ class SnPlateRing extends StatelessWidget {
                 ),
               ),
               if (center != null)
-                Padding(
-                  padding: EdgeInsets.all(size * 0.16),
-                  child: center,
-                )
+                Padding(padding: EdgeInsets.all(size * 0.16), child: center)
               else
                 SnPlateMark(
                   size: size * 0.28,
                   color: hasTarget ? SnColors.primary : SnColors.muted,
                 ),
-              if (bottomPill != null)
-                Positioned(bottom: 0, child: bottomPill!),
+              if (bottomPill != null) Positioned(bottom: 0, child: bottomPill!),
             ],
           ),
         );
@@ -352,10 +346,7 @@ class SnPlateRing extends StatelessWidget {
 }
 
 class _SnPlateRingPainter extends CustomPainter {
-  const _SnPlateRingPainter({
-    required this.progress,
-    required this.hasTarget,
-  });
+  const _SnPlateRingPainter({required this.progress, required this.hasTarget});
 
   final double progress;
   final bool hasTarget;
@@ -451,10 +442,7 @@ class _SnScanHaloState extends State<SnScanHalo>
   @override
   void initState() {
     super.initState();
-    _controller = AnimationController(
-      vsync: this,
-      duration: SnDuration.halo,
-    );
+    _controller = AnimationController(vsync: this, duration: SnDuration.halo);
   }
 
   @override
@@ -472,8 +460,7 @@ class _SnScanHaloState extends State<SnScanHalo>
   }
 
   void _syncAnimation() {
-    final reduceMotion =
-        MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    final reduceMotion = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
     if (widget.active && !reduceMotion) {
       if (!_controller.isAnimating) {
         _controller.repeat(reverse: true);
@@ -587,8 +574,7 @@ class SnWeightMetric extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final reduceMotion =
-        MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    final reduceMotion = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
     final metricStyle = (style ?? SnText.metric(context)).copyWith(
       fontFeatures: SnText.tabular,
     );
@@ -597,10 +583,7 @@ class SnWeightMetric extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         if (label != null) ...[
-          Text(
-            label!,
-            style: SnText.eyebrow(context, color: SnColors.muted),
-          ),
+          Text(label!, style: SnText.eyebrow(context, color: SnColors.muted)),
           const SizedBox(height: SnSpace.xs),
         ],
         AnimatedSwitcher(
@@ -627,6 +610,7 @@ class SnMacroTile extends StatelessWidget {
     required this.accentColor,
     this.targetValue,
     this.currentValue,
+    this.compact = false,
     super.key,
   });
 
@@ -635,6 +619,7 @@ class SnMacroTile extends StatelessWidget {
   final Color accentColor;
   final double? targetValue;
   final double? currentValue;
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
@@ -648,7 +633,7 @@ class SnMacroTile extends StatelessWidget {
         : null;
 
     return SnCard(
-      padding: const EdgeInsets.all(SnSpace.md),
+      padding: EdgeInsets.all(compact ? SnSpace.sm : SnSpace.md),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -678,13 +663,17 @@ class SnMacroTile extends StatelessWidget {
               ),
             ],
           ),
-          const SizedBox(height: SnSpace.sm),
+          SizedBox(height: compact ? SnSpace.xs : SnSpace.sm),
           Text(
             valueText,
-            style: Theme.of(context).textTheme.titleLarge?.copyWith(
-              fontFeatures: SnText.tabular,
-              fontWeight: FontWeight.w800,
-            ),
+            style:
+                (compact
+                        ? Theme.of(context).textTheme.titleMedium
+                        : Theme.of(context).textTheme.titleLarge)
+                    ?.copyWith(
+                      fontFeatures: SnText.tabular,
+                      fontWeight: FontWeight.w800,
+                    ),
           ),
           if (ratio != null) ...[
             const SizedBox(height: SnSpace.sm),
@@ -719,8 +708,7 @@ class _SnPressScaleState extends State<SnPressScale> {
 
   @override
   Widget build(BuildContext context) {
-    final reduceMotion =
-        MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    final reduceMotion = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
     return Listener(
       onPointerDown: widget.enabled
           ? (_) => setState(() => _pressed = true)
@@ -762,8 +750,7 @@ class _SnResultRevealState extends State<SnResultReveal>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    final reduceMotion =
-        MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    final reduceMotion = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
     if (reduceMotion) {
       _controller.value = 1.0;
     } else if (_controller.status == AnimationStatus.dismissed) {
@@ -818,8 +805,7 @@ class _SnSaveCheckState extends State<SnSaveCheck>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    final reduceMotion =
-        MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    final reduceMotion = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
     if (reduceMotion) {
       _controller.value = 1.0;
     } else if (_controller.status == AnimationStatus.dismissed) {
@@ -889,11 +875,7 @@ class _SaveCheckPainter extends CustomPainter {
 /// Smooth 200ms fade + subtle settle when switching bottom tabs while keeping
 /// the underlying IndexedStack state intact.
 class SnTabTransition extends StatefulWidget {
-  const SnTabTransition({
-    required this.index,
-    required this.child,
-    super.key,
-  });
+  const SnTabTransition({required this.index, required this.child, super.key});
 
   final int index;
   final Widget child;

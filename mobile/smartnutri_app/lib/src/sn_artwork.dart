@@ -211,7 +211,7 @@ class SnWelcomeIllustration extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Semantics(
-      label: 'SmartNutri editorial plate and food line-art illustration',
+      label: 'Smart Nutrition editorial plate and food line-art illustration',
       image: true,
       child: SizedBox.square(
         dimension: size,
@@ -770,7 +770,7 @@ class SnConnectDiagram extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Semantics(
-      label: 'Phone connected to SmartNutri laptop, scale, and camera on local Wi-Fi',
+      label: 'Phone connected to Smart Nutrition laptop, scale, and camera on local Wi-Fi',
       image: true,
       child: SizedBox(
         height: height,
