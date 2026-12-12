@@ -11,7 +11,7 @@ import socket
 import sys
 import time
 import traceback
-from typing import Any
+from typing import Any, Callable
 from unittest.mock import patch
 
 from training.augmentation.camera_training import install_camera_photometric_augmentation
@@ -38,6 +38,34 @@ _OFFLINE_ENV = {
 
 def _deny_network(*_args: object, **_kwargs: object) -> None:
     raise OSError("network access is blocked by the local training harness")
+
+
+def _hold_system_awake() -> Callable[[], None]:
+    """Prevent Windows from entering idle sleep during a training process."""
+    if os.name != "nt":
+        return lambda: None
+
+    import ctypes
+
+    set_execution_state = ctypes.WinDLL("kernel32", use_last_error=True).SetThreadExecutionState
+    set_execution_state.argtypes = [ctypes.c_uint]
+    set_execution_state.restype = ctypes.c_uint
+    continuous = 0x80000000
+    system_required = 0x00000001
+    if not set_execution_state(continuous | system_required):
+        error_code = ctypes.get_last_error()
+        raise OSError(error_code, "SetThreadExecutionState failed; refusing an unprotected training run")
+
+    print("Windows system-sleep request active for training", flush=True)
+
+    def release() -> None:
+        if not set_execution_state(continuous):
+            error_code = ctypes.get_last_error()
+            print(f"warning: could not release Windows sleep request: WinError {error_code}", file=sys.stderr, flush=True)
+        else:
+            print("Windows system-sleep request released", flush=True)
+
+    return release
 
 
 def _atomic_json(path: Path, value: dict[str, object]) -> None:
@@ -436,32 +464,36 @@ def run_training(
             model.add_callback("on_train_start", install_camera_photometric_augmentation)
             model.add_callback("on_train_start", install_training_class_weights)
             progress_state = _install_live_progress(model, config, starting_completed_epochs)
-            model.train(
-                data=str(config.data_yaml),
-                imgsz=config.image_size,
-                epochs=config.epochs,
-                patience=config.patience,
-                batch=config.batch,
-                seed=config.seed,
-                amp=config.amp,
-                plots=False,
-                project=str(output_dir.parent),
-                name=output_dir.name,
-                exist_ok=False,
-                device=0,
-                workers=0,
-                cache=False,
-                degrees=5.0,
-                translate=0.1,
-                scale=0.4,
-                hsv_h=0.01,
-                hsv_s=0.4,
-                hsv_v=0.25,
-                mosaic=0.8,
-                close_mosaic=10,
-                mixup=0.0,
-                **({"resume": str(prepared_checkpoint), "save_dir": str(output_dir)} if resume_from is not None else {}),
-            )
+            release_awake_request = _hold_system_awake()
+            try:
+                model.train(
+                    data=str(config.data_yaml),
+                    imgsz=config.image_size,
+                    epochs=config.epochs,
+                    patience=config.patience,
+                    batch=config.batch,
+                    seed=config.seed,
+                    amp=config.amp,
+                    plots=False,
+                    project=str(output_dir.parent),
+                    name=output_dir.name,
+                    exist_ok=False,
+                    device=0,
+                    workers=0,
+                    cache=False,
+                    degrees=5.0,
+                    translate=0.1,
+                    scale=0.4,
+                    hsv_h=0.01,
+                    hsv_s=0.4,
+                    hsv_v=0.25,
+                    mosaic=0.8,
+                    close_mosaic=10,
+                    mixup=0.0,
+                    **({"resume": str(prepared_checkpoint), "save_dir": str(output_dir)} if resume_from is not None else {}),
+                )
+            finally:
+                release_awake_request()
             progress_state["status"] = "COMPLETED"
             progress_state["completed_epochs"] = min(config.epochs, int(getattr(model.trainer, "epoch", -1)) + 1)
             progress_state["target_epochs"] = config.epochs
