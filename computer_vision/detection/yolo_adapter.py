@@ -44,6 +44,8 @@ class LocalYoloDetector:
         agnostic_nms: bool = False,
         max_det: int = 300,
         class_confidence_thresholds: dict[int, float] | None = None,
+        allowed_class_ids: frozenset[int] | None = None,
+        rectangular_inference: bool = True,
         expected_ultralytics_version: str | None = None,
     ) -> None:
         path = Path(checkpoint_path)
@@ -102,6 +104,13 @@ class LocalYoloDetector:
         self.agnostic_nms = agnostic_nms
         self.max_det = max_det
         self.class_confidence_thresholds = dict(class_confidence_thresholds or {})
+        if allowed_class_ids is not None and (
+            not allowed_class_ids or not allowed_class_ids.issubset(class_map)
+            or any(type(class_id) is not int for class_id in allowed_class_ids)
+        ):
+            raise ModelUnavailableError("allowed classes must be a nonempty subset of the checkpoint classes")
+        self.allowed_class_ids = allowed_class_ids
+        self.rectangular_inference = rectangular_inference
         self.expected_ultralytics_version = expected_ultralytics_version
         self._model: object | None = None
         self._lock = threading.Lock()
@@ -189,6 +198,7 @@ class LocalYoloDetector:
                 augment=self.augment,
                 max_det=self.max_det,
                 agnostic_nms=self.agnostic_nms,
+                rect=self.rectangular_inference,
                 verbose=False,
                 stream=False,
             )
@@ -210,6 +220,8 @@ class LocalYoloDetector:
                 food_id = self.class_map.get(class_index)
                 if food_id is None:
                     raise ModelUnavailableError(f"model returned unmapped class ID {class_index}")
+                if self.allowed_class_ids is not None and class_index not in self.allowed_class_ids:
+                    continue
                 threshold = self.class_confidence_thresholds.get(class_index, self.confidence_threshold)
                 if float(confidence) < threshold:
                     continue

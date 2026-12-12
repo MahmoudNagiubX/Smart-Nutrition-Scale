@@ -1,0 +1,105 @@
+﻿"""Sequence demo checkpoint comparison, conditional pilot, and independent evaluation."""
+import argparse
+import json
+from datetime import datetime
+import os
+from pathlib import Path
+import subprocess
+import sys
+
+from training.demo_recovery import validation_key, write
+
+
+def read(path):
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def workflow(backup, output, dataset):
+    output.mkdir(parents=True, exist_ok=False)
+    candidates = []
+
+    def run(module, *args):
+        command = [sys.executable, "-B", "-u", "-m", module, *map(str, args)]
+        print(subprocess.list2cmdline(command), flush=True)
+        subprocess.run(command, check=True)
+
+    def evaluate(checkpoint, tag, mode, size=640, taxonomy=None):
+        destination = output / tag
+        args = ["--pilot-taxonomy", taxonomy] if taxonomy else []
+        run("training.demo_recovery", "--checkpoint", checkpoint, "--output", destination,
+            "--device", "0", "--mode", mode, "--size", size, "--skip-frequencies", *args)
+        for report in sorted(destination.glob("*/metrics.json")):
+            candidates.append((read(report), report.parent / "inference.json"))
+
+    baseline = backup / "baseline-v24" / "best.pt"
+    refinement = Path("runs/food-detection/myfoodrepo-v24-refinement/weights/best.pt")
+    evaluate(baseline, "a-baseline-one", "one")
+    evaluate(baseline, "a-baseline-many", "many")
+    for mode in ("many", "one"):
+        try:
+            evaluate(refinement, f"a-refinement-{mode}", mode)
+        except subprocess.CalledProcessError as error:
+            print(f"Refinement {mode} evaluation failed ({error.returncode}); baseline comparison remains available",
+                  flush=True)
+    best, profile = max(candidates, key=lambda item: validation_key(item[0]))
+    winner = read(profile)
+    try:
+        evaluate(Path(winner["checkpoint"]), "a-best-768", winner["mode"], 768)
+    except subprocess.CalledProcessError as error:
+        print(f"768-pixel comparison failed ({error.returncode}); using successful comparisons", flush=True)
+    best, profile = max(candidates, key=lambda item: validation_key(item[0]))
+    # Reserve eight hours before the earliest possible Monday submission time.
+    pilot_cutoff = datetime(2026, 12, 13, 12).astimezone()
+    pilot_status = "unneeded; Experiment A met both targets"
+    if not validation_key(best)[0]:
+        if datetime.now().astimezone() >= pilot_cutoff:
+            pilot_status = "skipped to preserve the submission buffer"
+        elif not (dataset / "taxonomy.json").is_file():
+            pilot_status = "prepared dataset unavailable"
+        else:
+            try:
+                pilot = output / "b-pilot"
+                if os.name == "nt":
+                    monitor = Path("scripts/watch-myfoodrepo-training.ps1").resolve()
+                    monitor_config = output / "pilot-monitor.json"
+                    write(monitor_config, {"epochs": 5, "batch": 15, "patience": 5})
+                    subprocess.Popen([
+                        "powershell.exe", "-NoProfile", "-File", str(monitor),
+                        "-RunDir", str(pilot.resolve()), "-ConfigPath", str(monitor_config.resolve()),
+                        "-StageName", "Specialized 20-food pilot", "-CumulativeBudget", "5",
+                    ], creationflags=subprocess.CREATE_NEW_CONSOLE)
+                run("training.demo_pilot", "--dataset", dataset, "--checkpoint",
+                    read(profile)["checkpoint"], "--output", pilot, "--epochs", "5")
+                for mode in ("one", "many"):
+                    evaluate(pilot / "weights" / "best.pt", f"b-{mode}", mode,
+                             taxonomy=dataset / "taxonomy.json")
+                pilot_status = "completed"
+            except subprocess.CalledProcessError as error:
+                pilot_status = f"failed with subprocess exit {error.returncode}"
+    best, profile = max(candidates, key=lambda item: validation_key(item[0]))
+    chosen = read(profile)
+    chosen["selection_report"] = str(profile.with_name("metrics.json").resolve())
+    chosen["met_validation_targets"] = validation_key(best)[0]
+    chosen["pilot_status"] = pilot_status
+    chosen["classifier_status"] = "separate single-food evaluation required; detector comparison completed first"
+    chosen["hybrid_status"] = "no hybrid deployment selected"
+    write(output / "selected-inference.json", chosen)
+    write(output / "comparison.json", [
+        {"profile": str(path), "deployment": metrics["micro"], "ap": metrics["ap"],
+         "image_coverage": metrics["image_coverage"]} for metrics, path in candidates
+    ])
+    options = ["--pilot-taxonomy", dataset / "taxonomy.json"] if chosen["model_ids"] is not None else []
+    run("training.demo_recovery", "--checkpoint", chosen["checkpoint"], "--output", output / "held-out",
+        "--device", chosen["device"], "--mode", chosen["mode"], "--size", chosen["size"],
+        "--frozen", output / "selected-inference.json", *options)
+    run("training.demo_pipeline_check", "--profile", output / "selected-inference.json",
+        "--output", output / "pipeline-check.json")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--backup", type=Path, required=True)
+    parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--pilot-dataset", type=Path, required=True)
+    args = parser.parse_args()
+    workflow(args.backup, args.output, args.pilot_dataset)
