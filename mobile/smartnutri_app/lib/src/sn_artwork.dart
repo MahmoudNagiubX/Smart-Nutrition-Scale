@@ -5,15 +5,7 @@ import 'package:flutter/material.dart';
 import 'design_tokens.dart';
 import 'sn_plate_mark.dart';
 
-enum SnBackdropVariant {
-  welcome,
-  auth,
-  today,
-  scan,
-  diary,
-  trends,
-  profile,
-}
+enum SnBackdropVariant { welcome, auth, today, scan, diary, trends, profile }
 
 /// Subtle, screen-specific Crimson Editorial background motif.
 /// Decorative only — never implies recognized or logged food.
@@ -34,9 +26,7 @@ class SnEditorialBackdrop extends StatelessWidget {
         Positioned.fill(
           child: IgnorePointer(
             child: ExcludeSemantics(
-              child: CustomPaint(
-                painter: _EditorialBackdropPainter(variant),
-              ),
+              child: CustomPaint(painter: _EditorialBackdropPainter(variant)),
             ),
           ),
         ),
@@ -112,6 +102,15 @@ class _EditorialBackdropPainter extends CustomPainter {
         );
         _drawLeafSprig(canvas, Offset(w * 0.86, 58), monoPrimary);
         canvas.drawCircle(Offset(12, h * 0.72), 68, blushBlob);
+        _drawCherryPair(canvas, Offset(28, h * 0.84), monoPrimary);
+        _drawFork(canvas, Offset(w - 26, h * 0.78), 40, monoInk);
+        canvas.drawArc(
+          Rect.fromCircle(center: Offset(w + 29, h * 0.79), radius: 85),
+          math.pi * .56,
+          math.pi * .68,
+          false,
+          arcLine,
+        );
       case SnBackdropVariant.scan:
         // Overhead table-mat corner arcs
         canvas.drawCircle(Offset(w * 0.90, 56), 96, blushBlob);
@@ -152,11 +151,19 @@ void _drawLeafSprig(Canvas canvas, Offset origin, Paint paint) {
     ..quadraticBezierTo(origin.dx, origin.dy, origin.dx + 14, origin.dy - 14);
   canvas.drawPath(stem, paint);
   canvas.drawOval(
-    Rect.fromCenter(center: origin + const Offset(-4, -2), width: 12, height: 6),
+    Rect.fromCenter(
+      center: origin + const Offset(-4, -2),
+      width: 12,
+      height: 6,
+    ),
     paint,
   );
   canvas.drawOval(
-    Rect.fromCenter(center: origin + const Offset(8, 4), width: 11, height: 5.5),
+    Rect.fromCenter(
+      center: origin + const Offset(8, 4),
+      width: 11,
+      height: 5.5,
+    ),
     paint,
   );
 }
@@ -182,15 +189,33 @@ void _drawCherryPair(Canvas canvas, Offset origin, Paint paint) {
   canvas.drawCircle(origin + const Offset(8, 10), 6.5, paint);
   final stems = Path()
     ..moveTo(origin.dx - 8, origin.dy + 1.5)
-    ..quadraticBezierTo(origin.dx - 2, origin.dy - 10, origin.dx + 2, origin.dy - 14)
-    ..quadraticBezierTo(origin.dx + 6, origin.dy - 6, origin.dx + 8, origin.dy + 3.5);
+    ..quadraticBezierTo(
+      origin.dx - 2,
+      origin.dy - 10,
+      origin.dx + 2,
+      origin.dy - 14,
+    )
+    ..quadraticBezierTo(
+      origin.dx + 6,
+      origin.dy - 6,
+      origin.dx + 8,
+      origin.dy + 3.5,
+    );
   canvas.drawPath(stems, paint);
 }
 
 void _drawFork(Canvas canvas, Offset top, double length, Paint paint) {
   canvas.drawLine(top, Offset(top.dx, top.dy + length), paint);
-  canvas.drawLine(Offset(top.dx - 4.5, top.dy), Offset(top.dx - 4.5, top.dy + 14), paint);
-  canvas.drawLine(Offset(top.dx + 4.5, top.dy), Offset(top.dx + 4.5, top.dy + 14), paint);
+  canvas.drawLine(
+    Offset(top.dx - 4.5, top.dy),
+    Offset(top.dx - 4.5, top.dy + 14),
+    paint,
+  );
+  canvas.drawLine(
+    Offset(top.dx + 4.5, top.dy),
+    Offset(top.dx + 4.5, top.dy + 14),
+    paint,
+  );
   canvas.drawArc(
     Rect.fromLTWH(top.dx - 4.5, top.dy + 9, 9, 9),
     0,
@@ -402,6 +427,49 @@ class _AuthHeaderArtPainter extends CustomPainter {
 }
 
 /// Editorial food-journal focal artwork for Today's empty/preview state.
+/// Editorial place setting behind the daily energy dial.
+class SnTodayTableArt extends StatelessWidget {
+  const SnTodayTableArt({super.key});
+
+  @override
+  Widget build(BuildContext context) => const IgnorePointer(
+    child: ExcludeSemantics(child: CustomPaint(painter: _TodayTablePainter())),
+  );
+}
+
+class _TodayTablePainter extends CustomPainter {
+  const _TodayTablePainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final rose = Paint()..color = SnColors.soft.withValues(alpha: 0.65);
+    final line = Paint()
+      ..color = SnColors.primary.withValues(alpha: 0.36)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.1
+      ..strokeCap = StrokeCap.round;
+    final center = Offset(64, size.height / 2);
+    canvas.drawCircle(center, 55, rose);
+    canvas.drawCircle(
+      center,
+      57,
+      line..color = SnColors.primary.withValues(alpha: 0.15),
+    );
+    line.color = SnColors.primary.withValues(alpha: 0.36);
+    _drawCherryPair(canvas, Offset(27, 19), line);
+    _drawGrainStalk(canvas, Offset(100, size.height - 17), .67, line);
+    final corner = Offset(size.width - 14, size.height - 15);
+    _drawLeafSprig(
+      canvas,
+      corner,
+      line..color = SnColors.primary.withValues(alpha: 0.16),
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _TodayTablePainter oldDelegate) => false;
+}
+
 class SnTodayJournalArt extends StatelessWidget {
   const SnTodayJournalArt({this.height = 172, super.key});
 
@@ -455,7 +523,11 @@ class _TodayJournalArtPainter extends CustomPainter {
 
     // Open journal card in center-left
     final bookRect = RRect.fromRectAndRadius(
-      Rect.fromCenter(center: Offset(cx - 12 * s, cy), width: 112 * s, height: 84 * s),
+      Rect.fromCenter(
+        center: Offset(cx - 12 * s, cy),
+        width: 112 * s,
+        height: 84 * s,
+      ),
       Radius.circular(12 * s),
     );
     canvas.drawRRect(bookRect, Paint()..color = SnColors.canvas);
@@ -565,7 +637,11 @@ class _ScanRigArtPainter extends CustomPainter {
 
     // Rounded scale platform card
     final platform = RRect.fromRectAndRadius(
-      Rect.fromCenter(center: Offset(cx, cy + 10 * s), width: 136 * s, height: 102 * s),
+      Rect.fromCenter(
+        center: Offset(cx, cy + 10 * s),
+        width: 136 * s,
+        height: 102 * s,
+      ),
       Radius.circular(20 * s),
     );
     canvas.drawRRect(platform, Paint()..color = SnColors.canvas);
@@ -607,7 +683,11 @@ class _ScanRigArtPainter extends CustomPainter {
 
     // Overhead camera badge above platform
     final camRect = RRect.fromRectAndRadius(
-      Rect.fromCenter(center: Offset(cx, cy - 56 * s), width: 34 * s, height: 22 * s),
+      Rect.fromCenter(
+        center: Offset(cx, cy - 56 * s),
+        width: 34 * s,
+        height: 22 * s,
+      ),
       Radius.circular(6 * s),
     );
     canvas.drawRRect(camRect, Paint()..color = SnColors.canvas);
@@ -675,7 +755,11 @@ class _ProfileSystemArtPainter extends CustomPainter {
 
     // Connecting arc
     canvas.drawArc(
-      Rect.fromCenter(center: Offset(cx, cy + 16 * s), width: 156 * s, height: 64 * s),
+      Rect.fromCenter(
+        center: Offset(cx, cy + 16 * s),
+        width: 156 * s,
+        height: 64 * s,
+      ),
       math.pi,
       math.pi,
       false,
@@ -687,7 +771,11 @@ class _ProfileSystemArtPainter extends CustomPainter {
 
     // Phone node (left)
     final phone = RRect.fromRectAndRadius(
-      Rect.fromCenter(center: Offset(cx - 78 * s, cy + 12 * s), width: 28 * s, height: 44 * s),
+      Rect.fromCenter(
+        center: Offset(cx - 78 * s, cy + 12 * s),
+        width: 28 * s,
+        height: 44 * s,
+      ),
       Radius.circular(6 * s),
     );
     canvas.drawRRect(phone, Paint()..color = SnColors.canvas);
@@ -695,13 +783,25 @@ class _ProfileSystemArtPainter extends CustomPainter {
     canvas.drawCircle(Offset(cx - 78 * s, cy + 26 * s), 2.5 * s, crimsonStroke);
 
     // Local service hub (center)
-    canvas.drawCircle(Offset(cx, cy - 16 * s), 24 * s, Paint()..color = SnColors.canvas);
+    canvas.drawCircle(
+      Offset(cx, cy - 16 * s),
+      24 * s,
+      Paint()..color = SnColors.canvas,
+    );
     canvas.drawCircle(Offset(cx, cy - 16 * s), 24 * s, crimsonStroke);
-    canvas.drawCircle(Offset(cx, cy - 16 * s), 7 * s, Paint()..color = SnColors.primary);
+    canvas.drawCircle(
+      Offset(cx, cy - 16 * s),
+      7 * s,
+      Paint()..color = SnColors.primary,
+    );
 
     // Scale + plate node (right)
     final scaleBase = RRect.fromRectAndRadius(
-      Rect.fromCenter(center: Offset(cx + 78 * s, cy + 16 * s), width: 42 * s, height: 32 * s),
+      Rect.fromCenter(
+        center: Offset(cx + 78 * s, cy + 16 * s),
+        width: 42 * s,
+        height: 32 * s,
+      ),
       Radius.circular(8 * s),
     );
     canvas.drawRRect(scaleBase, Paint()..color = SnColors.canvas);

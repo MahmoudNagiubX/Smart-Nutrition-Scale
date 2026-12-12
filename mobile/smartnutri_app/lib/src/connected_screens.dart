@@ -734,6 +734,8 @@ class _ConnectedSmartNutriShellState extends State<ConnectedSmartNutriShell> {
         reloadKey: _reloadKey,
         onOpenScan: () => _selectTab(1),
         onOpenTrends: _openTrends,
+        displayName: widget.user.displayName,
+        onOpenDiary: () => _selectTab(2),
       ),
       ConnectedScanScreen(
         api: widget.api,
@@ -824,6 +826,8 @@ class ConnectedTodayScreen extends StatelessWidget {
     required this.reloadKey,
     required this.onOpenScan,
     required this.onOpenTrends,
+    this.displayName,
+    this.onOpenDiary,
     super.key,
   });
 
@@ -831,6 +835,8 @@ class ConnectedTodayScreen extends StatelessWidget {
   final int reloadKey;
   final VoidCallback onOpenScan;
   final VoidCallback onOpenTrends;
+  final String? displayName;
+  final VoidCallback? onOpenDiary;
 
   @override
   Widget build(BuildContext context) {
@@ -852,7 +858,9 @@ class ConnectedTodayScreen extends StatelessWidget {
                 children: [
                   Expanded(
                     child: Text(
-                      'Today',
+                      displayName?.trim().isNotEmpty == true
+                          ? 'Hi, ${displayName!.trim().split(RegExp(r"\s+")).first}'
+                          : 'Today',
                       key: const ValueKey('connected-today-heading'),
                       style: Theme.of(context).textTheme.displaySmall,
                     ),
@@ -864,6 +872,10 @@ class ConnectedTodayScreen extends StatelessWidget {
                     label: const Text('This week'),
                   ),
                 ],
+              ),
+              Text(
+                'Your nutrition today',
+                style: Theme.of(context).textTheme.bodyMedium,
               ),
               const SizedBox(height: SnSpace.md),
               _ReloadFutureBuilder<(DailySummary, GoalSettings)>(
@@ -895,80 +907,106 @@ class ConnectedTodayScreen extends StatelessWidget {
                         child: SnCard(
                           color: SnColors.warm,
                           radius: SnRadius.hero,
-                          padding: const EdgeInsets.all(SnSpace.lg),
-                          child: Row(
-                            children: [
-                              SnPlateRing(
-                                progress: progress,
-                                hasTarget: hasEnergyTarget,
-                                size: 96,
-                                center: canShowProgress
-                                    ? Column(
-                                        mainAxisSize: MainAxisSize.min,
-                                        children: [
-                                          Text(
-                                            '${(energy / target * 100).round()}%',
-                                            style: Theme.of(context)
-                                                .textTheme
-                                                .titleMedium
-                                                ?.copyWith(
-                                                  fontFeatures: SnText.tabular,
-                                                  fontWeight: FontWeight.w800,
-                                                ),
-                                          ),
-                                          const Text(
-                                            'of goal',
-                                            style: TextStyle(
-                                              color: SnColors.muted,
-                                              fontSize: 10,
-                                              fontWeight: FontWeight.w600,
+                          padding: EdgeInsets.zero,
+                          child: ClipRRect(
+                            borderRadius: BorderRadius.circular(SnRadius.hero),
+                            child: Stack(
+                              children: [
+                                const Positioned.fill(child: SnTodayTableArt()),
+                                Padding(
+                                  padding: const EdgeInsets.all(SnSpace.lg),
+                                  child: Row(
+                                    children: [
+                                      SnPlateRing(
+                                        progress: progress,
+                                        hasTarget: hasEnergyTarget,
+                                        size: 96,
+                                        center: canShowProgress
+                                            ? Column(
+                                                mainAxisSize: MainAxisSize.min,
+                                                children: [
+                                                  Text(
+                                                    '${(energy / target * 100).round()}%',
+                                                    style: Theme.of(context)
+                                                        .textTheme
+                                                        .titleMedium
+                                                        ?.copyWith(
+                                                          fontFeatures:
+                                                              SnText.tabular,
+                                                          fontWeight:
+                                                              FontWeight.w800,
+                                                        ),
+                                                  ),
+                                                  const Text(
+                                                    'of goal',
+                                                    style: TextStyle(
+                                                      color: SnColors.muted,
+                                                      fontSize: 10,
+                                                      fontWeight:
+                                                          FontWeight.w600,
+                                                    ),
+                                                  ),
+                                                ],
+                                              )
+                                            : null,
+                                      ),
+                                      const SizedBox(width: SnSpace.lg),
+                                      Expanded(
+                                        child: Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          children: [
+                                            const _DataLabel(
+                                              label: 'Energy today',
                                             ),
-                                          ),
-                                        ],
-                                      )
-                                    : null,
-                              ),
-                              const SizedBox(width: SnSpace.lg),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    const _DataLabel(label: 'Energy today'),
-                                    const SizedBox(height: SnSpace.xs),
-                                    Text(
-                                      nutritionReady && energy != null
-                                          ? '${_displayNumber(energy)} kcal'
-                                          : '—',
-                                      style: SnText.metric(context),
-                                    ),
-                                    const SizedBox(height: SnSpace.xs),
-                                    Text(
-                                      target == null
-                                          ? 'No target set'
-                                          : 'Target: ${_displayNumber(target)} kcal',
-                                      style: Theme.of(context)
-                                          .textTheme
-                                          .bodyMedium,
-                                    ),
-                                    if (daily.mealCount > 0) ...[
-                                      const SizedBox(height: SnSpace.xs),
-                                      Text(
-                                        !daily.nutritionComplete
-                                            ? 'A complete energy total is unavailable.'
-                                            : energy == null
-                                            ? 'Energy is unavailable for today.'
-                                            : target == null || target <= 0
-                                            ? 'Set a positive target to see progress.'
-                                            : _energyRemaining(energy, target),
-                                        style: Theme.of(context)
-                                            .textTheme
-                                            .bodySmall,
+                                            const SizedBox(height: SnSpace.xs),
+                                            Text(
+                                              nutritionReady && energy != null
+                                                  ? '${_displayNumber(energy)} kcal'
+                                                  : '—',
+                                              style: SnText.metric(context),
+                                            ),
+                                            const SizedBox(height: SnSpace.xs),
+                                            Text(
+                                              target == null
+                                                  ? 'No target set'
+                                                  : 'Target: ${_displayNumber(target)} kcal',
+                                              style: Theme.of(context)
+                                                  .textTheme
+                                                  .bodyMedium,
+                                            ),
+                                            if (daily.mealCount > 0 &&
+                                                (!daily.nutritionComplete ||
+                                                    energy == null ||
+                                                    hasEnergyTarget)) ...[
+                                              const SizedBox(
+                                                height: SnSpace.xs,
+                                              ),
+                                              Text(
+                                                !daily.nutritionComplete
+                                                    ? 'A complete energy total is unavailable.'
+                                                    : energy == null
+                                                    ? 'Energy is unavailable for today.'
+                                                    : target == null ||
+                                                          target <= 0
+                                                    ? 'Set a positive target to see progress.'
+                                                    : _energyRemaining(
+                                                        energy,
+                                                        target,
+                                                      ),
+                                                style: Theme.of(context)
+                                                    .textTheme
+                                                    .bodySmall,
+                                              ),
+                                            ],
+                                          ],
+                                        ),
                                       ),
                                     ],
-                                  ],
+                                  ),
                                 ),
-                              ),
-                            ],
+                              ],
+                            ),
                           ),
                         ),
                       ),
@@ -1003,7 +1041,7 @@ class ConnectedTodayScreen extends StatelessWidget {
                             padding: const EdgeInsets.all(SnSpace.lg),
                             child: Column(
                               children: [
-                                const SnTodayJournalArt(height: 72),
+                                const SnTodayJournalArt(height: 104),
                                 const SizedBox(height: SnSpace.sm),
                                 Text(
                                   'No meals today',
@@ -1029,6 +1067,55 @@ class ConnectedTodayScreen extends StatelessWidget {
                           label: const Text('Open Scan'),
                         ),
                       ),
+                      if (daily.mealCount > 0 && onOpenDiary != null)
+                        _ReloadFutureBuilder<List<SavedMeal>>(
+                          load: () => api.history(limit: 1),
+                          reloadKey: reloadKey,
+                          builder: (context, history, _) {
+                            final meals = history.data;
+                            if (meals == null || meals.isEmpty)
+                              return const SizedBox.shrink();
+                            final meal = meals.first;
+                            return Padding(
+                              padding: const EdgeInsets.only(top: SnSpace.md),
+                              child: SnCard(
+                                padding: EdgeInsets.zero,
+                                child: Material(
+                                  color: Colors.transparent,
+                                  borderRadius: BorderRadius.circular(20),
+                                  clipBehavior: Clip.antiAlias,
+                                  child: ListTile(
+                                    leading: SnFoodPlate(
+                                      size: 52,
+                                      ingredients: {
+                                        for (final entry
+                                            in meal.ingredients.entries)
+                                          entry.key: entry.value.massG,
+                                      },
+                                    ),
+                                    title: const Text('Latest meal'),
+                                    subtitle: Text(
+                                      meal.ingredients.keys
+                                          .map(
+                                            (id) =>
+                                                foodIllustrationFor(id)
+                                                    ?.displayName ??
+                                                foodDisplayName(id),
+                                          )
+                                          .join(' \u00B7 '),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                    trailing: const Icon(
+                                      Icons.chevron_right_rounded,
+                                    ),
+                                    onTap: onOpenDiary,
+                                  ),
+                                ),
+                              ),
+                            );
+                          },
+                        ),
                     ],
                   );
                 },
