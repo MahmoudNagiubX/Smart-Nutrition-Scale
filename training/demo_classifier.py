@@ -211,6 +211,7 @@ def run(weights, destination, cap, detector_predictions=None, existing_head=None
                               "f1": 2*p*r/(p+r) if p+r else 0})
         report[name].update(top1_accuracy=float((predicted == truth).float().mean()),
                             micro_precision=float((predicted[accepted] == truth[accepted]).float().mean()) if accepted.any() else None,
+                            accepted_correct_fraction=float(((predicted == truth) & accepted).float().mean()),
                             confusion_matrix=matrix, per_class=per_class)
         for metric in ("precision", "recall", "f1"):
             report[name][f"macro_{metric}"] = sum(row[metric] for row in per_class) / len(per_class)
