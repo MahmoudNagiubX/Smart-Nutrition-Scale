@@ -36,7 +36,9 @@ def workflow(backup, output, dataset, completed_pilot=None):
     refinement = Path("runs/food-detection/myfoodrepo-v24-refinement/weights/best.pt")
     evaluate(baseline, "a-baseline-one", "one")
     evaluate(baseline, "a-baseline-many", "many")
-    for mode in ("many", "one"):
+    # The stopped broad refinement never matched the original checkpoint.
+    # Keep that comparison optional when a completed specialist is available.
+    for mode in (() if completed_pilot else ("many", "one")):
         try:
             evaluate(refinement, f"a-refinement-{mode}", mode)
         except subprocess.CalledProcessError as error:
@@ -64,6 +66,12 @@ def workflow(backup, output, dataset, completed_pilot=None):
         for mode in ("one", "many"):
             evaluate(completed_pilot / "weights" / "best.pt", f"b-{mode}", mode,
                      taxonomy=dataset / "taxonomy.json")
+        pilot_winner = read(max(candidates[start:], key=candidate_key)[1])
+        try:
+            evaluate(completed_pilot / "weights" / "best.pt", "b-best-768",
+                     pilot_winner["mode"], 768, taxonomy=dataset / "taxonomy.json")
+        except subprocess.CalledProcessError as error:
+            print(f"768-pixel specialist comparison failed ({error.returncode})", flush=True)
         pilot_status = "completed dedicated five-epoch run"
         pilot_best = max(candidates[start:], key=candidate_key)[0]["micro"]
         baseline = before_pilot["micro"]
