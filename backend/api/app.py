@@ -63,6 +63,7 @@ from backend.meals.contracts import (
     SourceMode,
 )
 from backend.meals.service import MealService
+from backend.nutrition.demo_catalog import reference_foods
 from computer_vision.acquisition.contracts import ObservationValidationError, parse_weight_json
 from computer_vision.acquisition.contracts import WeightObservation
 from computer_vision.detection.contracts import Detection
@@ -243,6 +244,7 @@ def create_app(
         clock=auth_clock,
     )
     meals = MealService(path, source_mode=source_mode)
+    demo_references = reference_foods() if source_mode == "production" else {}
     goals = GoalService(path, source_mode=source_mode)
     limiter = login_throttle or LoginThrottle()
 
@@ -463,7 +465,16 @@ def create_app(
         limit: Annotated[int, Query(ge=1, le=100)] = 50,
     ) -> list[dict[str, object]]:
         del user
-        return jsonable_encoder(_to_payload(meals.catalog(query=query, limit=limit)))
+        rows = meals.catalog(query=query, limit=limit)
+        result = []
+        for row in rows:
+            reference = demo_references.get(row["food_id"])
+            if reference and row["source_record_id"] == reference["source_record_id"]:
+                row = dict(row, display_name=reference["english"], display_name_ar=reference["arabic"],
+                           reference_preparation=reference["reference_preparation"],
+                           reference_url=reference["source_url"])
+            result.append(row)
+        return jsonable_encoder(_to_payload(result))
 
     @app.post(f"{_API_PREFIX}/sessions", response_model=SnapshotOut, tags=["sessions"])
     def start_session(body: SessionStartInput, user: Principal) -> SnapshotOut:

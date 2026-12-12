@@ -8,6 +8,11 @@ from backend.meals.contracts import NutritionRecord
 from backend.meals.service import MealService
 
 
+def reference_foods() -> dict[str, dict]:
+    reference = json.loads(Path(__file__).with_suffix(".json").read_text(encoding="utf-8"))
+    return {row["food_id"]: row for row in reference["foods"]}
+
+
 def install(database: Path, taxonomy_path: Path, reviewer: str) -> None:
     reference = json.loads(Path(__file__).with_suffix(".json").read_text(encoding="utf-8"))
     taxonomy = json.loads(taxonomy_path.read_text(encoding="utf-8"))

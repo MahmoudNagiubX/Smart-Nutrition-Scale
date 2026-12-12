@@ -59,7 +59,10 @@ def check(profile, output):
     catalog_db = output.with_name("demo-nutrition.sqlite3")
     install(catalog_db, DATA / "taxonomy.json", "smartnutri-demo-catalog-review")
     service = MealService(catalog_db, source_mode="production")
-    catalog = {item["food_id"]: item for item in service.catalog()}
+    try:
+        catalog = {item["food_id"]: item for item in service.catalog()}
+    finally:
+        service.close()
     expected_ids = {detector.class_map[index] for index in detector.allowed_class_ids}
     if not expected_ids.issubset(catalog):
         raise ValueError("Some selected food IDs have no nutrition reference")
