@@ -570,6 +570,7 @@ def create_app(
             idempotency_key=body.idempotency_key,
             expected_revision=body.expected_revision,
             resolved_at=body.resolved_at,
+            assigned_mass_g=body.assigned_mass_g,
         )
         return SnapshotOut.model_validate(_to_payload(result))
 

@@ -353,6 +353,57 @@ def test_authenticated_fixture_meal_slice_history_goals_and_user_isolation(api):
     assert client.get("/api/v1/diary", headers=_auth(token)).json() == []
 
 
+def test_api_partial_event_resolution_keeps_the_remaining_signed_mass(api):
+    app, client = api
+    token = _account(client)
+    _register_food(app)
+    _start_and_tare(client, token)
+
+    observation = _observation_body()
+    observation.update(
+        event_id="ambiguous-food-addition",
+        idempotency_key="ambiguous-food-addition",
+        after_frames=[_frame(3, 4.5), _frame(4, 4.7)],
+    )
+    pending = client.post(
+        "/api/v1/sessions/session-1/observations",
+        headers=_auth(token),
+        json=observation,
+    )
+    assert pending.status_code == 200
+    assert pending.json()["status"] == "review_required"
+    assert pending.json()["unresolved_mass_g"] == 100.0
+
+    first_resolution = client.post(
+        "/api/v1/sessions/session-1/events/ambiguous-food-addition/resolution",
+        headers=_auth(token),
+        json={
+            "food_id": "apple",
+            "resolution_id": "resolution-apple-35",
+            "idempotency_key": "resolution-apple-35",
+            "expected_revision": pending.json()["revision"],
+            "resolved_at": (BASE + timedelta(minutes=1)).isoformat().replace("+00:00", "Z"),
+            "assigned_mass_g": 35,
+        },
+    )
+    assert first_resolution.status_code == 200, first_resolution.text
+    assert first_resolution.json()["status"] == "review_required"
+    assert first_resolution.json()["net_mass_g"] == 100.0
+    assert first_resolution.json()["unresolved_mass_g"] == 65.0
+    assert first_resolution.json()["attributed_mass_g"] == {"apple": 35.0}
+
+    events = client.get(
+        "/api/v1/sessions/session-1/events?after_revision=0",
+        headers=_auth(token),
+    )
+    assert events.status_code == 200
+    event_by_id = {event["event_id"]: event for event in events.json()}
+    assert event_by_id["ambiguous-food-addition"]["status"] == "unresolved"
+    assert event_by_id["ambiguous-food-addition"]["delta_mass_g"] == 65.0
+    assert event_by_id["resolution-apple-35"]["delta_mass_g"] == 35.0
+    assert event_by_id["resolution-apple-35"]["resolves_event_id"] == "ambiguous-food-addition"
+
+
 def test_websocket_auth_event_order_and_reconnect_snapshot(api):
     app, client = api
     token = _account(client)

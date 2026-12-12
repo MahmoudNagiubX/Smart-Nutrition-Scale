@@ -644,6 +644,7 @@ class EventResolutionCommand {
     required this.idempotencyKey,
     required this.expectedRevision,
     required this.resolvedAt,
+    this.assignedMassG,
   });
 
   final String foodId;
@@ -651,6 +652,7 @@ class EventResolutionCommand {
   final String idempotencyKey;
   final int expectedRevision;
   final DateTime resolvedAt;
+  final double? assignedMassG;
 
   JsonMap toJson() => {
     'food_id': foodId,
@@ -658,6 +660,7 @@ class EventResolutionCommand {
     'idempotency_key': idempotencyKey,
     'expected_revision': expectedRevision,
     'resolved_at': resolvedAt.toUtc().toIso8601String(),
+    if (assignedMassG != null) 'assigned_mass_g': assignedMassG,
   };
 }
 

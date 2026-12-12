@@ -1951,7 +1951,10 @@ class _ConnectedScanScreenState extends State<ConnectedScanScreen>
       return;
     }
     final event = update.event;
-    if (event == null || update.revision <= _lastRevision) return;
+    if (event == null || update.revision < _lastRevision) return;
+    final previousEvent = _liveEvents[event.eventId];
+    if (previousEvent != null && previousEvent.revision >= update.revision)
+      return;
     setState(() {
       _lastRevision = update.revision;
       _liveEvents[event.eventId] = event;
@@ -2084,7 +2087,7 @@ class _ConnectedScanScreenState extends State<ConnectedScanScreen>
         pending = null;
       }
       if (pending == null) {
-        final selectedFood = await showDialog<FoodCatalogItem>(
+        final selection = await showDialog<_FoodResolutionSelection>(
           context: context,
           builder: (context) => _FoodCatalogPicker(
             api: widget.api,
@@ -2092,16 +2095,17 @@ class _ConnectedScanScreenState extends State<ConnectedScanScreen>
             attributedMassG: session.attributedMassG,
           ),
         );
-        if (!mounted || selectedFood == null) return;
+        if (!mounted || selection == null) return;
         final suffix =
             '${DateTime.now().microsecondsSinceEpoch}-${Random.secure().nextInt(1 << 20)}';
         pending = _PendingEventResolution(
           command: EventResolutionCommand(
-            foodId: selectedFood.foodId,
+            foodId: selection.food.foodId,
             resolutionId: 'resolve-$suffix',
             idempotencyKey: 'resolve-key-$suffix',
             expectedRevision: session.revision,
             resolvedAt: DateTime.now().toUtc(),
+            assignedMassG: selection.assignedMassG,
           ),
         );
         _pendingResolutions[event.eventId] = pending;
@@ -2788,6 +2792,16 @@ class _PendingEventResolution {
   final EventResolutionCommand command;
 }
 
+class _FoodResolutionSelection {
+  const _FoodResolutionSelection({
+    required this.food,
+    required this.assignedMassG,
+  });
+
+  final FoodCatalogItem food;
+  final double assignedMassG;
+}
+
 class _FoodCatalogPicker extends StatefulWidget {
   const _FoodCatalogPicker({
     required this.api,
@@ -2805,21 +2819,58 @@ class _FoodCatalogPicker extends StatefulWidget {
 
 class _FoodCatalogPickerState extends State<_FoodCatalogPicker> {
   final TextEditingController _queryController = TextEditingController();
+  late final TextEditingController _assignedMassController;
   List<FoodCatalogItem> _foods = const [];
   bool _loading = true;
   String? _error;
   int _requestGeneration = 0;
+  double? _assignedMassG;
+  FoodCatalogItem? _selectedFood;
+
+  double get _maximumMassG => widget.deltaMassG.abs();
 
   @override
   void initState() {
     super.initState();
+    _assignedMassG = _maximumMassG;
+    _assignedMassController = TextEditingController(
+      text: _massText(_maximumMassG),
+    );
     unawaited(_search());
   }
 
   @override
   void dispose() {
     _queryController.dispose();
+    _assignedMassController.dispose();
     super.dispose();
+  }
+
+  String _massText(double grams) => grams == 0
+      ? '0'
+      : grams.toStringAsFixed(3).replaceFirst(RegExp(r'\.?0+$'), '');
+
+  void _onAssignedMassChanged(String text) {
+    final parsed = double.tryParse(text.trim());
+    final valid =
+        parsed != null &&
+        parsed.isFinite &&
+        parsed >= 0.001 &&
+        parsed <= _maximumMassG;
+    setState(() => _assignedMassG = valid ? parsed : null);
+  }
+
+  void _adjustAssignedMass(double amountG) {
+    final current = _assignedMassG;
+    if (current == null) return;
+    final updated = (current + amountG).clamp(0.001, _maximumMassG).toDouble();
+    if ((updated - current).abs() < 0.0005) return;
+    final text = _massText(updated);
+    _assignedMassController.value = TextEditingValue(
+      text: text,
+      selection: TextSelection.collapsed(offset: text.length),
+    );
+    setState(() => _assignedMassG = updated);
   }
 
   Future<void> _search() async {
@@ -2853,98 +2904,189 @@ class _FoodCatalogPickerState extends State<_FoodCatalogPicker> {
     }
   }
 
-  bool _wouldGoNegative(FoodCatalogItem food) =>
-      widget.deltaMassG + (widget.attributedMassG[food.foodId] ?? 0) < -0.0005;
+  bool _wouldGoNegative(FoodCatalogItem food) {
+    final amount = _assignedMassG;
+    if (widget.deltaMassG >= 0 || amount == null) return false;
+    return (widget.attributedMassG[food.foodId] ?? 0) - amount < -0.0005;
+  }
+
+  void _confirmSelection() {
+    final food = _selectedFood;
+    final amount = _assignedMassG;
+    if (food == null || amount == null || _wouldGoNegative(food)) return;
+    Navigator.of(context).pop(
+      _FoodResolutionSelection(
+        food: food,
+        assignedMassG: widget.deltaMassG < 0 ? -amount : amount,
+      ),
+    );
+  }
 
   @override
-  Widget build(BuildContext context) => AlertDialog(
-    title: const Text('Review measured change'),
-    content: SizedBox(
-      width: 480,
-      height: 420,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            'Assign the full ${widget.deltaMassG > 0 ? '+' : ''}${_displayNumber(widget.deltaMassG)} g measured change to one verified food. The measured mass will not be changed.',
-            style: Theme.of(context).textTheme.bodyMedium,
-          ),
-          const SizedBox(height: 12),
-          TextField(
-            controller: _queryController,
-            textInputAction: TextInputAction.search,
-            onSubmitted: (_) => _search(),
-            decoration: InputDecoration(
-              labelText: 'Search verified food IDs',
-              suffixIcon: IconButton(
-                tooltip: 'Search catalog',
-                onPressed: _loading ? null : _search,
-                icon: const Icon(Icons.search),
-              ),
+  Widget build(BuildContext context) {
+    final contentHeight = min(
+      420.0,
+      MediaQuery.sizeOf(context).height * 0.72,
+    ).toDouble();
+    return AlertDialog(
+      title: const Text('Review measured change'),
+      content: SizedBox(
+        width: 480,
+        height: contentHeight,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              _assignedMassG == null
+                  ? 'Measured change: ${widget.deltaMassG > 0 ? '+' : ''}${_displayNumber(widget.deltaMassG)} g.'
+                  : 'Measured ${widget.deltaMassG > 0 ? '+' : ''}${_displayNumber(widget.deltaMassG)} g · ${_displayNumber(widget.deltaMassG - (widget.deltaMassG < 0 ? -_assignedMassG! : _assignedMassG!))} g unassigned',
+              key: const ValueKey('review-mass-remainder'),
+              style: Theme.of(context).textTheme.bodySmall,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
             ),
-          ),
-          const SizedBox(height: 8),
-          if (_error != null)
-            Expanded(
-              child: Center(child: Text(_error!, textAlign: TextAlign.center)),
-            )
-          else if (_loading)
-            const Expanded(child: Center(child: CircularProgressIndicator()))
-          else if (_foods.isEmpty)
-            const Expanded(
-              child: Center(
-                child: Text('No verified catalog foods match this search.'),
-              ),
-            )
-          else
-            Expanded(
-              child: ListView.separated(
-                itemCount: _foods.length,
-                separatorBuilder: (_, _) => const Divider(height: 1),
-                itemBuilder: (context, index) {
-                  final food = _foods[index];
-                  final insufficientMass = _wouldGoNegative(food);
-                  final energy = food.energyKcalPer100G;
-                  final provenance = <String>[
-                    food.foodId,
-                    if (food.mappingStatus == 'provisional')
-                      'provisional canonical mapping',
-                    food.source,
-                    food.sourceRecordId ?? 'verified record',
-                    if (food.preparation != null) food.preparation!,
-                    if (food.sourceDescription != null) food.sourceDescription!,
-                    if (food.ediblePortionAssumption != null)
-                      food.ediblePortionAssumption!,
-                    energy == null
-                        ? 'energy unavailable'
-                        : '${_displayNumber(energy)} kcal / 100 g',
-                  ].join(' · ');
-                  return ListTile(
-                    key: ValueKey('catalog-food-${food.foodId}'),
-                    enabled: !insufficientMass,
-                    leading: SnFoodVector(foodId: food.foodId, size: 38),
-                    title: Text(foodDisplayName(food.foodId)),
-                    subtitle: Text(
-                      '$provenance${insufficientMass ? '\nAttributed mass is insufficient for this removal.' : ''}',
+            const SizedBox(height: 4),
+            Row(
+              children: [
+                IconButton(
+                  key: const ValueKey('review-mass-decrease'),
+                  tooltip: 'Assign 1 g less',
+                  onPressed: _assignedMassG == null || _assignedMassG! <= 0.001
+                      ? null
+                      : () => _adjustAssignedMass(-1),
+                  icon: const Icon(Icons.remove_rounded),
+                ),
+                Expanded(
+                  child: TextField(
+                    key: const ValueKey('review-assigned-mass'),
+                    controller: _assignedMassController,
+                    keyboardType: const TextInputType.numberWithOptions(
+                      decimal: true,
                     ),
-                    isThreeLine: insufficientMass || food.preparation != null,
-                    onTap: insufficientMass
-                        ? null
-                        : () => Navigator.of(context).pop(food),
-                  );
-                },
+                    inputFormatters: [
+                      FilteringTextInputFormatter.allow(RegExp(r'[0-9.]')),
+                    ],
+                    onChanged: _onAssignedMassChanged,
+                    decoration: InputDecoration(
+                      labelText: 'Mass to assign',
+                      suffixText: 'g',
+                      errorText: _assignedMassG == null
+                          ? 'Enter 0.001–${_displayNumber(_maximumMassG)} g'
+                          : null,
+                    ),
+                  ),
+                ),
+                IconButton(
+                  key: const ValueKey('review-mass-increase'),
+                  tooltip: 'Assign 1 g more',
+                  onPressed:
+                      _assignedMassG == null ||
+                          _assignedMassG! >= _maximumMassG - 0.0005
+                      ? null
+                      : () => _adjustAssignedMass(1),
+                  icon: const Icon(Icons.add_rounded),
+                ),
+              ],
+            ),
+            const SizedBox(height: 4),
+            TextField(
+              controller: _queryController,
+              textInputAction: TextInputAction.search,
+              onSubmitted: (_) => _search(),
+              decoration: InputDecoration(
+                labelText: 'Search verified food IDs',
+                suffixIcon: IconButton(
+                  tooltip: 'Search catalog',
+                  onPressed: _loading ? null : _search,
+                  icon: const Icon(Icons.search),
+                ),
               ),
             ),
-        ],
+            const SizedBox(height: 8),
+            if (_error != null)
+              Expanded(
+                child: Center(
+                  child: Text(_error!, textAlign: TextAlign.center),
+                ),
+              )
+            else if (_loading)
+              const Expanded(child: Center(child: CircularProgressIndicator()))
+            else if (_foods.isEmpty)
+              const Expanded(
+                child: Center(
+                  child: Text('No verified catalog foods match this search.'),
+                ),
+              )
+            else
+              Expanded(
+                child: ListView.separated(
+                  itemCount: _foods.length,
+                  separatorBuilder: (_, _) => const Divider(height: 1),
+                  itemBuilder: (context, index) {
+                    final food = _foods[index];
+                    final insufficientMass = _wouldGoNegative(food);
+                    final energy = food.energyKcalPer100G;
+                    final provenance = <String>[
+                      food.foodId,
+                      if (food.mappingStatus == 'provisional')
+                        'provisional canonical mapping',
+                      food.source,
+                      food.sourceRecordId ?? 'verified record',
+                      if (food.preparation != null) food.preparation!,
+                      if (food.sourceDescription != null)
+                        food.sourceDescription!,
+                      if (food.ediblePortionAssumption != null)
+                        food.ediblePortionAssumption!,
+                      energy == null
+                          ? 'energy unavailable'
+                          : '${_displayNumber(energy)} kcal / 100 g',
+                    ].join(' · ');
+                    return ListTile(
+                      key: ValueKey('catalog-food-${food.foodId}'),
+                      enabled: !insufficientMass,
+                      selected: _selectedFood?.foodId == food.foodId,
+                      leading: SnFoodVector(foodId: food.foodId, size: 38),
+                      title: Text(foodDisplayName(food.foodId)),
+                      isThreeLine: false,
+                      dense: true,
+                      visualDensity: VisualDensity.compact,
+                      minVerticalPadding: 4,
+                      subtitle: Text(
+                        '$provenance${insufficientMass ? '\nAttributed mass is insufficient for this removal.' : ''}',
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      trailing: _selectedFood?.foodId == food.foodId
+                          ? const Icon(Icons.check_circle_rounded)
+                          : null,
+                      onTap: insufficientMass
+                          ? null
+                          : () => setState(() => _selectedFood = food),
+                    );
+                  },
+                ),
+              ),
+          ],
+        ),
       ),
-    ),
-    actions: [
-      TextButton(
-        onPressed: () => Navigator.of(context).pop(),
-        child: const Text('Cancel'),
-      ),
-    ],
-  );
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          key: const ValueKey('confirm-food-resolution'),
+          onPressed:
+              _selectedFood == null ||
+                  _assignedMassG == null ||
+                  _wouldGoNegative(_selectedFood!)
+              ? null
+              : _confirmSelection,
+          child: const Text('Assign change'),
+        ),
+      ],
+    );
+  }
 }
 
 class ConnectedDiaryScreen extends StatelessWidget {
@@ -3296,6 +3438,20 @@ class _SavedMealDetailScreenState extends State<_SavedMealDetailScreen> {
       _error = null;
       _pendingEdit = null;
     });
+  }
+
+  void _adjustIngredientMass(String foodId, double adjustmentG) {
+    if (_busy) return;
+    final controller = _massControllers[foodId];
+    final current = double.tryParse(controller?.text.trim() ?? '');
+    if (controller == null || current == null || !current.isFinite) return;
+    final updated = (current + adjustmentG).clamp(0.0, _meal.netMassG);
+    if ((updated - current).abs() < 0.0005) return;
+    final text = _gramsInput(updated);
+    controller.value = TextEditingValue(
+      text: text,
+      selection: TextSelection.collapsed(offset: text.length),
+    );
   }
 
   Future<void> _saveEdit() async {
@@ -3736,20 +3892,44 @@ class _SavedMealDetailScreenState extends State<_SavedMealDetailScreen> {
             ),
             const SizedBox(height: 9),
             if (_editing)
-              TextField(
-                key: ValueKey('meal-edit-amount-${ingredient.foodId}'),
-                controller: _massControllers[ingredient.foodId],
-                enabled: !_busy,
-                keyboardType: const TextInputType.numberWithOptions(
-                  decimal: true,
-                ),
-                inputFormatters: [
-                  FilteringTextInputFormatter.allow(RegExp(r'[0-9.]')),
+              Row(
+                children: [
+                  IconButton.filledTonal(
+                    key: ValueKey('meal-edit-decrease-${ingredient.foodId}'),
+                    tooltip: 'Decrease ${_foodLabel(ingredient.foodId)} by 1 g',
+                    onPressed: _busy
+                        ? null
+                        : () => _adjustIngredientMass(ingredient.foodId, -1),
+                    icon: const Icon(Icons.remove_rounded),
+                  ),
+                  const SizedBox(width: 4),
+                  Expanded(
+                    child: TextField(
+                      key: ValueKey('meal-edit-amount-${ingredient.foodId}'),
+                      controller: _massControllers[ingredient.foodId],
+                      enabled: !_busy,
+                      keyboardType: const TextInputType.numberWithOptions(
+                        decimal: true,
+                      ),
+                      inputFormatters: [
+                        FilteringTextInputFormatter.allow(RegExp(r'[0-9.]')),
+                      ],
+                      decoration: const InputDecoration(
+                        labelText: 'Attributed grams',
+                        suffixText: 'g',
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 4),
+                  IconButton.filledTonal(
+                    key: ValueKey('meal-edit-increase-${ingredient.foodId}'),
+                    tooltip: 'Increase ${_foodLabel(ingredient.foodId)} by 1 g',
+                    onPressed: _busy
+                        ? null
+                        : () => _adjustIngredientMass(ingredient.foodId, 1),
+                    icon: const Icon(Icons.add_rounded),
+                  ),
                 ],
-                decoration: InputDecoration(
-                  labelText: 'Attributed grams',
-                  suffixText: 'g',
-                ),
               )
             else
               Text(

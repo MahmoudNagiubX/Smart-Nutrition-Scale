@@ -425,11 +425,12 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('Review measured change'), findsOneWidget);
-    expect(
-      find.textContaining('Assign the full +20 g measured change'),
-      findsOneWidget,
-    );
-    await tester.tap(find.byKey(const ValueKey('catalog-food-apple_raw')));
+    expect(find.textContaining('Measured +20 g'), findsOneWidget);
+    final appleFood = find.byKey(const ValueKey('catalog-food-apple_raw'));
+    await tester.ensureVisible(appleFood);
+    await tester.tap(appleFood);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('confirm-food-resolution')));
     await tester.pumpAndSettle();
     expect(api.resolveCommands, hasLength(1));
     expect(find.text('Retry assignment'), findsOneWidget);
@@ -534,11 +535,186 @@ void main() {
           .enabled,
       isTrue,
     );
-    await tester.tap(find.byKey(const ValueKey('catalog-food-banana_raw')));
+    final bananaFood = find.byKey(const ValueKey('catalog-food-banana_raw'));
+    await tester.ensureVisible(bananaFood);
+    await tester.tap(bananaFood);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('confirm-food-resolution')));
     await tester.pumpAndSettle();
     expect(api.resolveCommands.single.foodId, 'banana_raw');
     expect(api.activeSession?.unresolvedMassG, 0);
     expect(api.activeSession?.attributedMassG['banana_raw'], 10);
+
+    await tester.pumpWidget(const SizedBox());
+    await api.sessionUpdates.close();
+  });
+
+  testWidgets('review stepper assigns a signed change across foods', (
+    tester,
+  ) async {
+    final api = _FakeApi()
+      ..activeSession = _liveSession(
+        revision: 8,
+        netMassG: 20,
+        status: 'review_required',
+        unresolvedMassG: 20,
+        attributedMassG: const {},
+      )
+      ..sessionEvents = const [
+        MealEvent(
+          eventId: 'event-split',
+          kind: 'mass_change',
+          status: 'unresolved',
+          foodId: null,
+          deltaMassG: 20,
+          revision: 8,
+        ),
+      ]
+      ..catalogItems = const [
+        FoodCatalogItem(
+          foodId: 'apple_raw',
+          version: 'fdc-1',
+          source: 'USDA_FDC',
+          sourceRecordId: 'apple-record',
+          preparation: 'raw',
+          energyKcalPer100G: 52,
+        ),
+        FoodCatalogItem(
+          foodId: 'banana_raw',
+          version: 'fdc-2',
+          source: 'USDA_FDC',
+          sourceRecordId: 'banana-record',
+          preparation: 'raw',
+          energyKcalPer100G: 89,
+        ),
+      ];
+    await tester.pumpWidget(
+      SmartNutriApp(
+        key: UniqueKey(),
+        api: api,
+        defaultApiEndpoint: 'https://smartnutri.test',
+      ),
+    );
+    await _tapVisible(tester, const ValueKey('welcome-sign-in'));
+    await tester.enterText(
+      find.byKey(const ValueKey('account-email')),
+      'owner@example.com',
+    );
+    await tester.enterText(
+      find.byKey(const ValueKey('account-password')),
+      'correct horse battery staple',
+    );
+    await _tapVisible(tester, const ValueKey('sign-in'));
+    await _tapVisible(tester, const ValueKey('connected-scan-tab'));
+
+    await _tapVisibleAndPump(
+      tester,
+      const ValueKey('review-event-event-split'),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('review-mass-decrease')));
+    await tester.pump();
+    expect(find.textContaining('1 g unassigned'), findsOneWidget);
+    final appleFood = find.byKey(const ValueKey('catalog-food-apple_raw'));
+    await tester.ensureVisible(appleFood);
+    await tester.tap(appleFood);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('confirm-food-resolution')));
+    await tester.pumpAndSettle();
+    expect(api.resolveCommands.single.assignedMassG, 19);
+    expect(api.activeSession!.status, 'review_required');
+    expect(api.activeSession!.unresolvedMassG, 1);
+    expect(api.activeSession!.attributedMassG['apple_raw'], 19);
+
+    await _tapVisibleAndPump(
+      tester,
+      const ValueKey('review-event-event-split'),
+    );
+    await tester.pumpAndSettle();
+    final bananaFood = find.byKey(const ValueKey('catalog-food-banana_raw'));
+    await tester.ensureVisible(bananaFood);
+    await tester.tap(bananaFood);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('confirm-food-resolution')));
+    await tester.pumpAndSettle();
+    expect(api.resolveCommands, hasLength(2));
+    expect(api.resolveCommands.last.assignedMassG, 1);
+    expect(api.resolveCommands.last.expectedRevision, 9);
+    expect(api.activeSession!.status, 'ready');
+    expect(api.activeSession!.unresolvedMassG, 0);
+    expect(api.activeSession!.attributedMassG, {
+      'apple_raw': 19,
+      'banana_raw': 1,
+    });
+
+    await tester.pumpWidget(const SizedBox());
+    await api.sessionUpdates.close();
+  });
+
+  testWidgets('live review accepts distinct events at the same revision', (
+    tester,
+  ) async {
+    final api = _FakeApi()
+      ..activeSession = _liveSession(
+        revision: 8,
+        netMassG: 20,
+        status: 'review_required',
+        unresolvedMassG: 4,
+        attributedMassG: const {'apple_raw': 16},
+      );
+    await tester.pumpWidget(
+      SmartNutriApp(
+        key: UniqueKey(),
+        api: api,
+        defaultApiEndpoint: 'https://smartnutri.test',
+      ),
+    );
+    await _tapVisible(tester, const ValueKey('welcome-sign-in'));
+    await tester.enterText(
+      find.byKey(const ValueKey('account-email')),
+      'owner@example.com',
+    );
+    await tester.enterText(
+      find.byKey(const ValueKey('account-password')),
+      'correct horse battery staple',
+    );
+    await _tapVisible(tester, const ValueKey('sign-in'));
+    await _tapVisible(tester, const ValueKey('connected-scan-tab'));
+
+    api.sessionUpdates.add(
+      const SessionUpdate(
+        type: 'event',
+        revision: 9,
+        event: MealEvent(
+          eventId: 'resolution-event',
+          kind: 'resolution',
+          status: 'committed',
+          foodId: 'apple_raw',
+          deltaMassG: 1,
+          revision: 9,
+        ),
+      ),
+    );
+    api.sessionUpdates.add(
+      const SessionUpdate(
+        type: 'event',
+        revision: 9,
+        event: MealEvent(
+          eventId: 'unresolved-event',
+          kind: 'mass_change',
+          status: 'unresolved',
+          foodId: null,
+          deltaMassG: 3,
+          revision: 9,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey('review-event-unresolved-event')),
+      findsOneWidget,
+    );
+    expect(find.textContaining('Add 3 g'), findsOneWidget);
 
     await tester.pumpWidget(const SizedBox());
     await api.sessionUpdates.close();
@@ -890,6 +1066,68 @@ void main() {
     },
   );
 
+  testWidgets('saved meal portion stepper preserves the measured total', (
+    tester,
+  ) async {
+    final api = _FakeApi()
+      ..diaryMeal = _savedMeal(
+        netMassG: 100,
+        ingredientMasses: const {'apple': 60, 'banana': 40},
+      );
+    await tester.pumpWidget(
+      SmartNutriApp(
+        key: UniqueKey(),
+        api: api,
+        defaultApiEndpoint: 'https://smartnutri.test',
+      ),
+    );
+    await _tapVisible(tester, const ValueKey('welcome-sign-in'));
+    await tester.enterText(
+      find.byKey(const ValueKey('account-email')),
+      'owner@example.com',
+    );
+    await tester.enterText(
+      find.byKey(const ValueKey('account-password')),
+      'correct horse battery staple',
+    );
+    await _tapVisible(tester, const ValueKey('sign-in'));
+    await _tapVisible(tester, const ValueKey('connected-diary-tab'));
+    await _tapVisible(tester, const ValueKey('meal-detail-meal-1'));
+    await _tapVisible(tester, const ValueKey('meal-detail-edit'));
+
+    final decreaseApple = find.byKey(
+      const ValueKey('meal-edit-decrease-apple'),
+    );
+    await tester.scrollUntilVisible(
+      decreaseApple,
+      180,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.tap(decreaseApple);
+    await tester.pump();
+
+    final increaseBanana = find.byKey(
+      const ValueKey('meal-edit-increase-banana'),
+    );
+    await tester.scrollUntilVisible(
+      increaseBanana,
+      180,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.tap(increaseBanana);
+    await tester.pump();
+
+    expect(
+      find.text('Attributed 100 g + unassigned 0 g = measured 100 g.'),
+      findsOneWidget,
+    );
+    await tester.tap(find.byKey(const ValueKey('meal-edit-save')));
+    await tester.pumpAndSettle();
+    expect(api.editCommands, hasLength(1));
+    expect(api.editCommands.single.ingredientsG, {'apple': 59, 'banana': 41});
+    expect(api.diaryMeal!.unresolvedMassG, 0);
+  });
+
   testWidgets(
     'deleting a saved meal requires confirmation and refreshes diary',
     (tester) async {
@@ -1202,24 +1440,33 @@ class _FakeApi extends Fake implements SmartNutriApi {
     }
     final session = activeSession!;
     final event = sessionEvents.singleWhere((item) => item.eventId == eventId);
+    final assignedMassG = values.assignedMassG ?? event.deltaMassG;
+    final remainingMassG = event.deltaMassG - assignedMassG;
+    final updatedUnresolvedMassG = session.unresolvedMassG - assignedMassG;
+    final attributed = Map<String, double>.from(session.attributedMassG);
+    attributed.update(
+      values.foodId,
+      (mass) => mass + assignedMassG,
+      ifAbsent: () => assignedMassG,
+    );
+    attributed.removeWhere((_, mass) => mass.abs() < 0.0005);
     activeSession = MealSessionSnapshot(
       sessionId: session.sessionId,
       userId: session.userId,
       deviceId: session.deviceId,
-      status: 'ready',
+      status:
+          remainingMassG.abs() < 0.0005 && updatedUnresolvedMassG.abs() < 0.0005
+          ? 'ready'
+          : 'review_required',
       revision: session.revision + 1,
       tareAcknowledged: session.tareAcknowledged,
       netMassG: session.netMassG,
-      unresolvedMassG: session.unresolvedMassG - event.deltaMassG,
+      unresolvedMassG: updatedUnresolvedMassG,
       ingredients: session.ingredients,
       nutrientTotals: session.nutrientTotals,
       nutrientCoverageG: session.nutrientCoverageG,
       nutritionComplete: session.nutritionComplete,
-      attributedMassG: {
-        ...session.attributedMassG,
-        values.foodId:
-            (session.attributedMassG[values.foodId] ?? 0) + event.deltaMassG,
-      },
+      attributedMassG: attributed,
     );
     sessionEvents = [
       for (final item in sessionEvents)
@@ -1227,13 +1474,21 @@ class _FakeApi extends Fake implements SmartNutriApi {
           MealEvent(
             eventId: item.eventId,
             kind: item.kind,
-            status: 'committed',
-            foodId: values.foodId,
-            deltaMassG: item.deltaMassG,
+            status: remainingMassG.abs() < 0.0005 ? 'committed' : 'unresolved',
+            foodId: remainingMassG.abs() < 0.0005 ? values.foodId : null,
+            deltaMassG: remainingMassG,
             revision: activeSession!.revision,
           )
         else
           item,
+      MealEvent(
+        eventId: values.resolutionId,
+        kind: 'resolution',
+        status: 'committed',
+        foodId: values.foodId,
+        deltaMassG: assignedMassG,
+        revision: activeSession!.revision,
+      ),
     ];
     return activeSession!;
   }

@@ -7,6 +7,27 @@ import 'package:smartnutri_app/src/api_client.dart';
 import 'package:smartnutri_app/src/api_models.dart';
 
 void main() {
+  test('event resolution serializes signed mass allocation when provided', () {
+    final partial = EventResolutionCommand(
+      foodId: 'banana_raw',
+      resolutionId: 'resolve-1',
+      idempotencyKey: 'resolve-key-1',
+      expectedRevision: 2,
+      resolvedAt: DateTime.utc(2026, 12, 13),
+      assignedMassG: -2.5,
+    );
+    expect(partial.toJson()['assigned_mass_g'], -2.5);
+
+    final full = EventResolutionCommand(
+      foodId: 'banana_raw',
+      resolutionId: 'resolve-2',
+      idempotencyKey: 'resolve-key-2',
+      expectedRevision: 2,
+      resolvedAt: DateTime.utc(2026, 12, 13),
+    );
+    expect(full.toJson().containsKey('assigned_mass_g'), isFalse);
+  });
+
   test('plain HTTP outside explicit loopback is rejected', () async {
     final api = SmartNutriApiClient(tokenVault: _MemoryVault());
     expect(
@@ -16,72 +37,75 @@ void main() {
     api.close();
   });
 
-  test('live empty-plate tare is sent to the authenticated backend route', () async {
-    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
-    Map<String, dynamic>? receivedCommand;
-    String? receivedAuthorization;
-    final serving = server.forEach((request) async {
-      request.response.headers.contentType = ContentType.json;
-      if (request.uri.path == '/api/v1/auth/login') {
-        request.response.write(
-          jsonEncode({
-            'access_token': 'tare-test-token',
-            'token_type': 'bearer',
-            'expires_at': '2026-12-13T22:00:00Z',
-            'user': {'user_id': 'user-1', 'email': 'owner@example.com'},
-          }),
-        );
-      } else if (request.uri.path == '/api/v1/scan/live') {
-        receivedAuthorization =
-            request.headers.value(HttpHeaders.authorizationHeader);
-        receivedCommand = jsonDecode(
-              await utf8.decoder.bind(request).join(),
-            )
-            as Map<String, dynamic>;
-        request.response.write(
-          jsonEncode({
-            'phase': 'connecting',
-            'session': {
-              'session_id': 'session-1',
-              'user_id': 'user-1',
-              'device_id': 'scale-1',
-              'status': 'awaiting_tare',
-              'revision': 1,
-              'tare_acknowledged': false,
-              'net_mass_g': 0.0,
-              'unresolved_mass_g': 0.0,
-              'attributed_mass_g': <String, double>{},
-            },
-          }),
-        );
-      } else {
-        request.response.statusCode = HttpStatus.notFound;
-        request.response.write('{}');
-      }
-      await request.response.close();
-    });
-    final api = SmartNutriApiClient(
-      tokenVault: _MemoryVault(),
-      allowInsecureLoopbackTest: true,
-    );
-    try {
-      await api.configureEndpoint('http://127.0.0.1:${server.port}');
-      await api.login('owner@example.com', 'secret');
-      final result = await api.liveScan('tare_empty', sessionId: 'session-1');
-
-      expect(result.phase, 'connecting');
-      expect(result.session.sessionId, 'session-1');
-      expect(receivedAuthorization, 'Bearer tare-test-token');
-      expect(receivedCommand, {
-        'action': 'tare_empty',
-        'session_id': 'session-1',
+  test(
+    'live empty-plate tare is sent to the authenticated backend route',
+    () async {
+      final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      Map<String, dynamic>? receivedCommand;
+      String? receivedAuthorization;
+      final serving = server.forEach((request) async {
+        request.response.headers.contentType = ContentType.json;
+        if (request.uri.path == '/api/v1/auth/login') {
+          request.response.write(
+            jsonEncode({
+              'access_token': 'tare-test-token',
+              'token_type': 'bearer',
+              'expires_at': '2026-12-13T22:00:00Z',
+              'user': {'user_id': 'user-1', 'email': 'owner@example.com'},
+            }),
+          );
+        } else if (request.uri.path == '/api/v1/scan/live') {
+          receivedAuthorization = request.headers.value(
+            HttpHeaders.authorizationHeader,
+          );
+          receivedCommand = jsonDecode(
+            await utf8.decoder.bind(request).join(),
+          ) as Map<String, dynamic>;
+          request.response.write(
+            jsonEncode({
+              'phase': 'connecting',
+              'session': {
+                'session_id': 'session-1',
+                'user_id': 'user-1',
+                'device_id': 'scale-1',
+                'status': 'awaiting_tare',
+                'revision': 1,
+                'tare_acknowledged': false,
+                'net_mass_g': 0.0,
+                'unresolved_mass_g': 0.0,
+                'attributed_mass_g': <String, double>{},
+              },
+            }),
+          );
+        } else {
+          request.response.statusCode = HttpStatus.notFound;
+          request.response.write('{}');
+        }
+        await request.response.close();
       });
-    } finally {
-      api.close();
-      await server.close(force: true);
-      await serving;
-    }
-  });
+      final api = SmartNutriApiClient(
+        tokenVault: _MemoryVault(),
+        allowInsecureLoopbackTest: true,
+      );
+      try {
+        await api.configureEndpoint('http://127.0.0.1:${server.port}');
+        await api.login('owner@example.com', 'secret');
+        final result = await api.liveScan('tare_empty', sessionId: 'session-1');
+
+        expect(result.phase, 'connecting');
+        expect(result.session.sessionId, 'session-1');
+        expect(receivedAuthorization, 'Bearer tare-test-token');
+        expect(receivedCommand, {
+          'action': 'tare_empty',
+          'session_id': 'session-1',
+        });
+      } finally {
+        api.close();
+        await server.close(force: true);
+        await serving;
+      }
+    },
+  );
 
   test('active session parses ingredient nutrients and completeness', () {
     final snapshot = MealSessionSnapshot.fromJson({

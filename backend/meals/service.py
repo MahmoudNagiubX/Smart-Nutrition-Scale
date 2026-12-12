@@ -602,7 +602,13 @@ class MealService:
                 raise DomainValidationError("mass conservation invariant failed before commit")
             state_changed = event_status != "no_change"
             new_revision = session["revision"] + int(state_changed)
-            new_status = "ready" if new_unresolved == 0 else "review_required"
+            new_status = (
+                "ready"
+                if new_unresolved == 0
+                and event_status != "unresolved"
+                and not self._has_unresolved_events(connection, observation.session_id)
+                else "review_required"
+            )
             if not state_changed:
                 new_status = session["status"]
             if connection.execute(
@@ -757,6 +763,7 @@ class MealService:
         idempotency_key: str,
         expected_revision: int,
         resolved_at: datetime,
+        assigned_mass_g: Decimal | int | float | str | None = None,
     ) -> MealSnapshot:
         user_id = identifier(user_id, "user_id")
         session_id = identifier(session_id, "session_id")
@@ -766,6 +773,11 @@ class MealService:
         idempotency_key = identifier(idempotency_key, "idempotency_key")
         self._validate_revision(expected_revision)
         aware_datetime(resolved_at, "resolved_at")
+        requested_mass_mg = (
+            None
+            if assigned_mass_g is None
+            else grams_to_milligrams(assigned_mass_g, "assigned_mass_g")
+        )
         payload = {
             "user_id": user_id,
             "session_id": session_id,
@@ -775,6 +787,8 @@ class MealService:
             "expected_revision": expected_revision,
             "resolved_at": _timestamp(resolved_at, "resolved_at"),
         }
+        if requested_mass_mg is not None:
+            payload["assigned_mass_mg"] = requested_mass_mg
         digest = _request_hash(payload)
         with self._store.transaction() as connection:
             if self._is_replay(connection, user_id, session_id, "resolve", idempotency_key, digest):
@@ -791,6 +805,15 @@ class MealService:
                 raise OwnershipError("event does not belong to this user and session")
             if target["status"] != "unresolved" or target["delta_mg"] == 0:
                 raise DomainValidationError("event is not an unresolved signed mass change")
+            allocated_mass_mg = target["delta_mg"] if requested_mass_mg is None else requested_mass_mg
+            if (
+                allocated_mass_mg == 0
+                or (allocated_mass_mg > 0) != (target["delta_mg"] > 0)
+                or abs(allocated_mass_mg) > abs(target["delta_mg"])
+            ):
+                raise DomainValidationError(
+                    "assigned mass must have the event sign and fit within its unresolved remainder"
+                )
             if connection.execute(
                 "SELECT 1 FROM taxonomy_foods WHERE source_mode=? AND version=? AND food_id=?",
                 (self.source_mode, session["taxonomy_version"], food_id),
@@ -800,10 +823,11 @@ class MealService:
                 "SELECT mass_mg FROM session_ingredients WHERE session_id=? AND food_id=?",
                 (session_id, food_id),
             ).fetchone()
-            updated_food_mass = (0 if current_food is None else current_food["mass_mg"]) + target["delta_mg"]
+            updated_food_mass = (0 if current_food is None else current_food["mass_mg"]) + allocated_mass_mg
             if updated_food_mass < 0:
                 raise DomainValidationError("resolution would make attributed food mass negative")
-            updated_unresolved = session["unresolved_mass_mg"] - target["delta_mg"]
+            updated_unresolved = session["unresolved_mass_mg"] - allocated_mass_mg
+            remaining_event_mass_mg = target["delta_mg"] - allocated_mass_mg
             new_revision = session["revision"] + 1
             if connection.execute(
                 "SELECT 1 FROM meal_events WHERE event_id=?", (resolution_id,)
@@ -821,24 +845,35 @@ class MealService:
                     (session_id, food_id),
                 )
             connection.execute(
-                "UPDATE meal_events SET status='committed',food_id=? WHERE event_id=?",
-                (food_id, event_id),
+                "UPDATE meal_events SET status=?,food_id=?,delta_mg=?,revision=? WHERE event_id=?",
+                (
+                    "committed" if remaining_event_mass_mg == 0 else "unresolved",
+                    food_id if remaining_event_mass_mg == 0 else None,
+                    remaining_event_mass_mg,
+                    new_revision,
+                    event_id,
+                ),
             )
             connection.execute(
                 "INSERT INTO meal_events(event_id,session_id,owner_user_id,kind,status,food_id,delta_mg,created_at,revision,resolves_event_id,details_json) "
-                "VALUES (?,?,?,'resolution','committed',?,0,?,?,?,?)",
+                "VALUES (?,?,?,'resolution','committed',?,?,?,?,?,?)",
                 (
                     resolution_id,
                     session_id,
                     user_id,
                     food_id,
+                    allocated_mass_mg,
                     _timestamp(resolved_at, "resolved_at"),
                     new_revision,
                     event_id,
                     _canonical_json({"source_mode": self.source_mode}),
                 ),
             )
-            new_status = "ready" if updated_unresolved == 0 else "review_required"
+            new_status = (
+                "ready"
+                if updated_unresolved == 0 and not self._has_unresolved_events(connection, session_id)
+                else "review_required"
+            )
             connection.execute(
                 "UPDATE meal_sessions SET status=?,revision=?,unresolved_mass_mg=? WHERE session_id=?",
                 (new_status, new_revision, updated_unresolved, session_id),
@@ -904,7 +939,16 @@ class MealService:
             ).fetchall()
             if not ingredients:
                 raise DomainValidationError("meal has no attributed ingredients")
-            complete = session["unresolved_mass_mg"] == 0
+            unresolved_events = connection.execute(
+                "SELECT COALESCE(SUM(ABS(delta_mg)),0) AS total FROM meal_events "
+                "WHERE session_id=? AND status='unresolved'",
+                (session_id,),
+            ).fetchone()["total"]
+            if unresolved_events > self._mass_tolerance_mg:
+                raise DomainValidationError("unresolved event mass exceeds the save tolerance")
+            complete = session["unresolved_mass_mg"] == 0 and not self._has_unresolved_events(
+                connection, session_id
+            )
             new_revision = session["revision"] + 1
             local_day = saved_at.astimezone(tz).date().isoformat()
             connection.execute(
@@ -1485,6 +1529,13 @@ class MealService:
         if row["action"] != action or row["request_hash"] != request_hash:
             raise IdempotencyConflict("idempotency key was reused with different request content")
         return True
+
+    @staticmethod
+    def _has_unresolved_events(connection, session_id: str) -> bool:
+        return connection.execute(
+            "SELECT 1 FROM meal_events WHERE session_id=? AND status='unresolved' LIMIT 1",
+            (session_id,),
+        ).fetchone() is not None
 
     @staticmethod
     def _record_idempotency(connection, user_id, scope_id, action, key, request_hash, created_at) -> None:

@@ -167,6 +167,7 @@ class EventResolutionInput(StrictModel):
     idempotency_key: str = Field(min_length=1, max_length=96)
     expected_revision: int = Field(ge=1, le=2**31 - 1)
     resolved_at: AwareDatetime
+    assigned_mass_g: float | None = Field(default=None, ge=-200000, le=200000, allow_inf_nan=False)
 
 
 class SessionInvalidateInput(StrictModel):
