@@ -1,6 +1,12 @@
 # Scale filtering, calibration and tare
 
-No scale readings, calibration factor, zero point, known mass, drift, repeatability, minimum increment, settling time, or load-cell fit were measured. Calibration and physical stability are **NOT RUN**.
+## Owner-reported calibration input
+
+The owner supplied `432.413452` as the load-cell calibration factor on 2026-12-13. This is recorded as a reported value, not a verified measurement. The firmware represents this quantity as signed `counts_per_gram`; that unit is assumed here and needs correction if the supplied value uses another convention.
+
+The factor has not been applied to firmware or a device. The current firmware accepts a device-bound calibration record built from an unloaded zero, two distinct known-mass readings, a separate check reading, and a date. The factor alone does not provide those raw-count references or verify that it matches this assembled load cell.
+
+No raw scale readings, zero point, known-mass/check results, drift, repeatability, minimum increment, settling time, or load-cell fit have been verified. Calibration and physical stability remain **NOT RUN**.
 
 ## Software representation
 
@@ -22,7 +28,7 @@ After confirming exact load-cell and HX711 carrier documentation, mechanical mou
 
 1. Keep the platform empty and unloaded; inspect wiring and current-limited supply with power off.
 2. Capture raw signed counts during warm-up and empty-plate drift. Record time and temperature if available.
-3. Apply traceable known masses within the rated load and verified mechanical range. Record raw readings and repeat for each mass; do not use a guessed calibration factor.
+3. Apply traceable known masses within the rated load and verified mechanical range. Record raw readings and repeat for each mass. Validate the owner-reported factor against these readings; do not assume it is correct for the assembled scale.
 4. Fit `K` using measured empty reference and known mass, then repeat across the intended range, center and corners. Keep all samples and calculate error, repeatability, drift, settling and minimum reliable increment.
 5. Exercise explicit session tare only on a confirmed empty stable plate. Verify that clearing session tare preserves calibration.
 6. Test removal for signed negative changes and reconnect for boot/sequence reset handling.
