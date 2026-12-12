@@ -1,4 +1,4 @@
-#include "../../firmware/esp32-scale/esp32_scale/scale_logic.hpp"
+#include "../../firmware/esp32-scale/esp32_scale/scale_controller.hpp"
 
 #include <cassert>
 #include <cmath>
@@ -6,7 +6,28 @@
 
 using namespace scale_logic;
 
+struct MemoryStore {
+    ReferenceSet record;
+    bool writable = true;
+    size_t getBytesLength(const char*) { return sizeof(record); }
+    size_t getBytes(const char*, ReferenceSet* out, size_t size) {
+        *out = record;
+        return size;
+    }
+    size_t putBytes(const char*, ReferenceSet* in, size_t size) {
+        if (!writable) return 0;
+        record = *in;
+        return size;
+    }
+};
+
+#ifdef SCALE_PORTABLE_TEST
+#undef assert
+#define assert(condition) do { if (!(condition)) return __LINE__; } while (false)
+extern "C" int scale_test() {
+#else
 int main() {
+#endif
     assert(sign_extend_hx711(0x000000u) == 0);
     assert(sign_extend_hx711(0x7FFFFFu) == 8388607);
     assert(sign_extend_hx711(0x800000u) == -8388608);
@@ -43,6 +64,26 @@ int main() {
     assert(grams_from_counts(calibration, 600, grams) && grams == 200.0);
     assert(!grams_from_counts(calibration, 8388608, grams));
 
+    static_assert(ReferenceSet::validDate(20280229));
+    static_assert(!ReferenceSet::validDate(20270229));
+    static_assert(!ReferenceSet::validDate(20261301));
+    ReferenceSet refs;
+    refs.chipLow = 17;
+    refs.date = 20261212;
+    refs.version = 1;
+    refs.zero = 50000;
+    refs.span = 40000;
+    refs.spanGrams = 100;
+    refs.check = 30000;
+    refs.checkGrams = 200;
+    refs.checksum = refs.digest();
+    assert(refs.restore(17, calibration));
+    assert(!refs.restore(18, calibration));
+    refs.check += 500;
+    assert(!refs.restore(17, calibration));
+    refs.checksum = refs.digest();
+    assert(!refs.restore(17, calibration));
+
     SessionTare tare;
     assert(!tare.set_explicitly(42.0, false, true));
     assert(!tare.set_explicitly(42.0, true, false));
@@ -63,5 +104,60 @@ int main() {
     assert(stability.state_at(2301) == StabilityState::Stale);
     assert(!StabilityTracker(StabilityConfig{-1.0, 0.0, 1, 1}).valid_config());
 
+    assert(stability.update(11, 2400) == StabilityState::Warming);
+    for (int i = 1; i <= 20; ++i)
+        assert(stability.update(11 + i * 0.1, 2400 + i * 100) != StabilityState::Stable);
+    assert(stability.update(13, 4400) == StabilityState::Unknown);
+    assert(stability.update(13, 4500) == StabilityState::Warming);
+    assert(stability.update(13, 5000) == StabilityState::Stable);
+    assert(stability.update(13, 7000) == StabilityState::Warming);
+    MemoryStore store;
+    ScaleController<MemoryStore> scale(store);
+    assert(!strcmp(scale.command("CAL BEGIN", 0, 42), "storage_unavailable"));
+    scale.storageReady = true;
+    scale.chip = 17;
+    uint64_t now = 0;
+    auto settle = [&](int raw) {
+        for (int i = 0; i < 60; ++i) {
+            now += 100;
+            if (!scale.sample(raw, now)) return false;
+        }
+        return true;
+    };
+    auto send = [&](const char* line, const char* reply) {
+        return !strcmp(scale.command(line, now, 42), reply);
+    };
+    assert(send("CAL BEGIN", "remove_all_loads"));
+    assert(settle(50000));
+    assert(send("CAL ZERO EMPTY 020261212", "invalid_command_or_stage"));
+    assert(send("CAL ZERO EMPTY 20261212", "zero_recorded"));
+    assert(send("CAL SPAN 100", "need_fresh_sample"));
+    assert(settle(40000));
+    assert(send("CAL SPAN 100", "span_recorded"));
+    assert(settle(30000));
+    assert(send("CAL CHECK 100", "reference_mismatch"));
+    assert(send("CAL CHECK 200", "check_passed"));
+    store.writable = false;
+    assert(send("CAL SAVE", "write_failed"));
+    assert(!scale.calibration.valid);
+    store.writable = true;
+    assert(send("CAL SAVE", "saved"));
+    assert(settle(35000));
+    assert(send("TARE EMPTY", "tare_pending_zero"));
+    assert(scale.pendingZero && settle(35000) && !scale.pendingZero);
+    assert(settle(25000));
+    assert(std::fabs(scale.tare.apply(scale.gross) - 100) < 0.01);
+    assert(send("TARE EMPTY", "reset_session_first"));
+    assert(!scale.sample(50000, now + 100));
+    assert(!scale.tare.valid && scale.calibration.valid);
+    assert(settle(35000));
+    assert(send("TARE EMPTY", "tare_pending_zero"));
+    assert(!settle(30000));
+    assert(!scale.tare.valid);
+    assert(settle(35000));
+    assert(send("TARE EMPTY", "tare_pending_zero"));
+    scale.tick(now + 401);
+    assert(!scale.pendingZero && !scale.filteredReady);
+    assert(!scale.tare.valid);
     return 0;
 }

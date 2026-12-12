@@ -57,6 +57,7 @@ class MealScanPipeline:
         source_mode: SourceMode,
         burst_frames: int = 3,
         max_source_reads: int = 64,
+        change_threshold_g: float = 0.5,
         monotonic_ns: Callable[[], int] = time.monotonic_ns,
         freshness_guard: FreshnessGuard | None = None,
     ) -> None:
@@ -66,6 +67,13 @@ class MealScanPipeline:
             raise ValueError("burst_frames must be in [2, 5]")
         if isinstance(max_source_reads, bool) or not isinstance(max_source_reads, int) or not 2 <= max_source_reads <= 4096:
             raise ValueError("max_source_reads must be in [2, 4096]")
+        if (
+            isinstance(change_threshold_g, bool)
+            or not isinstance(change_threshold_g, (int, float))
+            or not 0 <= change_threshold_g < math.inf
+        ):
+            raise ValueError("change_threshold_g must be finite and nonnegative")
+        self._change_threshold_g = change_threshold_g
         self._scale_source = scale_source
         self._frame_source = frame_source
         self._detector = detector
@@ -117,8 +125,6 @@ class MealScanPipeline:
         try:
             self._scale_source.open()
             scale_open = True
-            self._frame_source.open()
-            frame_open = True
             baseline = self._read_stable_weight()
             if baseline.device_id != snapshot.device_id:
                 raise ScanPipelineError("scale source device does not match the meal session")
@@ -126,6 +132,10 @@ class MealScanPipeline:
                 raise ScanPipelineError("scale boot changed after tare; start a new meal session")
             if baseline.sequence <= snapshot.latest_weight_sequence:
                 raise ScanPipelineError("scale source replayed a reading at or before the acknowledged tare")
+            if abs(self._weight_grams(baseline) - float(snapshot.net_mass_g)) > float(self._meal_service.mass_tolerance_g):
+                raise ScanPipelineError("scale baseline differs from the stored meal mass")
+            self._frame_source.open()
+            frame_open = True
             self._baseline_weight = baseline
             self._baseline_frames = self._capture_burst(f"{session_id}-baseline")
             self._active = True
@@ -169,7 +179,7 @@ class MealScanPipeline:
             baseline_grams = self._weight_grams(baseline)
             for _ in range(self._max_source_reads):
                 candidate = self._read_stable_weight()
-                if self._weight_grams(candidate) != baseline_grams:
+                if abs(self._weight_grams(candidate) - baseline_grams) > self._change_threshold_g:
                     first_change = candidate
                     break
             if first_change is None:
@@ -241,8 +251,13 @@ class MealScanPipeline:
             if self._last_weight_sequence is not None and weight.sequence <= self._last_weight_sequence:
                 raise ScanPipelineError("scale sequence did not advance")
             self._last_weight_sequence = weight.sequence
-            if weight.stability_state == "stale":
-                raise ScanPipelineError("scale reading is stale")
+            baseline = self._baseline_weight
+            if baseline is not None and (
+                weight.device_id != baseline.device_id or weight.calibration_version != baseline.calibration_version
+            ):
+                raise ScanPipelineError("scale identity or calibration changed during capture")
+            # Drain delayed samples within the same bounded read budget.
+            # Identity, sequence, calibration and tare checks still apply.
             if weight.stability_state != "stable":
                 continue
             self._weight_grams(weight)

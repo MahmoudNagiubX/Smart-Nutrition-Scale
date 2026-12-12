@@ -185,7 +185,15 @@ def _ready_fixture_service(tmp_path) -> MealService:
 def test_scan_pipeline_processes_real_fixture_frames_into_meal_domain(tmp_path) -> None:
     clock = SharedClock()
     service = _ready_fixture_service(tmp_path)
-    scale = FakeScaleSource(clock, ((2, 0.0), (3, 50.0), (4, 50.0), (5, 50.0)))
+
+    class BackloggedScale(FakeScaleSource):
+        def read(self):
+            reading = super().read()
+            return replace(reading, stability_state="stale") if reading.sequence == 3 else reading
+
+    scale = BackloggedScale(
+        clock, ((2, 0.0), (3, 90.0), (4, 0.1), (5, -0.2), (6, 50.0), (7, 50.0), (8, 50.0))
+    )
     camera = FakeFrameSource(clock, "session-1")
     pipeline = MealScanPipeline(
         scale,
@@ -223,6 +231,55 @@ def test_scan_pipeline_processes_real_fixture_frames_into_meal_domain(tmp_path) 
     pipeline.close()
     assert not pipeline.health.active
     service.close()
+
+
+def test_wrong_starting_mass_never_opens_camera(tmp_path) -> None:
+    clock = SharedClock()
+    service = _ready_fixture_service(tmp_path)
+    scale = FakeScaleSource(clock, ((2, 10.0),))
+
+    class UnusedCamera(FakeFrameSource):
+        def open(self):
+            pytest.fail("unexpected camera open")
+
+    pipeline = MealScanPipeline(
+        scale, UnusedCamera(clock, "session-1"), BrightFoodDetector(), service,
+        processing=ProcessingConfig(), source_mode="fixture", monotonic_ns=clock.monotonic_ns,
+    )
+    try:
+        with pytest.raises(ScanPipelineError, match="stored meal mass"):
+            pipeline.start("owner-1", "session-1")
+        assert not scale.is_open
+    finally:
+        pipeline.close()
+        service.close()
+
+
+@pytest.mark.parametrize("field", ["device_id", "calibration_version"])
+def test_scan_rejects_changed_scale_before_post_event_capture(tmp_path, field) -> None:
+    clock = SharedClock()
+    service = _ready_fixture_service(tmp_path)
+
+    class ChangedScale(FakeScaleSource):
+        def read(self):
+            reading = super().read()
+            return replace(reading, **{field: "changed"}) if self.index > 1 else reading
+
+    scale = ChangedScale(clock, ((2, 0.0), (3, 50.0)))
+    camera = FakeFrameSource(clock, "session-1")
+    pipeline = MealScanPipeline(
+        scale, camera, BrightFoodDetector(), service, processing=ProcessingConfig(),
+        source_mode="fixture", burst_frames=3, monotonic_ns=clock.monotonic_ns,
+    )
+    try:
+        pipeline.start("owner-1", "session-1")
+        with pytest.raises(ScanPipelineError, match="identity or calibration"):
+            pipeline.process_next_change(hand_clear_confirmed=lambda: True)
+        assert camera.index == 3
+        assert not camera.is_open and not scale.is_open
+    finally:
+        pipeline.close()
+        service.close()
 
 
 def test_detection_frame_accepts_full_hd_aw615_dimensions() -> None:

@@ -73,6 +73,49 @@ inline bool grams_from_counts(const Calibration& calibration, int32_t raw_counts
     return std::isfinite(grams);
 }
 
+// Persist reference measurements so a stored factor can always be re-derived.
+// Fixed-width fields only. The final word covers all preceding bytes.
+struct ReferenceSet {
+    uint32_t format = 1;
+    uint32_t chipHigh = 0, chipLow = 0;
+    uint32_t date = 0, version = 0;
+    int32_t zero = 0, span = 0, check = 0;
+    uint32_t spanGrams = 0, checkGrams = 0;
+    uint32_t checksum = 0;
+
+    uint32_t digest() const {
+        const auto* bytes = reinterpret_cast<const unsigned char*>(this);
+        uint32_t hash = 2166136261u;
+        for (std::size_t i = 0; i < offsetof(ReferenceSet, checksum); ++i)
+            hash = (hash ^ bytes[i]) * 16777619u;
+        return hash;
+    }
+
+    static constexpr bool validDate(uint32_t stamp) {
+        const unsigned year = stamp / 10000, month = stamp / 100 % 100, day = stamp % 100;
+        if (year < 2020 || year > 2099 || month < 1 || month > 12 || !day) return false;
+        const unsigned days = month == 2 ? 28 + (year % 4 == 0) :
+            (month == 4 || month == 6 || month == 9 || month == 11 ? 30 : 31);
+        return day <= days;
+    }
+
+    bool restore(uint64_t chip, Calibration& out) const {
+        out = Calibration{};
+        Calibration candidate;
+        double measured = 0;
+        if (format != 1 || checksum != digest() || !version || !validDate(date) ||
+            chipHigh != (chip >> 32) || chipLow != static_cast<uint32_t>(chip) ||
+            spanGrams < 1 || spanGrams > 5000 || checkGrams < 1 || checkGrams > 5000 ||
+            std::fabs(double(span) - zero) <= 1000 ||
+            checkGrams == spanGrams || check == span || check == zero ||
+            !make_calibration(zero, span, spanGrams, candidate) ||
+            !grams_from_counts(candidate, check, measured) || measured <= 0 ||
+            std::fabs(measured - checkGrams) > 0.5 + checkGrams * 0.005) return false;
+        out = candidate;
+        return true;
+    }
+};
+
 struct SessionTare {
     bool valid = false;
     double grams_at_tare = 0.0;
@@ -166,38 +209,30 @@ public:
     }
 
     StabilityState update(double grams, uint64_t now_ms) {
-        if (!valid_config() || !std::isfinite(grams)) {
-            return StabilityState::Unknown;
+        if (!valid_config() || !std::isfinite(grams) ||
+            (has_sample_ && now_ms <= last_sample_ms_)) {
+            has_sample_ = false;
+            return state_ = StabilityState::Unknown;
         }
-        if (!has_sample_) {
-            previous_grams_ = grams;
-            last_sample_ms_ = now_ms;
-            stable_since_ms_ = now_ms;
+        if (!has_sample_ || now_ms - last_sample_ms_ > config_.stale_after_ms) {
+            low_ = high_ = grams;
+            stable_since_ms_ = last_sample_ms_ = now_ms;
             has_sample_ = true;
-            return StabilityState::Warming;
+            return state_ = StabilityState::Warming;
         }
-        if (now_ms <= last_sample_ms_) {
-            return StabilityState::Unknown;
-        }
-        const double delta = std::fabs(grams - previous_grams_);
-        previous_grams_ = grams;
         last_sample_ms_ = now_ms;
-        if (delta > config_.stable_delta_grams + config_.hysteresis_grams) {
-            candidate_stable_ = false;
-            state_ = StabilityState::Unstable;
-            return state_;
+        if (grams < low_) low_ = grams;
+        if (grams > high_) high_ = grams;
+        // Bound the entire excursion. Small successive steps can hide a ramp.
+        const double limit = config_.stable_delta_grams +
+            (state_ == StabilityState::Stable ? config_.hysteresis_grams : 0.0);
+        if (high_ - low_ > limit) {
+            low_ = high_ = grams;
+            stable_since_ms_ = now_ms;
+            return state_ = StabilityState::Unstable;
         }
-        if (delta <= config_.stable_delta_grams) {
-            if (!candidate_stable_) {
-                candidate_stable_ = true;
-                stable_since_ms_ = now_ms;
-            }
-            if (now_ms - stable_since_ms_ >= config_.stable_duration_ms) {
-                state_ = StabilityState::Stable;
-            } else if (state_ != StabilityState::Unstable) {
-                state_ = StabilityState::Warming;
-            }
-        }
+        if (now_ms - stable_since_ms_ >= config_.stable_duration_ms)
+            state_ = StabilityState::Stable;
         return state_;
     }
 
@@ -217,8 +252,8 @@ public:
 private:
     StabilityConfig config_;
     bool has_sample_ = false;
-    bool candidate_stable_ = false;
-    double previous_grams_ = 0.0;
+    double low_ = 0.0;
+    double high_ = 0.0;
     uint64_t last_sample_ms_ = 0;
     uint64_t stable_since_ms_ = 0;
     StabilityState state_ = StabilityState::Unknown;
