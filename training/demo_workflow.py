@@ -73,7 +73,7 @@ def workflow(backup, output, dataset, completed_pilot=None):
         except subprocess.CalledProcessError as error:
             print(f"768-pixel specialist comparison failed ({error.returncode})", flush=True)
         pilot_status = "completed dedicated five-epoch run"
-        pilot_best = max(candidates[start:], key=candidate_key)[0]["micro"]
+        pilot_best = max(candidates[start:], key=lambda item: validation_key(item[0]))[0]["micro"]
         baseline = before_pilot["micro"]
         with (completed_pilot / "results.csv").open(newline="", encoding="utf-8") as stream:
             history = list(csv.DictReader(stream))
