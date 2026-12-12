@@ -130,17 +130,21 @@ def run(weights, destination, cap, detector_predictions=None, existing_head=None
             confidence, predicted = head(z).softmax(dim=1).max(dim=1)
         scores[name] = confidence, predicted, truth, latency
     confidence, predicted, truth, _ = scores["val-full"]
+    unsupported_confidence = scores["val-unsupported"][0]
     curve = []
     for threshold in sorted(set(confidence.tolist()) | {0.0}):
         accepted = confidence >= threshold
         tp = int(((predicted == truth) & accepted).sum())
         n = int(accepted.sum())
-        curve.append((tp / n, n / len(truth), threshold))
+        unknown = float((unsupported_confidence >= threshold).float().mean())
+        curve.append((tp / n, n / len(truth), threshold, unknown))
     eligible = [row for row in curve if row[0] >= .80 and row[1] >= .75]
-    threshold = max(eligible, key=lambda row: (row[1], row[0]))[2] if eligible else 0.0
+    # Among usable operating points, minimize unsupported-food acceptance.
+    threshold = min(eligible, key=lambda row: (row[3], -row[0], -row[1]))[2] if eligible else 0.0
     report["confidence_threshold"] = threshold
     report["validation_target_met"] = bool(eligible)
     report["validation_precision_coverage_curve"] = curve
+    report["validation_curve_columns"] = ["precision", "known_coverage", "threshold", "unsupported_acceptance"]
     for name, (confidence, predicted, truth, latency) in scores.items():
         accepted = confidence >= threshold
         report[name] = {"coverage": float(accepted.float().mean()), "ms_per_image": latency}
