@@ -70,7 +70,7 @@ def workflow(backup, output, dataset):
                     monitor_config = output / "pilot-monitor.json"
                     write(monitor_config, {"epochs": 5, "batch": 15, "patience": 5})
                     subprocess.Popen([
-                        "powershell.exe", "-NoProfile", "-File", str(monitor),
+                        "powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(monitor),
                         "-RunDir", str(pilot.resolve()), "-ConfigPath", str(monitor_config.resolve()),
                         "-StageName", "Specialized 20-food pilot", "-CumulativeBudget", "5",
                     ], creationflags=subprocess.CREATE_NEW_CONSOLE)
