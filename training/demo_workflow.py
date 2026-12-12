@@ -87,8 +87,12 @@ def workflow(backup, output, dataset):
     chosen["selection_report"] = str(profile.with_name("metrics.json").resolve())
     chosen["met_validation_targets"] = validation_key(best)[0]
     chosen["pilot_status"] = pilot_status
-    chosen["classifier_status"] = "separate single-food evaluation required; detector comparison completed first"
-    chosen["hybrid_status"] = "no hybrid deployment selected"
+    for label, report_path in (
+        ("classifier", Path("runs/food-detection/demo-c-efficientnet/classifier-report.json")),
+        ("hybrid", Path("runs/food-detection/demo-d-hybrid/classifier-report.json")),
+    ):
+        chosen[f"{label}_validation_report"] = str(report_path.resolve()) if report_path.is_file() else None
+    chosen["deployment_task"] = "multi-object detection"
     write(output / "selected-inference.json", chosen)
     write(output / "comparison.json", [
         {"profile": str(path), "deployment": metrics["micro"], "ap": metrics["ap"],
