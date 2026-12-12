@@ -8,10 +8,13 @@ import 'api_client.dart';
 import 'api_models.dart';
 import 'design_tokens.dart';
 import 'food_illustrations.dart';
+import 'live_scan_controls.dart';
 import 'sn_artwork.dart';
 import 'sn_bottom_nav.dart';
 import 'sn_components.dart';
 import 'sn_plate_mark.dart';
+
+part 'scan_nutrition.dart';
 
 class ScaleModelPreview extends StatelessWidget {
   const ScaleModelPreview({required this.size, super.key});
@@ -732,7 +735,11 @@ class _ConnectedSmartNutriShellState extends State<ConnectedSmartNutriShell> {
         onOpenScan: () => _selectTab(1),
         onOpenTrends: _openTrends,
       ),
-      ConnectedScanScreen(api: widget.api, onSaved: _refresh),
+      ConnectedScanScreen(
+        api: widget.api,
+        onSaved: _refresh,
+        visible: _selectedTab == 1,
+      ),
       ConnectedDiaryScreen(
         api: widget.api,
         reloadKey: _reloadKey,
@@ -1355,9 +1362,11 @@ class ConnectedScanScreen extends StatefulWidget {
   const ConnectedScanScreen({
     required this.api,
     required this.onSaved,
+    this.visible = true,
     super.key,
   });
 
+  final bool visible;
   final SmartNutriApi api;
   final VoidCallback onSaved;
 
@@ -1365,7 +1374,122 @@ class ConnectedScanScreen extends StatefulWidget {
   State<ConnectedScanScreen> createState() => _ConnectedScanScreenState();
 }
 
-class _ConnectedScanScreenState extends State<ConnectedScanScreen> {
+class _ConnectedScanScreenState extends State<ConnectedScanScreen>
+    with WidgetsBindingObserver {
+  Timer? _poll;
+  String _phase = 'idle';
+  String? _armed;
+  int _generation = 0;
+  bool _commandBusy = false;
+
+  void _pause() {
+    _poll?.cancel();
+    _generation++;
+    final id = _armed;
+    _armed = null;
+    _phase = 'idle';
+    _commandBusy = false;
+    if (id != null) unawaited(_stopQuietly(widget.api, id));
+  }
+
+  Future<void> _stopQuietly(SmartNutriApi api, String id) async {
+    try {
+      await api.liveScan('stop', sessionId: id);
+    } catch (_) {
+      /* The server lease expires without polling. */
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed && mounted) setState(_pause);
+  }
+
+  Future<void> _discardScan(MealSessionSnapshot current) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        title: const Text('Discard this scan?'),
+        content: const Text('Unsaved foods will be removed.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialog, false),
+            child: const Text('Keep'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialog, true),
+            child: const Text('Discard'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    _pause();
+    try {
+      await widget.api.discardScan(current);
+      if (!mounted) return;
+      unawaited(_sessionSubscription?.cancel());
+      setState(() {
+        _watchingSessionId = null;
+        _liveSession = null;
+        _sessionReloadGeneration++;
+        _fixtureActionError = null;
+      });
+    } catch (_) {
+      if (mounted)
+        setState(() {
+          _sessionReloadGeneration++;
+          _fixtureActionError = 'Check the latest scan before retrying.';
+        });
+    }
+  }
+
+  Future<void> _command(String action, [String? id]) async {
+    if (!widget.visible || (_commandBusy && action != 'stop')) return;
+    _poll?.cancel();
+    final generation = ++_generation;
+    final api = widget.api;
+    if (action != 'poll')
+      setState(() {
+        _commandBusy = true;
+        _fixtureActionError = null;
+      });
+    try {
+      final result = await api.liveScan(action, sessionId: id);
+      if (!mounted || generation != _generation) {
+        if (action == 'tare_empty' || action == 'resume')
+          await _stopQuietly(api, result.session.sessionId);
+        return;
+      }
+      final updated = result.session;
+      if (_watchingSessionId != updated.sessionId)
+        _watchSession(updated.sessionId, updated.revision);
+      setState(() {
+        _phase = action == 'stop' ? 'idle' : result.phase;
+        _commandBusy = false;
+        if (action == 'start') _sessionReloadGeneration++;
+        if (_liveSession?.sessionId != updated.sessionId ||
+            _liveSession!.revision < updated.revision) {
+          _liveSession = updated;
+          _eventReloadGeneration++;
+        }
+        _armed = runningPhases.contains(_phase) ? updated.sessionId : null;
+      });
+      if (_armed != null)
+        _poll = Timer(
+          const Duration(milliseconds: 550),
+          () => _command('poll', updated.sessionId),
+        );
+    } catch (_) {
+      if (!mounted || generation != _generation) return;
+      setState(() {
+        _pause();
+        _phase = 'disconnected';
+        _fixtureActionError = 'Check the scale connection and pairing.';
+      });
+    }
+  }
+
   late Future<ServiceHealth> _healthFuture;
   bool _saving = false;
   bool _fixtureBusy = false;
@@ -1391,12 +1515,14 @@ class _ConnectedScanScreenState extends State<ConnectedScanScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _healthFuture = widget.api.health();
   }
 
   @override
   void didUpdateWidget(covariant ConnectedScanScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (!widget.visible || oldWidget.api != widget.api) _pause();
     if (oldWidget.api != widget.api) {
       _healthFuture = widget.api.health();
       unawaited(_sessionSubscription?.cancel());
@@ -1417,6 +1543,8 @@ class _ConnectedScanScreenState extends State<ConnectedScanScreen> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _pause();
     unawaited(_sessionSubscription?.cancel());
     super.dispose();
   }
@@ -1957,6 +2085,10 @@ class _ConnectedScanScreenState extends State<ConnectedScanScreen> {
             future: _healthFuture,
             builder: (context, healthSnapshot) {
               final isFixture = healthSnapshot.data?.mode == 'fixture';
+              final configured =
+                  healthSnapshot.data?.mode == 'production' &&
+                  healthSnapshot.data?.scale == 'configured' &&
+                  healthSnapshot.data?.detector == 'ready';
               return ListView(
                 padding: const EdgeInsets.fromLTRB(
                   SnSpace.page,
@@ -1967,7 +2099,8 @@ class _ConnectedScanScreenState extends State<ConnectedScanScreen> {
                 children: [
                   _PageTitle(
                     eyebrow: isFixture ? 'FIXTURE MODE' : 'LIVE MEAL',
-                    title: 'Add to your plate.',
+                    compact: configured,
+                    title: configured ? 'Your plate' : 'Add to your plate.',
                     description: isFixture
                         ? 'No hardware is contacted.'
                         : 'Add one food type at a time.',
@@ -1992,6 +2125,27 @@ class _ConnectedScanScreenState extends State<ConnectedScanScreen> {
                         );
                       final session = snapshot.data;
                       if (session == null) {
+                        if (configured)
+                          return Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              const SnScanRigArt(height: 172),
+                              FilledButton.icon(
+                                key: const ValueKey('live-start'),
+                                onPressed: _commandBusy
+                                    ? null
+                                    : () => _command('start'),
+                                icon: const Icon(Icons.play_arrow_rounded),
+                                label: const Text('Start scan'),
+                              ),
+                              TextButton.icon(
+                                icon: const Icon(Icons.link_rounded),
+                                label: const Text('Pair scale'),
+                                onPressed: () =>
+                                    _pairScale(context, widget.api),
+                              ),
+                            ],
+                          );
                         if (isFixture) {
                           return SnCard(
                             color: SnColors.warm,
@@ -2049,8 +2203,14 @@ class _ConnectedScanScreenState extends State<ConnectedScanScreen> {
                                   style: Theme.of(context).textTheme.titleLarge,
                                 ),
                                 const SizedBox(height: SnSpace.xs),
-                                const Text(
-                                  'Connect service, camera and scale.',
+                                const Text('Live hardware unavailable.'),
+                                TextButton.icon(
+                                  onPressed: () => setState(() {
+                                    _healthFuture = widget.api.health();
+                                    _sessionReloadGeneration++;
+                                  }),
+                                  icon: const Icon(Icons.refresh),
+                                  label: const Text('Retry connection'),
                                 ),
                               ],
                             ),
@@ -2070,17 +2230,23 @@ class _ConnectedScanScreenState extends State<ConnectedScanScreen> {
                       final unresolved = current.unresolvedMassG;
                       final net = current.netMassG;
                       final canSave =
+                          (!configured ||
+                              (!runningPhases.contains(_phase) ||
+                                  _phase == 'waiting')) &&
                           tareAcknowledged &&
                           net > 0 &&
                           unresolved.abs() <= 0.5 &&
                           (status == 'ready' || status == 'review_required');
-                      final isProcessing = const {
-                        'stabilizing',
-                        'capturing',
-                        'processing',
-                        'detecting',
-                        'validating',
-                      }.contains(status);
+                      final isProcessing =
+                          _phase == 'detecting' ||
+                          _phase == 'settling' ||
+                          const {
+                            'stabilizing',
+                            'capturing',
+                            'processing',
+                            'detecting',
+                            'validating',
+                          }.contains(status);
                       final statusTone = switch (status) {
                         'ready' || 'meal_updated' => SnTone.success,
                         'review_required' || 'awaiting_tare' => SnTone.warning,
@@ -2090,90 +2256,131 @@ class _ConnectedScanScreenState extends State<ConnectedScanScreen> {
                       return Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          _ScanStageStrip(
-                            status: status,
-                            saved: _savedSessionId == current.sessionId,
-                          ),
-                          const SizedBox(height: SnSpace.md),
-                          SnCard(
-                            color: SnColors.warm,
-                            radius: SnRadius.hero,
-                            padding: const EdgeInsets.all(SnSpace.lg),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Row(
-                                  children: [
-                                    const Expanded(
-                                      child: _DataLabel(label: 'Meal status'),
-                                    ),
-                                    SnStatusBadge(
-                                      label: _scanStatusLabel(status),
-                                      tone: statusTone,
-                                    ),
-                                  ],
-                                ),
-                                const SizedBox(height: SnSpace.md),
-                                Row(
-                                  crossAxisAlignment: CrossAxisAlignment.end,
-                                  children: [
-                                    Expanded(
-                                      child: SnWeightMetric(
-                                        key: const ValueKey(
-                                          'scan-measured-weight',
-                                        ),
-                                        label: 'Measured weight',
-                                        valueText: _displayNumber(net),
-                                        unit: 'g',
-                                        style: SnText.heroMetric(context)
-                                            .copyWith(fontSize: 44),
-                                      ),
-                                    ),
-                                    if (unresolved.abs() > 0.5)
-                                      Text(
-                                        '${_displayNumber(unresolved.abs())} g to review',
-                                        style: Theme.of(context)
-                                            .textTheme
-                                            .bodySmall
-                                            ?.copyWith(
-                                              color: SnColors.warning,
-                                              fontWeight: FontWeight.w700,
-                                            ),
-                                      ),
-                                  ],
-                                ),
-                                if (_liveError != null || !_liveConnected) ...[
-                                  const SizedBox(height: SnSpace.md),
-                                  const Divider(
-                                    height: 1,
-                                    color: SnColors.border,
-                                  ),
-                                  const SizedBox(height: SnSpace.sm),
-                                  _StateLine(
-                                    label: 'Live updates',
-                                    state: _liveError == null
-                                        ? 'connecting'
-                                        : 'unavailable',
-                                  ),
-                                ],
-                                if (_liveError != null) ...[
-                                  const SizedBox(height: SnSpace.xs),
-                                  Text(
-                                    _liveError!,
-                                    style: Theme.of(context)
-                                        .textTheme
-                                        .bodySmall,
-                                  ),
-                                ],
-                              ],
+                          if (configured &&
+                              (status == 'awaiting_tare' || status == 'ready'))
+                            LiveScanControls(
+                              grams: _displayNumber(net),
+                              phase: _phase,
+                              awaitingTare: status == 'awaiting_tare',
+                              busy: _commandBusy,
+                              onCommand: (action) =>
+                                  _command(action, current.sessionId),
+                            )
+                          else
+                            _ScanStageStrip(
+                              status: status,
+                              saved: _savedSessionId == current.sessionId,
                             ),
-                          ),
-                          const SizedBox(height: SnSpace.md),
-                          _ActiveMealSummary(
-                            session: current,
-                            isProcessing: isProcessing,
-                          ),
-                          const SizedBox(height: 12),
+                          if (configured &&
+                              !runningPhases.contains(_phase) &&
+                              !_saving &&
+                              !_commandBusy &&
+                              const {
+                                'ready',
+                                'awaiting_tare',
+                                'review_required',
+                              }.contains(status))
+                            TextButton(
+                              onPressed: () => _discardScan(current),
+                              child: const Text('Discard scan'),
+                            ),
+                          if (configured && status == 'ready') ...[
+                            const SizedBox(height: SnSpace.md),
+                            if (current.attributedMassG.isNotEmpty ||
+                                isProcessing)
+                              _ActiveMealSummary(
+                                session: current,
+                                isProcessing: isProcessing,
+                              )
+                            else
+                              const Center(
+                                child: SnFoodPlate(ingredients: {}, size: 150),
+                              ),
+                            const SizedBox(height: SnSpace.md),
+                          ] else if (!configured ||
+                              status != 'awaiting_tare') ...[
+                            const SizedBox(height: SnSpace.md),
+                            SnCard(
+                              color: SnColors.warm,
+                              radius: SnRadius.hero,
+                              padding: const EdgeInsets.all(SnSpace.lg),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Row(
+                                    children: [
+                                      const Expanded(
+                                        child: _DataLabel(label: 'Meal status'),
+                                      ),
+                                      SnStatusBadge(
+                                        label: _scanStatusLabel(status),
+                                        tone: statusTone,
+                                      ),
+                                    ],
+                                  ),
+                                  const SizedBox(height: SnSpace.md),
+                                  Row(
+                                    crossAxisAlignment: CrossAxisAlignment.end,
+                                    children: [
+                                      Expanded(
+                                        child: SnWeightMetric(
+                                          key: const ValueKey(
+                                            'scan-measured-weight',
+                                          ),
+                                          label: 'Measured weight',
+                                          valueText: _displayNumber(net),
+                                          unit: 'g',
+                                          style: SnText.heroMetric(context)
+                                              .copyWith(fontSize: 44),
+                                        ),
+                                      ),
+                                      if (unresolved.abs() > 0.5)
+                                        Text(
+                                          '${_displayNumber(unresolved.abs())} g to review',
+                                          style: Theme.of(context)
+                                              .textTheme
+                                              .bodySmall
+                                              ?.copyWith(
+                                                color: SnColors.warning,
+                                                fontWeight: FontWeight.w700,
+                                              ),
+                                        ),
+                                    ],
+                                  ),
+                                  if (_liveError != null ||
+                                      !_liveConnected) ...[
+                                    const SizedBox(height: SnSpace.md),
+                                    const Divider(
+                                      height: 1,
+                                      color: SnColors.border,
+                                    ),
+                                    const SizedBox(height: SnSpace.sm),
+                                    _StateLine(
+                                      label: 'Live updates',
+                                      state: _liveError == null
+                                          ? 'connecting'
+                                          : 'unavailable',
+                                    ),
+                                  ],
+                                  if (_liveError != null) ...[
+                                    const SizedBox(height: SnSpace.xs),
+                                    Text(
+                                      _liveError!,
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .bodySmall,
+                                    ),
+                                  ],
+                                ],
+                              ),
+                            ),
+                            const SizedBox(height: SnSpace.md),
+                            _ActiveMealSummary(
+                              session: current,
+                              isProcessing: isProcessing,
+                            ),
+                            const SizedBox(height: 12),
+                          ],
                           if (isFixture && status == 'awaiting_tare')
                             _Panel(
                               child: Column(
@@ -2300,7 +2507,9 @@ class _ConnectedScanScreenState extends State<ConnectedScanScreen> {
                                 body: 'Saved to your diary.',
                               ),
                             )
-                          else if (status == 'awaiting_tare' && !isFixture)
+                          else if (status == 'awaiting_tare' &&
+                              !isFixture &&
+                              !configured)
                             const SnStateBlock(
                               icon: Icons.pan_tool_alt_outlined,
                               tone: SnTone.warning,
@@ -2315,7 +2524,10 @@ class _ConnectedScanScreenState extends State<ConnectedScanScreen> {
                                 key: const ValueKey('save-live-meal'),
                                 onPressed: _saving
                                     ? null
-                                    : () => _save(current),
+                                    : () {
+                                        _pause();
+                                        _save(current);
+                                      },
                                 icon: const Icon(Icons.bookmark_add_outlined),
                                 label: Text(
                                   _saving
@@ -2479,176 +2691,6 @@ class _ConnectedScanScreenState extends State<ConnectedScanScreen> {
           ),
         ),
       ),
-    );
-  }
-}
-
-class _ActiveMealSummary extends StatelessWidget {
-  const _ActiveMealSummary({required this.session, required this.isProcessing});
-
-  final MealSessionSnapshot session;
-  final bool isProcessing;
-
-  @override
-  Widget build(BuildContext context) {
-    final ingredients = session.ingredients.entries.toList(growable: false)
-      ..sort((left, right) => left.key.compareTo(right.key));
-    final massByFood = ingredients.isEmpty
-        ? session.attributedMassG
-        : {for (final entry in ingredients) entry.key: entry.value.massG};
-    final massEntries = massByFood.entries.toList(growable: false)
-      ..sort((left, right) => left.key.compareTo(right.key));
-    return SnCard(
-      padding: const EdgeInsets.all(SnSpace.lg),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text('On the plate', style: Theme.of(context).textTheme.titleMedium),
-          const SizedBox(height: SnSpace.md),
-          Center(
-            child: SnScanHalo(
-              active: isProcessing,
-              size: 136,
-              child: SnFoodPlate(ingredients: massByFood, size: 120),
-            ),
-          ),
-          const SizedBox(height: SnSpace.xs),
-          Text(
-            'Illustration only · measured grams.',
-            textAlign: TextAlign.center,
-            style: Theme.of(context).textTheme.bodySmall,
-          ),
-          const SizedBox(height: SnSpace.md),
-          if (massByFood.isEmpty)
-            Text(
-              'No food added yet.',
-              textAlign: TextAlign.center,
-              style: Theme.of(context).textTheme.bodyMedium,
-            )
-          else
-            ...massEntries.map((entry) {
-              final ingredient = session.ingredients[entry.key];
-              final energy = ingredient?.energyKcal;
-              final source = ingredient?.source?.replaceFirst(
-                'USDA FoodData Central',
-                'USDA',
-              );
-              return Padding(
-                padding: const EdgeInsets.symmetric(vertical: 6),
-                child: Row(
-                  children: [
-                    SnFoodVector(foodId: entry.key, size: 34),
-                    const SizedBox(width: SnSpace.md),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            foodDisplayName(entry.key),
-                            style: Theme.of(context).textTheme.titleSmall,
-                          ),
-                          Text(
-                            [
-                              if (energy == null)
-                                'Energy unavailable'
-                              else
-                                '${_displayNumber(energy)} kcal estimate',
-                              if (source != null) source,
-                            ].join(' · '),
-                            style: Theme.of(context).textTheme.bodySmall,
-                          ),
-                        ],
-                      ),
-                    ),
-                    Text(
-                      '${_displayNumber(entry.value)} g',
-                      key: ValueKey('ingredient-mass-${entry.key}'),
-                      style: Theme.of(context).textTheme.titleSmall
-                          ?.copyWith(fontFeatures: SnText.tabular),
-                    ),
-                  ],
-                ),
-              );
-            }),
-          const SizedBox(height: SnSpace.md),
-          if (session.nutritionComplete)
-            _SessionNutritionSummary(session: session)
-          else if (massByFood.isNotEmpty)
-            SnStateBlock(
-              icon: Icons.info_outline_rounded,
-              tone: SnTone.warning,
-              title: 'Incomplete nutrition',
-              body: session.unresolvedMassG.abs() > 0.0005
-                  ? 'Totals stay hidden until mass is assigned.'
-                  : 'Verified records do not cover every nutrient.',
-            ),
-        ],
-      ),
-    );
-  }
-}
-
-class _SessionNutritionSummary extends StatelessWidget {
-  const _SessionNutritionSummary({required this.session});
-
-  final MealSessionSnapshot session;
-
-  @override
-  Widget build(BuildContext context) {
-    String amount(String key, String unit) {
-      final value = session.nutrientTotals[key];
-      return value == null ? '—' : '${_displayNumber(value)} $unit';
-    }
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text('Nutrition', style: Theme.of(context).textTheme.titleMedium),
-        const SizedBox(height: SnSpace.sm),
-        Row(
-          children: [
-            Expanded(
-              child: SnMacroTile(
-                label: 'Energy',
-                valueText: amount('energy_kcal', 'kcal'),
-                accentColor: SnColors.primary,
-                compact: true,
-              ),
-            ),
-            const SizedBox(width: SnSpace.sm),
-            Expanded(
-              child: SnMacroTile(
-                label: 'Protein',
-                valueText: amount('protein_g', 'g'),
-                accentColor: SnColors.protein,
-                compact: true,
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: SnSpace.sm),
-        Row(
-          children: [
-            Expanded(
-              child: SnMacroTile(
-                label: 'Carbs',
-                valueText: amount('carbohydrate_g', 'g'),
-                accentColor: SnColors.carbs,
-                compact: true,
-              ),
-            ),
-            const SizedBox(width: SnSpace.sm),
-            Expanded(
-              child: SnMacroTile(
-                label: 'Fat',
-                valueText: amount('fat_g', 'g'),
-                accentColor: SnColors.fat,
-                compact: true,
-              ),
-            ),
-          ],
-        ),
-      ],
     );
   }
 }

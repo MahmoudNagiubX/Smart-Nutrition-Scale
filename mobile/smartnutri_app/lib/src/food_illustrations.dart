@@ -5,6 +5,8 @@ import 'package:flutter/material.dart';
 import 'design_tokens.dart';
 import 'sn_artwork.dart';
 
+part 'pantry_art.dart';
+
 class FoodIllustrationDefinition {
   const FoodIllustrationDefinition({
     required this.foodId,
@@ -146,7 +148,7 @@ FoodIllustrationDefinition? foodIllustrationFor(String foodId) {
   final exact = foodIllustrationRegistry[foodId];
   if (exact != null) return exact;
   final normalized = foodId.trim().toLowerCase();
-  return foodIllustrationRegistry[normalized];
+  return foodIllustrationRegistry[normalized] ?? _datasetDefinition(normalized);
 }
 
 String foodDisplayName(String foodId) =>
@@ -223,8 +225,7 @@ class SnFoodPlate extends StatelessWidget {
     final shown = foods.take(8).toList(growable: false);
     final overflowCount = foods.length - shown.length;
     final labels = foods.map((entry) => foodDisplayName(entry.key)).join(', ');
-    final reduceMotion =
-        MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    final reduceMotion = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
 
     return Semantics(
       label: foods.isEmpty
@@ -273,10 +274,7 @@ class SnFoodPlate extends StatelessWidget {
     if (count == 1) {
       final entry = shown.first;
       final iconSize = size * 0.36;
-      return Center(
-        key: key,
-        child: _plateToken(entry, iconSize),
-      );
+      return Center(key: key, child: _plateToken(entry, iconSize));
     }
 
     if (count == 2) {
@@ -363,16 +361,18 @@ class SnFoodPlate extends StatelessWidget {
     );
   }
 
-  Widget _plateToken(MapEntry<String, double> entry, double iconSize) =>
-      Tooltip(
-        message:
-            '${foodDisplayName(entry.key)} · ${entry.value.toStringAsFixed(1)} g',
-        child: SnFoodVector(
-          key: ValueKey('plate-food-${entry.key}'),
-          foodId: entry.key,
-          size: iconSize,
-        ),
-      );
+  Widget _plateToken(
+    MapEntry<String, double> entry,
+    double iconSize,
+  ) => Tooltip(
+    message:
+        '${foodDisplayName(entry.key)} · ${entry.value.toStringAsFixed(1)} g',
+    child: SnFoodVector(
+      key: ValueKey('plate-food-${entry.key}'),
+      foodId: entry.key,
+      size: iconSize,
+    ),
+  );
 }
 
 class _PlateSurfacePainter extends CustomPainter {
@@ -476,7 +476,8 @@ class _FoodVectorPainter extends CustomPainter {
       canvas.drawOval(rect, outline);
     }
 
-    switch (illustrationKey) {
+    final segments = illustrationKey.split('|');
+    switch (segments.first) {
       case 'apple':
         final body = Path()
           ..moveTo(24, 13)
@@ -613,6 +614,7 @@ class _FoodVectorPainter extends CustomPainter {
         canvas.drawRRect(crumb, Paint()..color = const Color(0xFFF6DBA5));
         canvas.drawRRect(crumb, outline);
       case 'rice':
+        ellipse(const Rect.fromLTWH(9, 13, 30, 22), const Color(0xFFF4DAA7));
         final grains = [
           const Offset(14, 19),
           const Offset(20, 16),
@@ -631,12 +633,17 @@ class _FoodVectorPainter extends CustomPainter {
           );
         }
         final bowl = Path()
-          ..moveTo(9, 29)
-          ..quadraticBezierTo(24, 43, 39, 29)
-          ..lineTo(35, 37)
-          ..quadraticBezierTo(24, 44, 13, 37)
+          ..moveTo(7, 25)
+          ..quadraticBezierTo(24, 31, 41, 25)
+          ..quadraticBezierTo(36, 45, 17, 39)
+          ..quadraticBezierTo(10, 36, 7, 25)
           ..close();
-        shape(bowl, const Color(0xFFD9E1E0));
+        shape(bowl, const Color(0xFF71ADA9));
+        line(
+          const Offset(15, 31),
+          const Offset(21, 35),
+          const Color(0xFFFFFDF6),
+        );
       case 'pasta':
         for (var index = 0; index < 5; index++) {
           final x = 13.0 + index * 5;
@@ -827,6 +834,8 @@ class _FoodVectorPainter extends CustomPainter {
             ..close();
           shape(chip, colors[i]);
         }
+      default:
+        _paintPantry(canvas, segments.first, segments.last);
     }
     canvas.restore();
   }

@@ -1,3 +1,9 @@
+import 'dart:convert';
+import 'dart:io';
+import 'dart:ui' as ui;
+
+import 'package:flutter/rendering.dart';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:smartnutri_app/src/food_illustrations.dart';
@@ -18,6 +24,51 @@ const List<String> _fixtureCatalogFoodIds = [
 ];
 
 void main() {
+  testWidgets('paint every active and candidate dataset ID', (tester) async {
+    final ids = <String>[];
+    for (final name in ['myfoodrepo-v2.1', 'foodseg103-candidate']) {
+      final data = jsonDecode(
+        File('../../training/configs/taxonomy.$name.json').readAsStringSync(),
+      );
+      for (final item in data['canonical_classes']) {
+        final id = item['food_id'] as String;
+        expect(foodIllustrationFor(id)?.foodId, id);
+        ids.add(id);
+      }
+    }
+    expect(ids.length, 186);
+    final key = GlobalKey();
+    await tester.binding.setSurfaceSize(const Size(896, 896));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: RepaintBoundary(
+            key: key,
+            child: Wrap(
+              children: [
+                for (final id in ids) SnFoodVector(foodId: id, size: 64),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    expect(find.byIcon(Icons.help_outline_rounded), findsNothing);
+    if (const bool.fromEnvironment('EXPORT_FOOD_PREVIEW')) {
+      final boundary =
+          key.currentContext!.findRenderObject()! as RenderRepaintBoundary;
+      await tester.runAsync(() async {
+        final image = await boundary.toImage();
+        final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
+        await File('../../outputs/food-vectors.png')
+            .writeAsBytes(bytes!.buffer.asUint8List());
+        image.dispose();
+      });
+    }
+    expect(tester.takeException(), isNull);
+  });
+
   test('candidate registry maps all 12 fixture catalog IDs and leaves unknown foods neutral', () {
     for (final foodId in _fixtureCatalogFoodIds) {
       final definition = foodIllustrationFor(foodId);

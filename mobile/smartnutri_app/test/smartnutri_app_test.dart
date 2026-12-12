@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:smartnutri_app/src/connected_screens.dart';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:smartnutri_app/src/smartnutri_app.dart';
@@ -35,7 +37,69 @@ Future<void> _tapVisibleAndPump(WidgetTester tester, Key key) async {
   await tester.pump(const Duration(milliseconds: 100));
 }
 
+class _HardwareApi extends _FakeApi {
+  final commands = <String>[];
+  @override
+  Future<ServiceHealth> health() async => const ServiceHealth(
+    api: 'available',
+    mode: 'production',
+    camera: 'configured',
+    scale: 'configured',
+    detector: 'ready',
+  );
+  @override
+  Future<LiveResult> liveScan(String action, {String? sessionId}) async {
+    commands.add(action);
+    final start = action == 'start';
+    final result = action == 'hands_clear';
+    activeSession = _liveSession(
+      revision: start
+          ? 1
+          : result
+          ? 3
+          : 2,
+      netMassG: result ? 50 : 0,
+      status: start ? 'awaiting_tare' : 'ready',
+      attributedMassG: result ? {'strawberry_raw': 50} : {},
+      nutrientTotals: result ? {'energy_kcal': 16} : {},
+    );
+    return (
+      session: activeSession!,
+      phase: start
+          ? 'idle'
+          : result
+          ? 'review'
+          : 'confirm',
+    );
+  }
+}
+
 void main() {
+  testWidgets('live tare requires a tap and presents a measured result', (
+    tester,
+  ) async {
+    final api = _HardwareApi();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: ConnectedScanScreen(api: api, onSaved: () {}),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(api.commands, isEmpty);
+    await _tapVisible(tester, const ValueKey('live-start'));
+    expect(api.commands, ['start']);
+    await tester.tap(find.byKey(const ValueKey('live-tare_empty')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(api.commands, ['start', 'tare_empty']);
+    await tester.tap(find.byKey(const ValueKey('live-hands_clear')));
+    await tester.pumpAndSettle();
+    expect(api.commands, ['start', 'tare_empty', 'hands_clear']);
+    expect(find.textContaining('Strawberry'), findsWidgets);
+    expect(tester.takeException(), isNull);
+  });
   testWidgets('welcome routes into a validated create-account flow', (
     tester,
   ) async {
@@ -193,6 +257,14 @@ void main() {
       expect(find.text('52 kcal'), findsOneWidget);
       expect(find.text('Protein'), findsOneWidget);
       expect(find.text('0.3 g'), findsOneWidget);
+      await tester.ensureVisible(find.byKey(const ValueKey('nutrition-apple')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('nutrition-apple')));
+      await tester.pumpAndSettle();
+      expect(find.text('10.4 g'), findsWidgets);
+      expect(find.textContaining('fixture:apple'), findsOneWidget);
+      Navigator.pop(tester.element(find.textContaining('fixture:apple')));
+      await tester.pumpAndSettle();
 
       final snapshot = _liveSession(revision: 4, netMassG: 150);
       api.activeSession = snapshot;
@@ -1223,7 +1295,7 @@ MealSessionSnapshot _liveSession({
   deviceId: 'scale-1',
   status: status,
   revision: revision,
-  tareAcknowledged: true,
+  tareAcknowledged: status != 'awaiting_tare',
   netMassG: netMassG,
   unresolvedMassG: unresolvedMassG,
   attributedMassG: attributedMassG ?? {'apple': netMassG},

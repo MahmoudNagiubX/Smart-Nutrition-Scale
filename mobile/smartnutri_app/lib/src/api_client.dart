@@ -29,7 +29,11 @@ abstract interface class SecureTokenVault {
   Future<void> clear();
 }
 
+typedef LiveResult = ({String phase, MealSessionSnapshot session});
+
 abstract interface class SmartNutriApi {
+  Future<void> discardScan(MealSessionSnapshot session);
+  Future<LiveResult> liveScan(String action, {String? sessionId});
   String? get endpoint;
   Future<void> configureEndpoint(String endpoint);
   Future<ApiUser?> restoreSession();
@@ -76,6 +80,40 @@ abstract interface class SmartNutriApi {
 }
 
 class SmartNutriApiClient implements SmartNutriApi {
+  @override
+  Future<void> discardScan(MealSessionSnapshot session) async {
+    final key = 'cancel-${session.sessionId}-${session.revision}';
+    await _request(
+      'POST',
+      '/api/v1/sessions/${Uri.encodeComponent(session.sessionId)}/invalidate',
+      authenticated: true,
+      body: {
+        'reason': 'owner_cancelled',
+        'event_id': key,
+        'idempotency_key': key,
+        'expected_revision': session.revision,
+        'occurred_at': DateTime.now().toUtc().toIso8601String(),
+      },
+    );
+  }
+
+  @override
+  Future<LiveResult> liveScan(String action, {String? sessionId}) async {
+    final result = await _request(
+      'POST',
+      '/api/v1/scan/live',
+      authenticated: true,
+      body: {'action': action, if (sessionId != null) 'session_id': sessionId},
+    );
+    final session = MealSessionSnapshot.fromJson(
+      result['session'] as Map<String, dynamic>,
+    );
+    if (sessionId != null && session.sessionId != sessionId) {
+      throw const FormatException('Unexpected scale session');
+    }
+    return (phase: result['phase'] as String, session: session);
+  }
+
   SmartNutriApiClient({
     required SecureTokenVault tokenVault,
     bool allowInsecureLoopbackTest = false,
