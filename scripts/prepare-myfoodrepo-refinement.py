@@ -62,6 +62,14 @@ def _metric_summary(rows: list[dict[str, str]], lookback: int = 10) -> dict[str,
         "latest_recall": float(rows[-1]["metrics/recall(B)"]),
         "latest_map50": float(rows[-1]["metrics/mAP50(B)"]),
         "latest_map50_95": float(rows[-1]["metrics/mAP50-95(B)"]),
+        "latest_train_box_loss": float(rows[-1]["train/box_loss"]),
+        "latest_train_cls_loss": float(rows[-1]["train/cls_loss"]),
+        "latest_train_l1_loss": float(rows[-1]["train/l1_loss"]),
+        "latest_val_box_loss": float(rows[-1]["val/box_loss"]),
+        "latest_val_cls_loss": float(rows[-1]["val/cls_loss"]),
+        "latest_val_l1_loss": float(rows[-1]["val/l1_loss"]),
+        "latest_lr_pg0": float(rows[-1]["lr/pg0"]),
+        "latest_lr_pg1": float(rows[-1]["lr/pg1"]),
         "recent_window_epochs": len(recent),
         "recent_map50_95_delta": delta,
         "recent_map50_95_slope_per_epoch": slope,
@@ -193,6 +201,23 @@ def prepare(args: argparse.Namespace) -> dict[str, object]:
         raise ValueError("checkpoint epochs do not match the validated CSV history")
     if abs(float(best["best_fitness"]) - float(summary["best_map50_95"])) > 1e-4:
         raise ValueError("best.pt fitness does not match the maximum validation mAP50-95 row")
+    for checkpoint in (best, last):
+        if checkpoint["parameter_count"] != 10_012_106 or checkpoint["class_count"] != 83:
+            raise ValueError("stage 1 checkpoint architecture differs from the verified YOLO26s 83-class model")
+        checkpoint_args = checkpoint["args"]
+        expected_args = {
+            "epochs": 60,
+            "patience": base_config.patience,
+            "batch": 15,
+            "imgsz": 640,
+            "optimizer": "MuSGD",
+            "amp": True,
+        }
+        for key, expected in expected_args.items():
+            if checkpoint_args.get(key) != expected:
+                raise ValueError(f"{key} in {Path(str(checkpoint['path'])).name} does not match the active run")
+    if abs(float(last["best_fitness"]) - float(summary["best_map50_95"])) > 1e-4:
+        raise ValueError("last.pt stored best fitness does not match the best selection-validation row")
 
     backup_dir = _backup_stage1(run_dir, base_config_path)
     remaining_budget = max(args.cumulative_budget - completed, 0)
@@ -200,6 +225,8 @@ def prepare(args: argparse.Namespace) -> dict[str, object]:
     trend_ok = (
         float(summary["recent_map50_95_slope_per_epoch"]) > 0.00015
         and float(summary["recent_map50_95_delta"]) >= 0.002
+        and float(summary["recent_val_box_loss_end"]) <= float(summary["recent_val_box_loss_start"]) * 1.05
+        and float(summary["recent_val_cls_loss_end"]) <= float(summary["recent_val_cls_loss_start"]) * 1.05
     )
     decision = "RUN_REFINEMENT" if stage2_epochs > 0 and trend_ok else "SKIP_PLATEAU_OR_BUDGET"
     report: dict[str, object] = {
@@ -209,7 +236,7 @@ def prepare(args: argparse.Namespace) -> dict[str, object]:
         "stage1_completed_epochs": completed,
         "cumulative_epoch_budget": args.cumulative_budget,
         "stage2_epoch_budget": stage2_epochs,
-        "trend_rule": "last 10 selection-validation rows: mAP50-95 linear slope > 0.00015/epoch and first-to-last gain >= 0.002",
+        "trend_rule": "last 10 selection-validation rows: mAP50-95 slope > 0.00015/epoch, gain >= 0.002, and neither validation box nor class loss rises >5%",
         "metrics": summary,
         "best_checkpoint": best,
         "last_checkpoint": last,
