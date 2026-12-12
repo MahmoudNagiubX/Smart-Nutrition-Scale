@@ -62,7 +62,7 @@ def _atomic_json(path: Path, value: dict[str, object]) -> None:
 def _write_progress(path: Path, value: dict[str, object], warning_state: dict[str, Any]) -> None:
     try:
         _atomic_json(path, value)
-    except OSError as exc:
+    except PermissionError as exc:
         now = time.perf_counter()
         previous_warning = float(warning_state.get("last_progress_warning", 0.0))
         if now - previous_warning >= 60:
