@@ -322,6 +322,7 @@ class TrainingConfig:
     accelerator_smoke_verified: bool = False
     verify_image_hashes: bool = False
     expected_ultralytics_version: str | None = None
+    training_overrides: dict[str, object] | None = None
 
     def __post_init__(self) -> None:
         if self.model_family != "yolo26s":
@@ -341,6 +342,44 @@ class TrainingConfig:
         for name in ("trusted_checkpoint", "amp", "dataset_rights_reviewed", "model_rights_reviewed", "accelerator_smoke_verified", "verify_image_hashes"):
             if not isinstance(getattr(self, name), bool):
                 raise ConfigurationError(f"{name} must be boolean")
+        overrides = self.training_overrides
+        if overrides is None:
+            return
+        if not isinstance(overrides, dict):
+            raise ConfigurationError("training_overrides must be an object")
+        allowed_overrides = {
+            "optimizer",
+            "lr0",
+            "lrf",
+            "cos_lr",
+            "warmup_epochs",
+            "mosaic",
+            "close_mosaic",
+        }
+        unknown_overrides = set(overrides) - allowed_overrides
+        if unknown_overrides:
+            raise ConfigurationError(f"unsupported training overrides: {sorted(unknown_overrides)}")
+        if "optimizer" in overrides and overrides["optimizer"] != "MuSGD":
+            raise ConfigurationError("training override optimizer must remain MuSGD")
+        for name, lower, upper in (
+            ("lr0", 0.00001, 0.01),
+            ("lrf", 0.0, 1.0),
+            ("warmup_epochs", 0.1, 3.0),
+            ("mosaic", 0.0, 1.0),
+        ):
+            if name not in overrides:
+                continue
+            value = overrides[name]
+            if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(float(value)):
+                raise ConfigurationError(f"training override {name} must be a finite number")
+            if not lower <= float(value) <= upper:
+                raise ConfigurationError(f"training override {name} must be in [{lower}, {upper}]")
+        if "cos_lr" in overrides and not isinstance(overrides["cos_lr"], bool):
+            raise ConfigurationError("training override cos_lr must be boolean")
+        if "close_mosaic" in overrides:
+            value = overrides["close_mosaic"]
+            if isinstance(value, bool) or not isinstance(value, int) or not 0 <= value <= 20:
+                raise ConfigurationError("training override close_mosaic must be an integer in [0, 20]")
 
     @classmethod
     def from_dict(cls, value: object) -> "TrainingConfig":

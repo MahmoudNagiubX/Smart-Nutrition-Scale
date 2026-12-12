@@ -194,12 +194,16 @@ def test_training_run_is_explicitly_cuda0_offline_and_disables_trackers(tmp_path
     captured: dict[str, object] = {}
 
     class FakeModel:
+        def __init__(self) -> None:
+            self.trainer = SimpleNamespace(epoch=-1)
+
         def add_callback(self, event: str, callback: object) -> None:
             captured.setdefault("callbacks", []).append((event, callback))  # type: ignore[union-attr]
 
         def train(self, **kwargs: object) -> None:
             captured["train_kwargs"] = kwargs
             captured["offline"] = os.environ.get("YOLO_OFFLINE")
+            Path(str(kwargs["project"]), str(kwargs["name"])).mkdir()
             with socket.socket() as stream:
                 with pytest.raises(OSError, match="network access is blocked"):
                     stream.connect(("127.0.0.1", 9))
@@ -229,12 +233,74 @@ def test_training_run_is_explicitly_cuda0_offline_and_disables_trackers(tmp_path
     assert kwargs["degrees"] == 5.0  # type: ignore[index]
     assert kwargs["hsv_h"] == 0.01  # type: ignore[index]
     assert kwargs["mosaic"] == 0.8  # type: ignore[index]
-    assert captured["callbacks"] == [
+    callbacks = captured["callbacks"]
+    assert callbacks[:2] == [
         ("on_train_start", install_camera_photometric_augmentation),
         ("on_train_start", install_training_class_weights),
     ]
+    assert [event for event, _ in callbacks] == [
+        "on_train_start",
+        "on_train_start",
+        "on_train_start",
+        "on_train_epoch_start",
+        "on_train_batch_end",
+        "on_fit_epoch_end",
+    ]
     assert captured["offline"] == "1"
     assert all(value is False for value in ultralytics.settings.values())
+
+
+def test_training_overrides_are_validated_and_applied_without_changing_defaults(tmp_path: Path) -> None:
+    config, _ = make_training_assets(tmp_path)
+    overrides = {
+        "optimizer": "MuSGD",
+        "lr0": 0.0003,
+        "lrf": 0.5,
+        "cos_lr": True,
+        "warmup_epochs": 1.0,
+        "mosaic": 0.4,
+        "close_mosaic": 5,
+    }
+    configured = TrainingConfig(**{**config.__dict__, "training_overrides": overrides})
+    kwargs = train_module._training_kwargs(configured, configured.output_dir)
+    assert kwargs["optimizer"] == "MuSGD"
+    assert kwargs["lr0"] == 0.0003
+    assert kwargs["lrf"] == 0.5
+    assert kwargs["cos_lr"] is True
+    assert kwargs["warmup_epochs"] == 1.0
+    assert kwargs["mosaic"] == 0.4
+    assert kwargs["close_mosaic"] == 5
+    assert kwargs["hsv_s"] == 0.4
+    assert kwargs["hsv_v"] == 0.25
+    assert kwargs["mixup"] == 0.0
+    resume_kwargs = train_module._training_kwargs(
+        configured,
+        configured.output_dir,
+        resume_from=configured.checkpoint_path,
+    )
+    assert resume_kwargs["resume"] == str(configured.checkpoint_path)
+    assert resume_kwargs["save_dir"] == str(configured.output_dir)
+
+
+@pytest.mark.parametrize(
+    "overrides, message",
+    [
+        ({"optimizer": "auto"}, "must remain MuSGD"),
+        ({"lr0": 0.1}, "lr0 must be in"),
+        ({"mosaic": True}, "mosaic must be a finite number"),
+        ({"cos_lr": 1}, "cos_lr must be boolean"),
+        ({"close_mosaic": 21}, "close_mosaic must be an integer"),
+        ({"cls": 1.0}, "unsupported training overrides"),
+    ],
+)
+def test_training_overrides_reject_unsupported_or_unsafe_values(
+    tmp_path: Path,
+    overrides: dict[str, object],
+    message: str,
+) -> None:
+    config, _ = make_training_assets(tmp_path)
+    with pytest.raises(ConfigurationError, match=message):
+        TrainingConfig(**{**config.__dict__, "training_overrides": overrides})
 
 
 def test_camera_training_corruption_preserves_box_metadata_and_clean_images() -> None:

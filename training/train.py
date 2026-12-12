@@ -264,6 +264,44 @@ def _install_live_progress(model: object, config: TrainingConfig, starting_compl
     return state
 
 
+def _training_kwargs(
+    config: TrainingConfig,
+    output_dir: Path,
+    *,
+    resume_from: Path | None = None,
+) -> dict[str, object]:
+    """Build one validated Ultralytics argument set for a run or exact resume."""
+    arguments: dict[str, object] = {
+        "data": str(config.data_yaml),
+        "imgsz": config.image_size,
+        "epochs": config.epochs,
+        "patience": config.patience,
+        "batch": config.batch,
+        "seed": config.seed,
+        "amp": config.amp,
+        "plots": False,
+        "project": str(output_dir.parent),
+        "name": output_dir.name,
+        "exist_ok": False,
+        "device": 0,
+        "workers": 0,
+        "cache": False,
+        "degrees": 5.0,
+        "translate": 0.1,
+        "scale": 0.4,
+        "hsv_h": 0.01,
+        "hsv_s": 0.4,
+        "hsv_v": 0.25,
+        "mosaic": 0.8,
+        "close_mosaic": 10,
+        "mixup": 0.0,
+    }
+    arguments.update(config.training_overrides or {})
+    if resume_from is not None:
+        arguments.update(resume=str(resume_from), save_dir=str(output_dir))
+    return arguments
+
+
 def _checkpoint_args(checkpoint: dict[str, Any]) -> tuple[object, dict[str, Any]]:
     ema = checkpoint.get("ema")
     args = getattr(ema, "args", None)
@@ -467,35 +505,18 @@ def run_training(
             release_awake_request = _hold_system_awake()
             try:
                 model.train(
-                    data=str(config.data_yaml),
-                    imgsz=config.image_size,
-                    epochs=config.epochs,
-                    patience=config.patience,
-                    batch=config.batch,
-                    seed=config.seed,
-                    amp=config.amp,
-                    plots=False,
-                    project=str(output_dir.parent),
-                    name=output_dir.name,
-                    exist_ok=False,
-                    device=0,
-                    workers=0,
-                    cache=False,
-                    degrees=5.0,
-                    translate=0.1,
-                    scale=0.4,
-                    hsv_h=0.01,
-                    hsv_s=0.4,
-                    hsv_v=0.25,
-                    mosaic=0.8,
-                    close_mosaic=10,
-                    mixup=0.0,
-                    **({"resume": str(prepared_checkpoint), "save_dir": str(output_dir)} if resume_from is not None else {}),
+                    **_training_kwargs(
+                        config,
+                        output_dir,
+                        resume_from=prepared_checkpoint if resume_from is not None else None,
+                    )
                 )
             finally:
                 release_awake_request()
             progress_state["status"] = "COMPLETED"
-            progress_state["completed_epochs"] = min(config.epochs, int(getattr(model.trainer, "epoch", -1)) + 1)
+            trainer = getattr(model, "trainer", None)
+            trainer_epoch = int(getattr(trainer, "epoch", starting_completed_epochs - 1))
+            progress_state["completed_epochs"] = min(config.epochs, max(starting_completed_epochs, trainer_epoch + 1))
             progress_state["target_epochs"] = config.epochs
             _write_progress(output_dir / "training-progress.json", {
                 "status": "COMPLETED",
@@ -541,7 +562,11 @@ def main(argv: list[str] | None = None) -> int:
             raise ConfigurationError("--resume-from can only be used with --run")
         document = json.loads(args.config.read_text(encoding="utf-8"))
         config = TrainingConfig.from_dict(document)
-        plan = validate_training_config(config, resume=args.resume_from is not None)
+        plan = (
+            validate_training_config(config)
+            if args.resume_from is None
+            else validate_training_config(config, resume=True)
+        )
         if args.dry_run:
             print(
                 json.dumps(
@@ -568,7 +593,10 @@ def main(argv: list[str] | None = None) -> int:
             return 0
         if os.environ.get("SMARTNUTRI_ALLOW_TRAINING") != "1":
             raise ConfigurationError("actual training requires SMARTNUTRI_ALLOW_TRAINING=1 in addition to all verified gates")
-        output = run_training(config, plan=plan, resume_from=args.resume_from)
+        if args.resume_from is None:
+            output = run_training(config, plan=plan)
+        else:
+            output = run_training(config, plan=plan, resume_from=args.resume_from)
         print(json.dumps({"training_status": "COMPLETED", "output_dir": str(output)}, sort_keys=True))
         return 0
     except (ConfigurationError, OSError, json.JSONDecodeError, TypeError, ValueError) as exc:
