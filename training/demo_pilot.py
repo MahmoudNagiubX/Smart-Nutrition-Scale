@@ -62,6 +62,8 @@ def prepare(root, scope):
                 stats[split]["boxes"][item[0]] += 1
             row["image"] = image.relative_to(root).as_posix()
             row["annotation_sha256"] = sha256(label.read_bytes()).hexdigest()
+            row["taxonomy_version"] = f"myfoodrepo-v2.1-demo{len(selected)}-r1"
+            row["verified_negative"] = not labels
             manifest.write(json.dumps(row) + "\n")
     names = [classes[index]["display_name"] for index in selected]
     (root / "data.yaml").write_text(

@@ -88,6 +88,8 @@ def workflow(backup, output, dataset):
         {"profile": str(path), "deployment": metrics["micro"], "ap": metrics["ap"],
          "image_coverage": metrics["image_coverage"]} for metrics, path in candidates
     ])
+    print(f"Frozen demo checkpoint {chosen['checkpoint']} with validation metrics {best['micro']}",
+          flush=True)
     options = ["--pilot-taxonomy", dataset / "taxonomy.json"] if chosen["model_ids"] is not None else []
     run("training.demo_recovery", "--checkpoint", chosen["checkpoint"], "--output", output / "held-out",
         "--device", chosen["device"], "--mode", chosen["mode"], "--size", chosen["size"],
