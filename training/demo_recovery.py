@@ -53,6 +53,25 @@ def validation_key(metrics):
             r if p >= .80 and r >= .30 else micro["f1"])
 
 
+def precision_class_thresholds(by_class, threshold):
+    """Use the same error cost for all foods, with shrinkage for sparse classes."""
+    thresholds = {}
+    for class_id, data in by_class.items():
+        support = data["ground_truth"]
+        if support < 30 or len(data["detections"]) < 20:
+            thresholds[class_id] = threshold
+            continue
+        curve = _global_curve({class_id: data}, support)
+        # One false positive costs four true positives at the 80% precision target.
+        choice = max(curve, key=lambda row: (
+            row["true_positives"] - 4 * row["false_positives"],
+            row["true_positives"], row["confidence"],
+        ))
+        delta = (min(1.0, choice["confidence"]) - threshold) * support / (support + 50)
+        thresholds[class_id] = min(1.0, max(0.0, threshold + max(-.20, min(.20, delta))))
+    return thresholds
+
+
 def infer(samples, checkpoint, classes, mode, size, device, output, model_ids=None):
     import cv2
     import numpy as np
@@ -113,13 +132,15 @@ def analyze(records, selected, names, output, frozen=None):
         threshold = min(1.0, float(operating["confidence"]))
         regularized, _ = _regularized_class_thresholds(by_class, threshold)
         policies = [(.25, None), (threshold, None), (threshold, regularized),
-                    (min(1.0, float(_best_f1(curve)["confidence"])), None)]
+                    (min(1.0, float(_best_f1(curve)["confidence"])), None),
+                    (threshold, precision_class_thresholds(by_class, threshold))]
         candidates = [_metrics_at_threshold(by_class, len(records), t, per) for t, per in policies]
         index = max(range(len(candidates)), key=lambda index: validation_key(candidates[index]))
         threshold, per_class = policies[index]
         write(output / "comparison.json", {"targets": targets, "original_025": candidates[0],
                                            "global": candidates[1], "per_class": candidates[2],
-                                           "balanced_f1": candidates[3]})
+                                           "balanced_f1": candidates[3],
+                                           "precision_regularized_per_class": candidates[4]})
     else:
         threshold = frozen["confidence"]
         per_class = {int(k): v for k, v in frozen["per_class"].items()} or None
