@@ -41,13 +41,19 @@ def workflow(backup, output, dataset):
         except subprocess.CalledProcessError as error:
             print(f"Refinement {mode} evaluation failed ({error.returncode}); baseline comparison remains available",
                   flush=True)
-    best, profile = max(candidates, key=lambda item: validation_key(item[0]))
+    def candidate_key(item):
+        metrics, _ = item
+        hit, useful, score = validation_key(metrics)
+        scope_size = len(metrics["configuration"]["selected_ids"]) if hit else 0
+        return hit, useful, scope_size, score
+
+    best, profile = max(candidates, key=candidate_key)
     winner = read(profile)
     try:
         evaluate(Path(winner["checkpoint"]), "a-best-768", winner["mode"], 768)
     except subprocess.CalledProcessError as error:
         print(f"768-pixel comparison failed ({error.returncode}); using successful comparisons", flush=True)
-    best, profile = max(candidates, key=lambda item: validation_key(item[0]))
+    best, profile = max(candidates, key=candidate_key)
     # Reserve eight hours before the earliest possible Monday submission time.
     pilot_cutoff = datetime(2026, 12, 13, 12).astimezone()
     pilot_status = "unneeded; Experiment A met both targets"
@@ -76,7 +82,7 @@ def workflow(backup, output, dataset):
                 pilot_status = "completed"
             except subprocess.CalledProcessError as error:
                 pilot_status = f"failed with subprocess exit {error.returncode}"
-    best, profile = max(candidates, key=lambda item: validation_key(item[0]))
+    best, profile = max(candidates, key=candidate_key)
     chosen = read(profile)
     chosen["selection_report"] = str(profile.with_name("metrics.json").resolve())
     chosen["met_validation_targets"] = validation_key(best)[0]
