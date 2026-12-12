@@ -1,4 +1,4 @@
-﻿"""Frozen EfficientNet-B2 classifier pilot for the single-food workflow."""
+"""Frozen EfficientNet-B2 classifier pilot for the single-food workflow."""
 import argparse
 from collections import Counter
 import json
@@ -13,7 +13,7 @@ from computer_vision.detection.yolo_adapter import _sha256
 
 
 def run(weights, destination, cap, detector_predictions=None, existing_head=None):
-    expected = "c35c147384e385a5bab5a8eabdabe5a3df0487ee4a554108626ae474a5bf755"
+    expected = "c35c147384e385a5bab5a8eabdabbe5a3df0487ee4a554108626ae474a5bf755"
     if _sha256(weights) != expected:
         raise ValueError("Cached EfficientNet-B2 checkpoint hash differs from the reviewed artifact")
     os.environ["CUDA_VISIBLE_DEVICES"] = "-1"
