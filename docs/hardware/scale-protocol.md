@@ -4,6 +4,8 @@
 
 The ESP32 sketch emits newline-framed JSON over USB serial at 115200 baud, 8-N-1. Samples are limited to 10 Hz. Each schema v1 event carries a device identifier derived from the chip ID, a random boot ID, increasing sequence and extended device uptime in milliseconds. Keep hardware identifiers out of published logs.
 
+The same schema-v1 weight event is also sent to the explicit private-LAN transport at up to 4 Hz using latest-value sampling. See the [LAN transport contract](../architecture/lan-scale-transport.md) for the challenge, per-device HMAC, signed response, pairing, and one fixed tare operation. The telemetry JSON fields and gram/calibration semantics are identical over serial and Wi-Fi; transport headers carry authentication and tare request acknowledgements.
+
 - A successful sample has `status=ok`, null error, signed 24-bit raw counts and filtered counts after median-of-five and EMA warmup (alpha 0.25).
 - Before calibration, during setup or while tare confirmation is pending, grams and calibration version are null and stability is unknown. Invalid storage is flagged. Only valid calibrated readings carry grams and a version. Grams are gross until a confirmed session tare, then net.
 - A stable window requires 1500 ms within 0.5 g total excursion. Exit hysteresis adds 0.25 g. An instantaneous deviation above 0.5 g from the filter resets stability. More than 400 ms without a sample clears session state. A 1500 ms readiness timeout, stuck-low output, rail count or invalid load/zero produces an error event. Repeated errors are suppressed until recovery.

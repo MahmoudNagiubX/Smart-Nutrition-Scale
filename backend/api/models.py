@@ -54,9 +54,9 @@ class LiveCommand(StrictModel):
 class HealthOut(StrictModel):
     api: Literal["available"]
     mode: Literal["production", "fixture"]
-    host: Literal["loopback"]
+    host: Literal["loopback", "lan_demo"]
     camera: Literal["not_configured", "configured"]
-    scale: Literal["not_configured", "configured"]
+    scale: Literal["not_configured", "configured", "offline", "calibration_required", "ready"]
     detector: Literal[
         "not_configured", "local_checkpoint_available", "model_not_ready", "ready"
     ]
@@ -64,7 +64,7 @@ class HealthOut(StrictModel):
 
 class DeviceOut(StrictModel):
     device_id: str
-    state: Literal["registered_offline"]
+    state: Literal["registered_offline", "offline", "calibration_required", "ready"]
 
 
 class GoalsInput(StrictModel):

@@ -1,6 +1,8 @@
 # SmartNutri V2.1 project progress
 
-Updated: 2026-12-12
+Updated: 2026-12-13
+
+> Dataset, model, camera, and training details below reflect the last recorded 2026-12-12 status. They were not rechecked in this task; the separate `Smart Scale` model-training workspace and training jobs were left untouched.
 
 ## Current status
 
@@ -31,7 +33,7 @@ The FoodSeg candidate export is 1,267,311,640 bytes and ignored by Git. Its taxo
 - The latest APK was built with the existing Gradle wrapper and explicit `--offline`: `assembleDebug` succeeded with 55 actionable tasks. `aapt` confirms package `org.smartnutri.smartnutri_app`, version `0.1.0`, min API 24 and target API 36. The APK was installed and launched on the authorized Samsung SM-A546E (Android 16/API 36); it was left on Today. Screenshot-level design comparison against the source archive remains unverified.
 - YOLO26s inference smoke: one 512×485 JPEG, SHA-256 `2d76f994463438d73d3371e6f6cb6c0518d3fa03905c39712d9fcea19decaae1`; CPU median 563.94 ms (3 runs), CUDA median 109.72 ms (3 runs), CUDA peak allocation 113,830,912 bytes. Checkpoint SHA verified before load; process-level network connections were blocked and Ultralytics sync was disabled.
 - AW615 explicit-index diagnostics (`device_index=0`, DirectShow, 60 measured frames each): requested 1920×1080@30 MJPG returned 1920×1080 YUY2; driver-reported 30 FPS, host-measured 4.81 FPS, mean/p95 read 208/219 ms, warm-up 1,687 ms, open plus warm-up 4,734 ms, zero stale drops. Requested 1280×720@30 MJPG returned 1280×720 YUY2; driver-reported 30 FPS, host-measured 10.08 FPS, mean/p95 read 100/125 ms, warm-up 906 ms, open plus warm-up 3,562 ms, zero stale drops. Both `mode_match` checks were false. Explicit MSMF 1280×720 did not become ready before timeout. Reports and captures are preserved under ignored `outputs/aw615-diagnostic-20261211` and `outputs/aw615-diagnostic-720p-20261211`.
-- The 2-epoch smoke and the full baseline are actual training executions. No full-run metric, final held-out evaluation, successful Android build/device run, scale access, firmware build, or scale operation is complete yet. FoodSeg103 remains excluded from detection training. The MyFoodRepo archive's source counts and class maps match the published release, but no publisher checksum was available.
+- At the 2026-12-12 training checkpoint, the 2-epoch smoke and full baseline were actual training executions; no full-run metric or final held-out evaluation was then available. This training status was not rechecked in this task. FoodSeg103 remains excluded from detection training in the last recorded status. The MyFoodRepo archive's source counts and class maps match the published release, but no publisher checksum was available.
 
 ## Bandwidth and package evidence
 
@@ -49,3 +51,33 @@ The FoodSeg candidate export is 1,267,311,640 bytes and ignored by Git. Its taxo
 2. Evaluate the selected checkpoint on selection validation, lock decisions, and evaluate held-out official validation only once.
 3. Integrate the trained class map/checkpoint through the existing detector adapter; keep nutrition unresolved until a verified food-to-nutrition mapping and measured scale data exist.
 4. Reposition the camera over a food plate and visually confirm the saved frame, then resolve its YUY2/FPS mismatch before claiming camera qualification. Android and physical scale checks remain separate gates.
+
+## Follow-on Wi-Fi scale transport — 2026-12-13
+
+Scope for this follow-on: `C:\Users\mahmo\Documents\Computer Vision Project\Smart Scale App` only. Starting branch/HEAD were `feature/app-backend-integration` / `73f39f78f1943fbd0caf43adf3db43dedca9c744`, with a clean worktree. The separate `Smart Scale` model-training workspace was not accessed or changed.
+
+### Implemented
+
+- Added the authenticated, single-device LAN transport and a `ScaleSource` implementation behind the existing USB/serial source contract. FastAPI pins the configured device, checks the existing per-user device pairing record, requires one-use HMAC-SHA256 challenges, and rejects wrong IDs, invalid signatures, duplicate sequences, stale messages, and retired boots.
+- Exposed only the existing guarded `TARE EMPTY` command over Wi-Fi. A tare request is bound to its request ID, device, boot, calibration version and newer sequence. A disconnect cancels the pending command; a reboot, duplicate, timeout or missing/stale telemetry cannot confirm it. The scan begins only after a later stable calibrated tared reading is within 0.5 g of zero.
+- Kept calibration status truthful: uncalibrated or invalid records still report null grams; tare is session-only. During tare settling, calibrated net grams and calibration version remain real measurements marked `warming`; the backend still waits for the later stable zero.
+- Added ESP32 station Wi-Fi configuration in the ignored local `scale_secrets.h`, automatic reconnect/backoff, bounded HTTP timeouts and latest-only telemetry on a separate task. HX711 sampling remains on GPIO32/33 and the serial calibration/recovery path remains available. USB stays selectable only via `--scale-transport usb`; Wi-Fi mode never falls back to USB.
+- Added explicit laptop private-IPv4 binding and subnet-limited debug HTTP/WebSocket support. The firewall command is documented only; no firewall setting was changed. Flutter still talks only to FastAPI; LAN HTTP requires a demo build, private address and in-app toggle. The main Android manifest retains `usesCleartextTraffic=false`.
+- The configured factor remains `432.413452` positive counts/gram, with firmware equation `(filtered_counts - zero_reference_counts) / counts_per_gram`. Firmware calibration checks compare two distinct known masses before an owner-run serial `CAL SAVE`; no calibration was written in this task.
+
+### Verification
+
+- ESP32 Arduino CLI compile, FQBN `esp32:esp32:esp32`, installed core 4.0.0: passed twice. Without a private config header: 389,197 bytes flash / 31,304 bytes RAM. Wi-Fi-configured branch compiled using only the placeholder template header (removed after build): 1,103,953 bytes flash / 52,656 bytes RAM. Neither build was flashed.
+- Portable C++ firmware syntax and simulated assertions: passed; WebAssembly harness reported failure line `0`.
+- Offline Python regressions: 67 passed, 6 image/frame tests deselected because Pillow is unavailable in the app's system Python. These cover telemetry contracts, serial scale behavior, the LAN link/source and meal-service calculations. LAN-only suite: 12 passed. Python `compileall` and `git diff --check` passed.
+- FastAPI LAN route and full scan-pipeline suites were not run because FastAPI, Pydantic, HTTPX and Uvicorn are absent from this app checkout. No packages were installed. A scan-pipeline test collection attempt confirmed the missing Pydantic dependency.
+- Flutter tests: 33 passed with `flutter test --no-pub`; `flutter analyze --no-pub`: no issues found (76.0 s).
+- Android debug APK built with Gradle 9.3.1 offline, 55 tasks; compile defines were `SMARTNUTRI_ALLOW_LAN_DEMO=true` and `SMARTNUTRI_ALLOW_LOOPBACK_TEST=true`. `aapt` confirms `org.smartnutri.smartnutri_app`, min API 24, target API 36, debug network-security config, and manifest `usesCleartextTraffic=false`. APK: `mobile/smartnutri_app/build/app/outputs/apk/debug/app-debug.apk`, 165,930,794 bytes, SHA-256 `BA9B2FF31BCF6CA50906D7A01EA23D5E9ED1BA90E71E969731D73710FFA8C7C0`. It was not installed on a phone.
+- The firmware factor was inspected against the existing counts/gram formula, but the original external calibration sketch was not supplied, so its convention cannot be independently compared. Do not save calibration until the owner verifies the sketch convention and the firmware's known-mass checks.
+
+### Still required from the owner
+
+1. Fill the ignored `firmware/esp32-scale/esp32_scale/scale_secrets.h` locally with the 2.4 GHz SSID/password, laptop's reserved Wi-Fi IPv4, port 8000 and a unique 32-byte HMAC key. Supply the same key to `SMARTNUTRI_SCALE_SECRET`; no credentials are committed.
+2. Confirm the calibration sketch's factor convention, then finish calibration and known-mass checks locally. Upload manually with the erase-all-flash option disabled; Codex did not flash, save calibration, or approve/load a model.
+3. Connect the phone to the same Wi-Fi and run physical acceptance with ESP32 wall power and its data cable removed. The phone was not connected for this task; no `adb reverse`, fixture, Wi-Fi loss/recovery, camera, food recognition, nutrition display or meal-save result is claimed.
+4. Use the physical procedure in [LAN scale transport](docs/architecture/lan-scale-transport.md): pair → tare the confirmed empty plate → add known food/mass → wait for stabilization → camera capture → recognition → verified nutrition display → save once → verify the diary; then test Wi-Fi loss/recovery and reboot handling.

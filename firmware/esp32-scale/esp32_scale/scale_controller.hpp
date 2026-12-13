@@ -55,7 +55,8 @@ struct ScaleController {
         return true;
     }
 
-    // Maintenance commands are local to USB. No command can supply a count or a factor.
+    // USB retains the recovery/calibration path; the authenticated LAN adapter
+    // invokes only the fixed TARE EMPTY command and never supplies a factor/count.
     const char* command(const char* line, uint64_t now, uint32_t nonce) {
         if (!strcmp(line, "STATUS")) return "status";
         if (!strcmp(line, "RESET SESSION")) {

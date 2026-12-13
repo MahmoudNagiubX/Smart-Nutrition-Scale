@@ -38,6 +38,40 @@ void main() {
   });
 
   test(
+    'private LAN HTTP needs the compiled demo and an explicit toggle',
+    () async {
+      final api = SmartNutriApiClient(
+        tokenVault: _MemoryVault(),
+        allowInsecureLanDemo: true,
+      );
+      expect(
+        () => api.configureEndpoint('http://192.168.1.20:8000'),
+        throwsA(isA<ApiClientException>()),
+      );
+      api.setLanDemoHttpEnabled(true);
+      await api.configureEndpoint('http://192.168.1.20:8000');
+      expect(api.endpoint, 'http://192.168.1.20:8000/');
+      await api.configureEndpoint('http://smartnutri-laptop.local:8000');
+      expect(api.endpoint, 'http://smartnutri-laptop.local:8000/');
+      expect(
+        () => api.configureEndpoint('http://example.com:8000'),
+        throwsA(isA<ApiClientException>()),
+      );
+    },
+  );
+
+  test(
+    'LAN demo remains unavailable when it was not compiled into the app',
+    () {
+      final api = SmartNutriApiClient(tokenVault: _MemoryVault());
+      expect(
+        () => api.setLanDemoHttpEnabled(true),
+        throwsA(isA<ApiClientException>()),
+      );
+    },
+  );
+
+  test(
     'live empty-plate tare is sent to the authenticated backend route',
     () async {
       final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);

@@ -1285,6 +1285,15 @@ class MealService:
             ).fetchall()
         return tuple(row["device_id"] for row in rows)
 
+    def is_device_registered(self, device_id: str) -> bool:
+        """Return whether an app principal has paired this device on this database."""
+        device_id = identifier(device_id, "device_id")
+        with self._store.read() as connection:
+            row = connection.execute(
+                "SELECT 1 FROM devices WHERE device_id=? LIMIT 1", (device_id,)
+            ).fetchone()
+        return row is not None
+
     def current_session(self, user_id: str) -> MealSnapshot | None:
         """Return the newest active session owned by a user, if one exists."""
         user_id = identifier(user_id, "user_id")

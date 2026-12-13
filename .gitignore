@@ -38,6 +38,7 @@ __pycache__/
 **/id_ed25519
 **/credentials.json
 **/secrets.json
+firmware/esp32-scale/esp32_scale/scale_secrets.h
 
 # Downloaded or processed dataset payloads; manifests and documentation stay trackable
 /data/downloads/

@@ -269,6 +269,10 @@ class SmartNutriApp extends StatelessWidget {
               'SMARTNUTRI_ALLOW_LOOPBACK_TEST',
               defaultValue: false,
             ),
+            allowInsecureLanDemo: const bool.fromEnvironment(
+              'SMARTNUTRI_ALLOW_LAN_DEMO',
+              defaultValue: false,
+            ),
           ),
       defaultApiEndpoint =
           defaultApiEndpoint ??

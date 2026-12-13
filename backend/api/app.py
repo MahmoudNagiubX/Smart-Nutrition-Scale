@@ -17,7 +17,7 @@ import sqlite3
 from typing import Annotated, Literal
 from zoneinfo import ZoneInfo
 
-from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response, WebSocket, WebSocketDisconnect
+from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request, Response, WebSocket, WebSocketDisconnect
 from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
@@ -69,6 +69,7 @@ from computer_vision.acquisition.contracts import ObservationValidationError, pa
 from computer_vision.acquisition.contracts import WeightObservation
 from computer_vision.detection.contracts import Detection
 from backend.api.rate_limit import LoginThrottle
+from backend.acquisition.lan_scale import LanScaleError
 
 
 _API_PREFIX = "/api/v1"
@@ -225,6 +226,9 @@ def create_app(
     login_throttle: LoginThrottle | None = None,
     session_ttl_seconds: int = 12 * 60 * 60,
     hardware=None,
+    scale_link=None,
+    allow_insecure_lan_demo: bool = False,
+    lan_demo_subnet: str | None = None,
     auth_clock: Callable[[], datetime] | None = None,
 ) -> FastAPI:
     """Create an API instance; fixture mode is an explicit, separate test database."""
@@ -232,6 +236,17 @@ def create_app(
         raise ValueError("source_mode must be production or fixture")
     if hardware is not None and source_mode != "production":
         raise ValueError("hardware requires production mode")
+    if scale_link is None and hardware is not None:
+        scale_link = getattr(hardware, "scale_link", None)
+    lan_network = None
+    if allow_insecure_lan_demo:
+        if not lan_demo_subnet:
+            raise ValueError("LAN demo HTTP requires an explicit private subnet")
+        lan_network = ipaddress.ip_network(lan_demo_subnet, strict=False)
+        if lan_network.version != 4 or not lan_network.is_private:
+            raise ValueError("LAN demo HTTP is limited to a private IPv4 subnet")
+    elif lan_demo_subnet is not None:
+        raise ValueError("lan_demo_subnet requires allow_insecure_lan_demo")
     path = Path(database_path) if database_path is not None and str(database_path) != ":memory:" else database_path
     if path is None:
         path = _default_database_path()
@@ -249,6 +264,8 @@ def create_app(
     )
     meals = MealService(path, source_mode=source_mode)
     goals = GoalService(path, source_mode=source_mode)
+    if scale_link is not None:
+        scale_link.set_paired_check(lambda: meals.is_device_registered(scale_link.device_id))
     live = None
     if hardware is not None:
         from backend.acquisition.live import LiveScan
@@ -269,17 +286,29 @@ def create_app(
     app = FastAPI(
         title="SmartNutri Local API",
         version="1.0.0",
-        description="Authenticated loopback API over the SmartNutri domain services.",
+        description="Authenticated SmartNutri API over the configured local transport.",
         lifespan=lifespan,
     )
     app.add_middleware(RequestBodyLimit)
     app.state.database_path = path
     app.state.source_mode = source_mode
     app.state.allow_insecure_test_transport = allow_insecure_test_transport
+    app.state.allow_insecure_lan_demo = allow_insecure_lan_demo
+    app.state.lan_demo_subnet = None if lan_network is None else str(lan_network)
     app.state.auth = auth
     app.state.meals = meals
     app.state.goals = goals
     app.state.login_throttle = limiter
+    app.state.scale_link = scale_link
+
+    def _lan_demo_client(host: str | None) -> bool:
+        if lan_network is None or host is None:
+            return False
+        try:
+            address = ipaddress.ip_address(host)
+        except ValueError:
+            return False
+        return address.version == 4 and address in lan_network
 
     @app.middleware("http")
     async def require_safe_transport(request: Request, call_next):
@@ -287,8 +316,8 @@ def create_app(
             host = request.client.host if request.client else None
             if not _is_loopback(host) and not (
                 allow_insecure_test_transport and host in {"testclient", "10.0.2.2"}
-            ):
-                return _error("https_required", "TLS is required outside loopback test transport.", 426)
+            ) and not (allow_insecure_lan_demo and _lan_demo_client(host)):
+                return _error("https_required", "TLS is required outside loopback or the explicit private LAN demo subnet.", 426)
         return await call_next(request)
 
     async def principal(
@@ -362,10 +391,49 @@ def create_app(
         return HealthOut(
             api="available",
             mode=source_mode,
-            host="loopback",
+            host="lan_demo" if allow_insecure_lan_demo else "loopback",
             camera="configured" if live else "not_configured",
-            scale="configured" if live else "not_configured",
+            scale=(scale_link.scale_state() if scale_link is not None else
+                   ("offline" if live else "not_configured")),
             detector="ready" if live else ("not_configured" if source_mode == "fixture" else "model_not_ready"),
+        )
+
+    @app.get(f"{_API_PREFIX}/scale/challenge", tags=["scale transport"])
+    def scale_challenge(device_id: str = Query(min_length=1, max_length=96)):
+        if scale_link is None:
+            return _error("scale_not_configured", "LAN scale transport is not configured.", 404)
+        try:
+            return {"nonce": scale_link.issue_challenge(device_id)}
+        except LanScaleError as exc:
+            return _error(exc.code, str(exc), exc.status_code)
+
+    @app.post(f"{_API_PREFIX}/scale/telemetry", tags=["scale transport"])
+    async def scale_telemetry(
+        request: Request,
+        x_sn_device_id: Annotated[str, Header(alias="X-SN-Device-Id")],
+        x_sn_nonce: Annotated[str, Header(alias="X-SN-Nonce")],
+        x_sn_signature: Annotated[str, Header(alias="X-SN-Signature")],
+        x_sn_ack_id: Annotated[str, Header(alias="X-SN-Ack-Id")] = "",
+        x_sn_ack_result: Annotated[str, Header(alias="X-SN-Ack-Result")] = "",
+    ):
+        if scale_link is None:
+            return _error("scale_not_configured", "LAN scale transport is not configured.", 404)
+        body = await request.body()
+        try:
+            response_body, response_hmac = scale_link.accept_telemetry(
+                device_id=x_sn_device_id,
+                nonce=x_sn_nonce,
+                signature=x_sn_signature,
+                ack_id=x_sn_ack_id,
+                ack_result=x_sn_ack_result,
+                body=body,
+            )
+        except LanScaleError as exc:
+            return _error(exc.code, str(exc), exc.status_code)
+        return Response(
+            content=response_body,
+            media_type="application/json",
+            headers={"X-SN-Response-Signature": response_hmac},
         )
 
     @app.post(
@@ -433,14 +501,19 @@ def create_app(
 
     @app.get(f"{_API_PREFIX}/devices", response_model=list[DeviceOut], tags=["devices"])
     def list_devices(user: Principal) -> list[DeviceOut]:
-        return [DeviceOut(device_id=item, state="registered_offline") for item in meals.registered_devices(user.user_id)]
+        result = []
+        for item in meals.registered_devices(user.user_id):
+            state = scale_link.scale_state() if scale_link is not None and item == scale_link.device_id else "registered_offline"
+            result.append(DeviceOut(device_id=item, state=state))
+        return result
 
     @app.post(f"{_API_PREFIX}/devices", response_model=DeviceOut, tags=["devices"])
     def register_device(body: DeviceInput, user: Principal) -> DeviceOut:
         if live and body.device_id != hardware.device_id:
             raise HTTPException(status_code=422)
         meals.register_device(user.user_id, body.device_id)
-        return DeviceOut(device_id=body.device_id, state="registered_offline")
+        state = scale_link.scale_state() if scale_link is not None and body.device_id == scale_link.device_id else "registered_offline"
+        return DeviceOut(device_id=body.device_id, state=state)
 
     def _goals_out(user_id: str) -> GoalsOut:
         item = goals.get(user_id)
@@ -667,7 +740,7 @@ def create_app(
             host = websocket.client.host if websocket.client else None
             if not _is_loopback(host) and not (
                 allow_insecure_test_transport and host in {"testclient", "10.0.2.2"}
-            ):
+            ) and not (allow_insecure_lan_demo and _lan_demo_client(host)):
                 await websocket.close(code=4403, reason="secure transport required")
                 return
         authorization = websocket.headers.get("authorization", "")

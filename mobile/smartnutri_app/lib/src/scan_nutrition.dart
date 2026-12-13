@@ -189,7 +189,11 @@ class _SessionNutritionSummary extends StatelessWidget {
   }
 }
 
-Future<void> _pairScale(BuildContext context, SmartNutriApi api) async {
+Future<void> _pairScale(
+  BuildContext context,
+  SmartNutriApi api, {
+  VoidCallback? onPaired,
+}) async {
   String id = '';
   final confirmed = await showDialog<bool>(
     context: context,
@@ -201,6 +205,7 @@ Future<void> _pairScale(BuildContext context, SmartNutriApi api) async {
         decoration: const InputDecoration(
           labelText: 'Scale ID',
           hintText: 'scale-...',
+          helperText: 'Use the device ID recorded during firmware setup.',
         ),
         onChanged: (value) => id = value.trim(),
       ),
@@ -222,13 +227,66 @@ Future<void> _pairScale(BuildContext context, SmartNutriApi api) async {
     if (!RegExp(r'^scale-[0-9a-f]{12}$').hasMatch(id))
       throw const FormatException();
     await api.registerDevice(id);
+    onPaired?.call();
     if (context.mounted)
       messenger.showSnackBar(const SnackBar(content: Text('Scale paired')));
   } catch (_) {
     if (context.mounted)
       messenger.showSnackBar(
-        const SnackBar(content: Text('Check the ID from scale STATUS.')),
+        const SnackBar(
+          content: Text('Check the device ID from firmware setup.'),
+        ),
       );
+  }
+}
+
+class _ScaleConnectionStatus extends StatelessWidget {
+  const _ScaleConnectionStatus({required this.scale});
+
+  final String scale;
+
+  @override
+  Widget build(BuildContext context) {
+    final (title, message, color) = switch (scale) {
+      'ready' => (
+        'Scale ready',
+        'The paired scale is online and calibrated.',
+        SnColors.success,
+      ),
+      'calibration_required' => (
+        'Calibration required',
+        'Complete and verify scale calibration before scanning.',
+        SnColors.error,
+      ),
+      _ => (
+        'Scale offline',
+        'Check Wi-Fi, power, pairing, and the laptop service.',
+        SnColors.error,
+      ),
+    };
+    return SnCard(
+      color: SnColors.canvas,
+      padding: const EdgeInsets.all(SnSpace.md),
+      child: Row(
+        children: [
+          Icon(
+            scale == 'ready' ? Icons.scale_rounded : Icons.wifi_off_rounded,
+            color: color,
+          ),
+          const SizedBox(width: SnSpace.sm),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(title, style: Theme.of(context).textTheme.titleSmall),
+                const SizedBox(height: 2),
+                Text(message, style: Theme.of(context).textTheme.bodySmall),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
   }
 }
 

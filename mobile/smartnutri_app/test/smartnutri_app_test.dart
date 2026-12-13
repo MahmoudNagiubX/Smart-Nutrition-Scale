@@ -44,7 +44,7 @@ class _HardwareApi extends _FakeApi {
     api: 'available',
     mode: 'production',
     camera: 'configured',
-    scale: 'configured',
+    scale: 'ready',
     detector: 'ready',
   );
   @override
@@ -209,7 +209,7 @@ void main() {
 
     expect(
       find.text(
-        'Connected to the local service. API: available; camera: not_configured; scale: not_configured; detector: model_not_ready.',
+        'Connected to the local service. Scale not configured. Camera: not_configured; detector: model_not_ready.',
       ),
       findsOneWidget,
     );
@@ -832,7 +832,8 @@ void main() {
     );
 
     await _tapVisible(tester, const ValueKey('connected-today-open-scan'));
-    expect(find.text('No active scan'), findsOneWidget);
+    expect(find.text('Scale offline'), findsOneWidget);
+    expect(find.text('Pair scale'), findsOneWidget);
     expect(find.byKey(const ValueKey('fixture-start-session')), findsNothing);
     await tester.tap(find.byKey(const ValueKey('connected-today-tab')));
     await tester.pumpAndSettle();

@@ -75,7 +75,11 @@ class _SmartNutriLandingState extends State<SmartNutriLanding> {
   @override
   void initState() {
     super.initState();
-    _endpointController = TextEditingController(text: widget.defaultEndpoint);
+    _endpointController = TextEditingController(
+      text: widget.defaultEndpoint.isEmpty
+          ? 'http://127.0.0.1:8000'
+          : widget.defaultEndpoint,
+    );
     if (widget.defaultEndpoint.isNotEmpty) _restore();
   }
 
@@ -176,6 +180,10 @@ class _SmartNutriLandingState extends State<SmartNutriLanding> {
     var testing = false;
     String? status;
     var failed = false;
+    final lanClient = widget.api is SmartNutriApiClient
+        ? widget.api as SmartNutriApiClient
+        : null;
+    var lanDemoEnabled = lanClient?.lanDemoHttpEnabled ?? false;
     await showDialog<void>(
       context: context,
       builder: (dialogContext) => StatefulBuilder(
@@ -195,14 +203,38 @@ class _SmartNutriLandingState extends State<SmartNutriLanding> {
                     controller: _endpointController,
                     keyboardType: TextInputType.url,
                     autocorrect: false,
-                    decoration: const InputDecoration(
+                    decoration: InputDecoration(
                       labelText: 'Service URL',
-                      hintText: 'https://your-local-service:8000',
+                      hintText: lanDemoEnabled
+                          ? 'http://192.168.1.20:8000'
+                          : 'https://your-local-service:8000',
                     ),
                   ),
+                  if (lanClient?.lanDemoAvailable ?? false) ...[
+                    const SizedBox(height: SnSpace.xs),
+                    SwitchListTile.adaptive(
+                      key: const ValueKey('lan-demo-http-toggle'),
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text('Private LAN demo (HTTP)'),
+                      subtitle: const Text(
+                        'Debug build only. Use a private laptop address on the same Wi-Fi.',
+                      ),
+                      value: lanDemoEnabled,
+                      onChanged: (value) {
+                        lanClient!.setLanDemoHttpEnabled(value);
+                        setDialogState(() {
+                          lanDemoEnabled = value;
+                          status = null;
+                          failed = false;
+                        });
+                      },
+                    ),
+                  ],
                   const SizedBox(height: SnSpace.sm),
                   Text(
-                    'Use HTTPS outside an explicitly enabled loopback debug test.',
+                    lanDemoEnabled
+                        ? 'The local demo accepts only private IPv4 or .local addresses. Release builds still require HTTPS.'
+                        : 'Use HTTPS. Localhost remains the default outside LAN demo mode.',
                     style: Theme.of(dialogContext).textTheme.bodySmall,
                   ),
                   if (status != null) ...[
@@ -238,9 +270,18 @@ class _SmartNutriLandingState extends State<SmartNutriLanding> {
                         final mode = health.mode == 'fixture'
                             ? 'isolated fixture service'
                             : 'local service';
+                        final scaleState = switch (health.scale) {
+                          'ready' => 'Scale ready',
+                          'calibration_required' =>
+                            'Scale calibration required',
+                          'offline' => 'Scale offline',
+                          'not_configured' ||
+                          'configured' => 'Scale not configured',
+                          _ => 'Scale status unavailable',
+                        };
                         setDialogState(() {
                           status =
-                              'Connected to the $mode. API: ${health.api}; camera: ${health.camera}; scale: ${health.scale}; detector: ${health.detector}.';
+                              'Connected to the $mode. $scaleState. Camera: ${health.camera}; detector: ${health.detector}.';
                           failed = false;
                         });
                       } on ApiClientException catch (error) {
@@ -2178,7 +2219,7 @@ class _ConnectedScanScreenState extends State<ConnectedScanScreen>
               final isFixture = healthSnapshot.data?.mode == 'fixture';
               final configured =
                   healthSnapshot.data?.mode == 'production' &&
-                  healthSnapshot.data?.scale == 'configured' &&
+                  healthSnapshot.data?.scale == 'ready' &&
                   healthSnapshot.data?.detector == 'ready';
               return ListView(
                 padding: const EdgeInsets.fromLTRB(
@@ -2202,6 +2243,25 @@ class _ConnectedScanScreenState extends State<ConnectedScanScreen>
                       message: _fixtureActionError!,
                       isError: true,
                     ),
+                    const SizedBox(height: 12),
+                  ],
+                  if (healthSnapshot.hasError) ...[
+                    const _InlineMessage(
+                      message: 'Backend unreachable. Check the service address and Wi-Fi connection.',
+                      isError: true,
+                    ),
+                    const SizedBox(height: 12),
+                  ] else if (healthSnapshot.data?.mode == 'production' &&
+                      healthSnapshot.data?.scale == 'ready' &&
+                      healthSnapshot.data?.detector != 'ready') ...[
+                    const _InlineMessage(
+                      message: 'Recognition is unavailable until the approved production model is configured.',
+                      isError: true,
+                    ),
+                    const SizedBox(height: 12),
+                  ] else if (healthSnapshot.data?.mode == 'production' &&
+                      !configured) ...[
+                    _ScaleConnectionStatus(scale: healthSnapshot.data!.scale),
                     const SizedBox(height: 12),
                   ],
                   _ReloadFutureBuilder<MealSessionSnapshot?>(
@@ -2234,6 +2294,31 @@ class _ConnectedScanScreenState extends State<ConnectedScanScreen>
                                 label: const Text('Pair scale'),
                                 onPressed: () =>
                                     _pairScale(context, widget.api),
+                              ),
+                            ],
+                          );
+                        if (!isFixture)
+                          return Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              const SnScanRigArt(height: 148),
+                              OutlinedButton.icon(
+                                icon: const Icon(Icons.link_rounded),
+                                label: const Text('Pair scale'),
+                                onPressed: () => _pairScale(
+                                  context,
+                                  widget.api,
+                                  onPaired: () => setState(() {
+                                    _healthFuture = widget.api.health();
+                                  }),
+                                ),
+                              ),
+                              TextButton.icon(
+                                icon: const Icon(Icons.refresh_rounded),
+                                label: const Text('Refresh status'),
+                                onPressed: () => setState(() {
+                                  _healthFuture = widget.api.health();
+                                }),
                               ),
                             ],
                           );

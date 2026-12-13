@@ -7,6 +7,7 @@ from typing import Callable
 from uuid import uuid4
 
 from backend.acquisition.scan_pipeline import MealScanPipeline
+from backend.acquisition.lan_scale import LanScaleLink, LanScaleSource
 from computer_vision.acquisition.sources import OpenCVCameraSource, SourceError
 from computer_vision.acquisition.serial_scale import UsbSerialScaleSource, _TareTransport
 
@@ -18,23 +19,36 @@ class LiveHardware:
     scale: Callable
     camera: Callable
     detector: object
+    scale_link: LanScaleLink | None = None
 
     @classmethod
     def configured(cls, *, port, device_id, camera_index, backend, manifest, checkpoint_load_approved,
-                   requested_size=(1920, 1080)):
+                   requested_size=(1920, 1080), scale_transport="usb", scale_link=None):
         from backend.model_handoff import build_local_yolo_detector
         detector = build_local_yolo_detector(
             manifest, checkpoint_load_approved=checkpoint_load_approved, scan_session_active=False
         )
 
-        def scale():
-            return UsbSerialScaleSource(port, expected_device_id=device_id, transport_factory=_TareTransport)
+        if scale_transport == "usb":
+            if not port:
+                raise ValueError("explicit USB scale transport requires a COM port")
+
+            def scale():
+                return UsbSerialScaleSource(port, expected_device_id=device_id, transport_factory=_TareTransport)
+        elif scale_transport == "wifi":
+            if scale_link is None or scale_link.device_id != device_id:
+                raise ValueError("Wi-Fi scale transport requires the pinned device link")
+
+            def scale():
+                return LanScaleSource(scale_link)
+        else:
+            raise ValueError("scale_transport must be explicitly usb or wifi")
 
         def camera(session_id):
             return OpenCVCameraSource(camera_index, session_id=session_id, backend=backend,
                                       requested_size=requested_size)
 
-        return cls(device_id, manifest.taxonomy_version, scale, camera, detector)
+        return cls(device_id, manifest.taxonomy_version, scale, camera, detector, scale_link)
 
 
 class Busy(Exception):
