@@ -7,9 +7,29 @@ String _text(Object? value, String field) {
 
 double? _number(Object? value) {
   if (value == null) return null;
-  if (value is num) return value.toDouble();
-  if (value is String) return double.tryParse(value);
-  return null;
+  final number = value is num
+      ? value.toDouble()
+      : value is String
+      ? double.tryParse(value)
+      : null;
+  return number != null && number.isFinite ? number : null;
+}
+
+double _requiredNumber(Object? value, String field) {
+  final number = _number(value);
+  if (number == null) {
+    throw FormatException('Service response is missing or has invalid $field.');
+  }
+  return number;
+}
+
+Map<String, double> _requiredNumbers(Object? value, String field) => _object(
+  value,
+).map((key, item) => MapEntry(key, _requiredNumber(item, '$field.$key')));
+
+Map<String, dynamic> _object(Object? value) {
+  if (value is Map) return Map<String, dynamic>.from(value);
+  return <String, dynamic>{};
 }
 
 int _integer(Object? value, String field) {
@@ -18,11 +38,6 @@ int _integer(Object? value, String field) {
 }
 
 bool _boolean(Object? value) => value == true;
-
-JsonMap _object(Object? value) {
-  if (value is Map) return Map<String, dynamic>.from(value);
-  return <String, dynamic>{};
-}
 
 class RegistrationResult {
   const RegistrationResult({required this.message});
@@ -163,10 +178,12 @@ class DailySummary {
       localDay: _text(json['local_day'], 'local_day'),
       timezoneName: _text(json['timezone_name'], 'timezone_name'),
       mealCount: _integer(json['meal_count'], 'meal_count'),
-      netMassG: _number(json['net_mass_g']) ?? 0,
+      netMassG: _requiredNumber(json['net_mass_g'], 'net_mass_g'),
       nutrientTotals: totals.map((key, value) => MapEntry(key, _number(value))),
-      nutrientCoverageG: _object(json['nutrient_coverage_g'])
-          .map((key, value) => MapEntry(key, _number(value) ?? 0)),
+      nutrientCoverageG: _requiredNumbers(
+        json['nutrient_coverage_g'],
+        'nutrient_coverage_g',
+      ),
       nutritionComplete: _boolean(json['nutrition_complete']),
     );
   }
@@ -269,16 +286,23 @@ class MealSessionSnapshot {
       status: _text(json['status'], 'status'),
       revision: _integer(json['revision'], 'revision'),
       tareAcknowledged: _boolean(json['tare_acknowledged']),
-      netMassG: _number(json['net_mass_g']) ?? 0,
-      unresolvedMassG: _number(json['unresolved_mass_g']) ?? 0,
-      attributedMassG: _object(json['attributed_mass_g'])
-          .map((key, value) => MapEntry(key, _number(value) ?? 0)),
+      netMassG: _requiredNumber(json['net_mass_g'], 'net_mass_g'),
+      unresolvedMassG: _requiredNumber(
+        json['unresolved_mass_g'],
+        'unresolved_mass_g',
+      ),
+      attributedMassG: _requiredNumbers(
+        json['attributed_mass_g'],
+        'attributed_mass_g',
+      ),
       ingredients: _object(json['ingredients']).map(
         (key, value) => MapEntry(key, MealIngredient.fromJson(_object(value))),
       ),
       nutrientTotals: nutrientValues(json['nutrient_totals']),
-      nutrientCoverageG: _object(json['nutrient_coverage_g'])
-          .map((key, value) => MapEntry(key, _number(value) ?? 0)),
+      nutrientCoverageG: _requiredNumbers(
+        json['nutrient_coverage_g'],
+        'nutrient_coverage_g',
+      ),
       nutritionComplete: _boolean(json['nutrition_complete']),
       latestWeightSequence: json['latest_weight_sequence'] is int
           ? json['latest_weight_sequence'] as int
@@ -309,7 +333,7 @@ class MealEvent {
     kind: _text(json['kind'], 'kind'),
     status: _text(json['status'], 'status'),
     foodId: json['food_id'] as String?,
-    deltaMassG: _number(json['delta_mass_g']) ?? 0,
+    deltaMassG: _requiredNumber(json['delta_mass_g'], 'delta_mass_g'),
     revision: _integer(json['revision'], 'revision'),
   );
 }
@@ -340,7 +364,7 @@ class MealIngredient {
         _object(value).map((key, item) => MapEntry(key, _number(item)));
     return MealIngredient(
       foodId: _text(json['food_id'], 'food_id'),
-      massG: _number(json['mass_g']) ?? 0,
+      massG: _requiredNumber(json['mass_g'], 'mass_g'),
       nutritionVersion: json['nutrition_version'] as String?,
       source: json['source'] as String?,
       sourceRecordId: json['source_record_id'] as String?,
@@ -393,15 +417,20 @@ class SavedMeal {
           ? DateTime.tryParse(json['saved_at'] as String)
           : null,
       timezoneName: _text(json['timezone_name'], 'timezone_name'),
-      netMassG: _number(json['net_mass_g']) ?? 0,
-      unresolvedMassG: _number(json['unresolved_mass_g']) ?? 0,
+      netMassG: _requiredNumber(json['net_mass_g'], 'net_mass_g'),
+      unresolvedMassG: _requiredNumber(
+        json['unresolved_mass_g'],
+        'unresolved_mass_g',
+      ),
       nutritionComplete: _boolean(json['nutrition_complete']),
       ingredients: rawIngredients.map(
         (key, value) => MapEntry(key, MealIngredient.fromJson(_object(value))),
       ),
       nutrientTotals: values(json['nutrient_totals']),
-      nutrientCoverageG: _object(json['nutrient_coverage_g'])
-          .map((key, value) => MapEntry(key, _number(value) ?? 0)),
+      nutrientCoverageG: _requiredNumbers(
+        json['nutrient_coverage_g'],
+        'nutrient_coverage_g',
+      ),
       isDeleted: _boolean(json['is_deleted']),
     );
   }

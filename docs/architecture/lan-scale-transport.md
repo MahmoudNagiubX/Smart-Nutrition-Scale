@@ -103,7 +103,7 @@ Use a hostname such as `smartnutri-laptop.local` only when it resolves on the ph
 
 Software tests and builds do not establish physical acceptance. Keep each result separate.
 
-1. Calibrate and validate the actual load cell with owner-selected reference masses. Confirm the saved calibration status/version and polarity; the factor stays `432.413452` counts per gram. Do not tare during calibration. This workspace does not auto-save calibration.
+1. Calibrate and validate the actual load cell with reference masses weighed on the kitchen scale. Confirm the saved calibration status/version and polarity; the configured factor is now `395.401978` counts per gram. Do not tare during calibration. Existing records made with `432.413452` are not silently accepted, and firmware does not auto-save calibration.
 2. Power the ESP32 from its USB wall adapter. Disconnect its USB data cable; leave the laptop camera on USB. Connect the phone to the same private Wi-Fi. Before this test, confirm `adb reverse --list` shows no mapping (or do not connect phone USB at all). No phone USB data or reverse tunnel is used.
 3. Pair the scale in the app, then check `GET /api/v1/health`: `scale=ready` means the paired ESP32 is sending fresh calibrated telemetry. `scale=offline` indicates missing telemetry; `scale=calibration_required` means the firmware correctly reports missing/invalid calibration. A failed health request means the backend is unreachable.
 4. Start a new scan. Place only the empty plate, tap **Tare empty plate** once, and wait for the acknowledged request and stable net reading within 0.5 g. Confirm calibration version does not change.

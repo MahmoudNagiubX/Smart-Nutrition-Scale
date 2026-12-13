@@ -25,9 +25,8 @@ static constexpr uint16_t kBackendPort = 8000;
 static constexpr const char* kScaleHmacSecretHex = "";
 #endif
 
-// Conditional ESP32-WROOM candidate only. These plan-provided GPIO candidates
-// have not been checked against a physical board or HX711 carrier; do not flash
-// or wire this build until the owner confirms the exact revisions and setup.
+// Owner reports a 38-pin ESP32-WROOM-32 and selects GPIO32/33 for HX711 DOUT/SCK.
+// Carrier routing, voltage levels, and physical wiring have not been inspected.
 constexpr uint8_t kHx711DoutPin = 32;
 constexpr uint8_t kHx711SckPin = 33;
 constexpr uint32_t kNoReadyTimeoutMs = 1500;  // provisional; adjust after bench characterization

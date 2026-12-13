@@ -38,6 +38,9 @@ Future<void> _tapVisibleAndPump(WidgetTester tester, Key key) async {
 }
 
 class _HardwareApi extends _FakeApi {
+  _HardwareApi({this.weightAfterTareG = 0});
+
+  final double weightAfterTareG;
   final commands = <String>[];
   @override
   Future<ServiceHealth> health() async => const ServiceHealth(
@@ -58,7 +61,11 @@ class _HardwareApi extends _FakeApi {
           : result
           ? 3
           : 2,
-      netMassG: result ? 50 : 0,
+      netMassG: result
+          ? 50
+          : action == 'tare_empty'
+          ? weightAfterTareG
+          : 0,
       status: start ? 'awaiting_tare' : 'ready',
       attributedMassG: result ? {'strawberry_raw': 50} : {},
       nutrientTotals: result ? {'energy_kcal': 16} : {},
@@ -132,6 +139,48 @@ void main() {
     await tester.pumpAndSettle();
     expect(api.commands, ['start', 'tare_empty', 'hands_clear']);
     expect(find.textContaining('Strawberry'), findsWidgets);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('live weight display suppresses zero noise within 0.3 g', (
+    tester,
+  ) async {
+    final api = _HardwareApi(weightAfterTareG: 0.2);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: ConnectedScanScreen(api: api, onSaved: () {}),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('live-start')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('live-tare_empty')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('0 g'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('live weight display preserves significant negative readings', (
+    tester,
+  ) async {
+    final api = _HardwareApi(weightAfterTareG: -0.8);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: ConnectedScanScreen(api: api, onSaved: () {}),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('live-start')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('live-tare_empty')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('-0.8 g'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
   testWidgets('welcome routes into a validated create-account flow', (

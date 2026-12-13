@@ -2435,7 +2435,7 @@ class _ConnectedScanScreenState extends State<ConnectedScanScreen>
                           if (configured &&
                               (status == 'awaiting_tare' || status == 'ready'))
                             LiveScanControls(
-                              grams: _displayNumber(net),
+                              grams: _displayLiveWeight(net),
                               phase: _phase,
                               awaitingTare: status == 'awaiting_tare',
                               busy: _commandBusy,
@@ -2504,7 +2504,7 @@ class _ConnectedScanScreenState extends State<ConnectedScanScreen>
                                             'scan-measured-weight',
                                           ),
                                           label: 'Measured weight',
-                                          valueText: _displayNumber(net),
+                                          valueText: _displayLiveWeight(net),
                                           unit: 'g',
                                           style: SnText.heroMetric(context)
                                               .copyWith(fontSize: 44),
@@ -4808,6 +4808,9 @@ class _ScanStageStrip extends StatelessWidget {
 }
 
 String _goalText(Object? value) => value == null ? '' : _displayNumber(value);
+
+String _displayLiveWeight(double grams) =>
+    _displayNumber(grams.abs() <= 0.3 ? 0.0 : grams);
 
 String _displayNumber(Object? value) {
   final number = _asDouble(value);

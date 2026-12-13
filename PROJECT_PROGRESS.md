@@ -2,7 +2,7 @@
 
 Updated: 2026-12-13
 
-> Dataset, model, camera, and training details below reflect the last recorded 2026-12-12 status. They were not rechecked in this task; the separate `Smart Scale` model-training workspace and training jobs were left untouched.
+> Dataset, model, camera, and training details below reflect the last recorded 2026-12-12 status. They were not rechecked in this task; the separate `Smart Scale` model-training workspace and training jobs were left untouched. The latest scale-factor correction and app regression results are recorded below this historical checkpoint.
 
 ## Current status
 
@@ -52,6 +52,15 @@ The FoodSeg candidate export is 1,267,311,640 bytes and ignored by Git. Its taxo
 3. Integrate the trained class map/checkpoint through the existing detector adapter; keep nutrition unresolved until a verified food-to-nutrition mapping and measured scale data exist.
 4. Reposition the camera over a food plate and visually confirm the saved frame, then resolve its YUY2/FPS mismatch before claiming camera qualification. Android and physical scale checks remain separate gates.
 
+## Smart Scale App weighing continuation — 2026-12-13
+
+This update is confined to `Smart Scale App`. The separate `Smart Scale` model-training checkout, datasets, model files and training jobs were not changed or interrupted.
+
+- The active ESP32 factor is `395.401978` positive counts/gram, replacing the historical `432.413452` value. The owner confirms a 38-pin ESP32-WROOM-32 and selects GPIO32/33 for HX711 DOUT/SCK; carrier routing, actual wiring and electrical levels remain uninspected. Owner-reported empty readings are preliminary and not independently verified.
+- Arduino CLI 1.6.0 / ESP32 core 4.0.0 compiled the sketch for `esp32:esp32:esp32` with the example placeholder header: 1,103,945 bytes flash (84%), 52,656 bytes RAM (16%). Portable firmware assertions passed. Nothing was uploaded and no calibration was saved.
+- Python suite: 218 passed with one existing deprecation warning. Flutter: 36 passed; analyzer clean. Offline Android build completed with LAN-demo and loopback-test debug defines; APK is `mobile/smartnutri_app/build/app/outputs/apk/debug/app-debug.apk` (165,930,857 bytes, SHA-256 `3C8780A0D51AAA478912457A47A8AC7FADC0F3FA2084F9092C63B8C266BC7981`). The package manifest retains `usesCleartextTraffic=false`.
+- Remaining gates: owner-configured Wi-Fi/HMAC secrets; local backend startup after production model/taxonomy/nutrition gates; manual Arduino upload with full-flash erase disabled; explicit two-reference calibration save; phone connection over LAN with no USB/ADB reverse; physical accuracy, tare, capture, recognition, nutrition, save, Wi-Fi recovery and standalone power tests.
+
 ## Follow-on Wi-Fi scale transport — 2026-12-13
 
 Scope for this follow-on: `C:\Users\mahmo\Documents\Computer Vision Project\Smart Scale App` only. Starting branch/HEAD were `feature/app-backend-integration` / `73f39f78f1943fbd0caf43adf3db43dedca9c744`, with a clean worktree. The separate `Smart Scale` model-training workspace was not accessed or changed.
@@ -63,7 +72,7 @@ Scope for this follow-on: `C:\Users\mahmo\Documents\Computer Vision Project\Smar
 - Kept calibration status truthful: uncalibrated or invalid records still report null grams; tare is session-only. During tare settling, calibrated net grams and calibration version remain real measurements marked `warming`; the backend still waits for the later stable zero.
 - Added ESP32 station Wi-Fi configuration in the ignored local `scale_secrets.h`, automatic reconnect/backoff, bounded HTTP timeouts and latest-only telemetry on a separate task. HX711 sampling remains on GPIO32/33 and the serial calibration/recovery path remains available. USB stays selectable only via `--scale-transport usb`; Wi-Fi mode never falls back to USB.
 - Added explicit laptop private-IPv4 binding and subnet-limited debug HTTP/WebSocket support. The firewall command is documented only; no firewall setting was changed. Flutter still talks only to FastAPI; LAN HTTP requires a demo build, private address and in-app toggle. The main Android manifest retains `usesCleartextTraffic=false`.
-- The configured factor remains `432.413452` positive counts/gram, with firmware equation `(filtered_counts - zero_reference_counts) / counts_per_gram`. Firmware calibration checks compare two distinct known masses before an owner-run serial `CAL SAVE`; no calibration was written in this task.
+- Historical at that checkpoint: the configured factor was `432.413452` positive counts/gram, with firmware equation `(filtered_counts - zero_reference_counts) / counts_per_gram`. It is superseded by the newer Smart Scale App weighing continuation above. No calibration was written in that earlier task.
 
 ### Verification
 
@@ -78,6 +87,6 @@ Scope for this follow-on: `C:\Users\mahmo\Documents\Computer Vision Project\Smar
 ### Still required from the owner
 
 1. Fill the ignored `firmware/esp32-scale/esp32_scale/scale_secrets.h` locally with the 2.4 GHz SSID/password, laptop's reserved Wi-Fi IPv4, port 8000 and a unique 32-byte HMAC key. Supply the same key to `SMARTNUTRI_SCALE_SECRET`; no credentials are committed.
-2. Confirm the calibration sketch's factor convention, then finish calibration and known-mass checks locally. Upload manually with the erase-all-flash option disabled; Codex did not flash, save calibration, or approve/load a model.
+2. The latest factor is owner-specified as positive counts per gram; the external sketch remains unavailable for independent source review. Finish the new-factor known-mass checks and calibration save locally after upload with the erase-all-flash option disabled. Codex did not flash, save calibration, or approve/load a model.
 3. Connect the phone to the same Wi-Fi and run physical acceptance with ESP32 wall power and its data cable removed. The phone was not connected for this task; no `adb reverse`, fixture, Wi-Fi loss/recovery, camera, food recognition, nutrition display or meal-save result is claimed.
 4. Use the physical procedure in [LAN scale transport](docs/architecture/lan-scale-transport.md): pair → tare the confirmed empty plate → add known food/mass → wait for stabilization → camera capture → recognition → verified nutrition display → save once → verify the diary; then test Wi-Fi loss/recovery and reboot handling.

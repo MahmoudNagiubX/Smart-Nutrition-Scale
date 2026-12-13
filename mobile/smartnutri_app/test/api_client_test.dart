@@ -179,6 +179,25 @@ void main() {
     expect(snapshot.nutritionComplete, isFalse);
   });
 
+  test('active session rejects a missing or non-finite measured mass', () {
+    final base = <String, dynamic>{
+      'session_id': 'session-1',
+      'user_id': 'user-1',
+      'device_id': 'scale-1',
+      'status': 'ready',
+      'revision': 3,
+      'tare_acknowledged': true,
+      'unresolved_mass_g': 0,
+      'attributed_mass_g': <String, double>{},
+    };
+
+    expect(() => MealSessionSnapshot.fromJson(base), throwsFormatException);
+    expect(
+      () => MealSessionSnapshot.fromJson({...base, 'net_mass_g': double.nan}),
+      throwsFormatException,
+    );
+  });
+
   test('login stores an origin-bound token, uses bearer headers and revokes it', () async {
     final requests = <String>[];
     Map<String, dynamic>? registrationBody;

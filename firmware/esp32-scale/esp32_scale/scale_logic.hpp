@@ -41,8 +41,8 @@ struct Calibration {
     bool valid = false;
 };
 
-// Owner-measured factor, interpreted as signed HX711 counts per gram.
-constexpr double kMeasuredCalibrationFactorCountsPerGram = 432.413452;
+// Latest owner-reported factor, interpreted as signed HX711 counts per gram.
+constexpr float CALIBRATION_FACTOR = 395.401978f;
 
 inline bool make_calibration(
     int32_t zero_reference_counts,
@@ -104,7 +104,7 @@ struct ReferenceSet {
 
     bool restore(uint64_t chip, Calibration& out) const {
         out = Calibration{};
-        Calibration candidate{zero, kMeasuredCalibrationFactorCountsPerGram, true};
+        Calibration candidate{zero, CALIBRATION_FACTOR, true};
         double spanMeasuredGrams = 0;
         double checkMeasuredGrams = 0;
         if (format != 1 || checksum != digest() || !version || !validDate(date) ||

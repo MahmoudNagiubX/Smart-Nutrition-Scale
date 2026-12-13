@@ -29,8 +29,8 @@ This checklist is prepared for owner-operated hardware testing. It has not been 
 
 ### Firmware and calibrated weight
 
-1. Verify the ESP32-WROOM board revision, HX711 carrier supply/logic, load-cell wiring, mounting and clear travel. GPIO32 DOUT and GPIO33 SCK are source candidates only; confirm them against the actual wiring before upload.
-2. In Arduino IDE, open `firmware/esp32-scale/esp32_scale/`, compile `esp32_scale.ino` with the already installed matching board core, and upload manually. Keep full-flash erase disabled to preserve Preferences. The configured factor is `432.413452` counts per gram; the firmware equation is `(raw_counts - zero_reference_counts) / factor` and reports grams.
+1. The owner reports a 38-pin ESP32-WROOM-32 with HX711 DOUT GPIO32, SCK GPIO33, HX711 supply 3.3 V, and the ESP32 on an external regulated 5 V adapter. Before operating, check the board revision, actual carrier supply/logic, load-cell wiring, mounting and clear travel; those physical details have not been inspected here.
+2. In Arduino IDE, open `firmware/esp32-scale/esp32_scale/`, compile `esp32_scale.ino` with the already installed matching board core, and upload manually. Keep full-flash erase disabled to preserve Preferences. The configured factor is `395.401978` counts per gram; the firmware equation is `(filtered_raw_counts - zero_offset_counts) / calibration_factor` and reports grams. Existing records calibrated with `432.413452` are rejected if their saved span/check masses fail against the new factor; after upload, redo the owner-supervised two-reference check and explicitly save only after it passes.
 3. Before the LAN test, use one USB serial reader at 115200 baud with newline termination to record the private device ID and inspect calibration status/version. Confirm known reference masses match the configured factor. If calibration is absent or invalid, the owner completes the firmware README procedure and confirms `CAL SAVE` readback. Close Serial Monitor before backend use.
 4. Check overload/error response and return to empty zero. Confirm session tare does not change the calibration version or factor. Never use the app tare with food on the platform.
 
@@ -51,4 +51,21 @@ This checklist is prepared for owner-operated hardware testing. It has not been 
 - Interrupt Wi-Fi while running and verify the app shows the scale offline, no stale sample can tare/scan, and ESP32 sampling continues. Restore Wi-Fi and check fresh sequence before restarting. No USB or `adb reverse` mapping is used in this LAN test.
 - Keep the record of board/core versions, firmware commit, factor, reference masses/counts, zero, device/boot/calibration IDs, selected Wi-Fi or COM transport, camera configuration, expected and observed grams, capture timestamps, food/nutrition record IDs, saved meal ID, and errors. Do not publish device IDs or account data.
 
-This run remains blocked until the owner supplies the production model handoff approval and reviewed production nutrition mapping, confirms board/wiring/calibration, uploads the firmware, and operates the physical LAN test. The existing simulated backend and Flutter tests validate software paths only; they do not qualify physical measurements or food recognition.
+This run remains blocked until the owner checks the carrier/wiring, validates and saves calibration, uploads the firmware, supplies the production model handoff approval and reviewed nutrition mapping, and operates the physical LAN test. The board type and selected GPIOs are owner-reported. The existing simulated backend and Flutter tests validate software paths only; they do not qualify physical measurements or food recognition.
+
+### Quantitative bench targets (pending physical tests)
+
+Use actual reference masses measured on the kitchen scale. These are acceptance targets, not results:
+
+| Check | Reference / method | Target |
+|---|---|---:|
+| Empty platform | Stabilized, no plate or load | Within ±0.3 g |
+| Mouse | About 57 g | Within ±2 g |
+| AirPods | About 88 g | Within ±2 g |
+| Phone | About 210 g | Within ±2.1 g |
+| Orange | About 270 g | Within ±2.7 g |
+| Repeated loading/unloading | Repeat each reference several times | Consistent readings; return to zero within ±2 g |
+| Five-minute drift | Hold a known reference in place | Maximum 2 g change |
+| Corner load | Same reference at each platform corner | Maximum 2 g position-dependent variation |
+| Wi-Fi recovery | Interrupt and restore the network without removing scale power | Automatic reconnect and fresh telemetry |
+| Standalone power | Wall-powered ESP32 with USB data cable removed | Valid sampling and LAN telemetry |
