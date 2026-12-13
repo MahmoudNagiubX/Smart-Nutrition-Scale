@@ -15,7 +15,7 @@ struct ScaleController {
     explicit ScaleController(Storage& store) : storage(store) {}
     Median5EmaFilter scaleFilter{kEmaAlpha};
     StabilityTracker massWindow{kMassWindow}, countWindow{kCountWindow};
-    ReferenceSet saved, pending;
+    ReferenceSet saved{}, pending{};
     Calibration calibration;
     SessionTare tare;
     uint64_t chip = 0, stageStart = 0, lastSampleExtendedMs = 0;
@@ -24,6 +24,11 @@ struct ScaleController {
     double filtered = 0, gross = 0;
     bool pendingZero = false;
     int32_t latestRaw = 0;
+    bool calibrationDiagnosticAvailable = false;
+    uint32_t lastCheckReferenceGrams = 0;
+    uint64_t lastCalibrationFactorMicro = 0;
+    double lastCheckMeasuredGrams = 0.0;
+    double lastCheckErrorGrams = 0.0;
 
     void resetWindows() {
         scaleFilter = Median5EmaFilter(kEmaAlpha);
@@ -40,6 +45,8 @@ struct ScaleController {
     }
 
     bool readRecord(ReferenceSet& record, Calibration& result) {
+        // Exact-size and format checks reject legacy records without migrating or
+        // reinterpreting their calibration using a new factor.
         return storageReady && storage.getBytesLength("refs") == sizeof(record) &&
             storage.getBytes("refs", &record, sizeof(record)) == sizeof(record) &&
             record.restore(chip, result);
@@ -58,6 +65,7 @@ struct ScaleController {
     // USB retains the recovery/calibration path; authenticated LAN invokes only
     // the fixed TARE EMPTY command and never supplies a count or calibration factor.
     const char* command(const char* line, uint64_t now, uint32_t nonce) {
+        calibrationDiagnosticAvailable = false;
         if (!strcmp(line, "STATUS")) return "status";
         if (!strcmp(line, "RESET SESSION")) {
             invalidateSession();
@@ -71,6 +79,7 @@ struct ScaleController {
         if (tare.valid) return "reset_session_first";
         if (!strcmp(line, "CAL BEGIN")) {
             if (!storageReady) return "storage_unavailable";
+            pending = ReferenceSet{};
             resetWindows();
             stageStart = now;
             stage = 4;
@@ -88,6 +97,7 @@ struct ScaleController {
         if (!storageReady) return "storage_unavailable";
         if (countWindow.state_at(now) != StabilityState::Stable ||
             std::fabs(latestRaw - filtered) > 200) return "wait_for_settling";
+        if (stage == 2 && !strcmp(line, "CAL SAVE")) return "check_required";
         uint32_t value;
         const int32_t counts = static_cast<int32_t>(filtered + (filtered < 0 ? -0.5 : 0.5));
         if (stage == 4 && !strncmp(line, "CAL ZERO EMPTY ", 15) &&
@@ -103,20 +113,59 @@ struct ScaleController {
             resetWindows();
             return "zero_recorded";
         }
-        if (stage == 1 && !strncmp(line, "CAL SPAN ", 9) && number(line + 9, value) &&
-            value && value <= 5000 && std::fabs(double(counts) - pending.zero) > 1000) {
+        if (stage == 1 && !strncmp(line, "CAL SPAN ", 9)) {
+            if (!number(line + 9, value) || value < 1 || value > 5000)
+                return "invalid_span_mass";
+            const int64_t countDelta = int64_t(counts) - pending.zero;
+            if (countDelta <= 0) return "wrong_span_polarity";
+            if (countDelta <= 1000) return "span_too_small";
+            Calibration candidate;
+            uint64_t factorMicro = 0;
+            if (!make_calibration(pending.zero, counts, value, candidate) ||
+                !encode_calibration_factor(candidate.counts_per_gram, factorMicro))
+                return "invalid_span";
             pending.span = counts;
             pending.spanGrams = value;
+            pending.countsPerGramMicro = factorMicro;
+            double measuredGrams = 0.0;
+            if (!grams_from_counts(candidate, counts, measuredGrams)) return "invalid_span";
+            lastCalibrationFactorMicro = factorMicro;
+            lastCheckReferenceGrams = value;
+            lastCheckMeasuredGrams = measuredGrams;
+            lastCheckErrorGrams = measuredGrams - value;
+            calibrationDiagnosticAvailable = true;
             stage = 2;
             resetWindows();
             return "span_recorded";
         }
-        if (stage == 2 && !strncmp(line, "CAL CHECK ", 10) && number(line + 10, value)) {
+        if (stage == 2 && !strncmp(line, "CAL CHECK ", 10)) {
+            if (!number(line + 10, value) || value < 1 || value > 5000)
+                return "invalid_check_mass";
+            if (value == pending.spanGrams) return "repeated_reference_mass";
+            if (counts == pending.span || counts == pending.zero)
+                return "repeated_reference_reading";
+            Calibration candidate{
+                pending.zero,
+                static_cast<double>(pending.countsPerGramMicro) /
+                    static_cast<double>(kCalibrationFactorScale),
+                pending.countsPerGramMicro != 0,
+            };
+            double measuredGrams = 0.0;
+            if (!grams_from_counts(candidate, counts, measuredGrams) || measuredGrams <= 0.0)
+                return "wrong_check_polarity";
+            const double errorGrams = measuredGrams - value;
+            calibrationDiagnosticAvailable = true;
+            lastCalibrationFactorMicro = pending.countsPerGramMicro;
+            lastCheckReferenceGrams = value;
+            lastCheckMeasuredGrams = measuredGrams;
+            lastCheckErrorGrams = errorGrams;
+            if (std::fabs(errorGrams) > reference_tolerance_grams(value))
+                return "check_mismatch";
             pending.check = counts;
             pending.checkGrams = value;
             pending.checksum = pending.digest();
-            Calibration candidate;
-            if (!pending.restore(chip, candidate)) return "reference_mismatch";
+            Calibration restored;
+            if (!pending.restore(chip, restored)) return "check_mismatch";
             stage = 3;
             return "check_passed";
         }

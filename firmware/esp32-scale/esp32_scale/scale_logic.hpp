@@ -41,8 +41,25 @@ struct Calibration {
     bool valid = false;
 };
 
-// Latest owner-reported factor, interpreted as signed HX711 counts per gram.
-constexpr float CALIBRATION_FACTOR = 395.401978f;
+constexpr uint32_t kReferenceSetFormat = 2;
+constexpr uint64_t kCalibrationFactorScale = 1000000ULL;
+constexpr double kMaximumCountsPerGram = 16777215.0;
+
+constexpr double reference_tolerance_grams(double reference_grams) {
+    return 0.5 + reference_grams * 0.005;
+}
+
+inline bool encode_calibration_factor(double factor, uint64_t& scaled_factor) {
+    scaled_factor = 0;
+    if (!std::isfinite(factor) || factor <= 0.0 || factor > kMaximumCountsPerGram)
+        return false;
+    const double scaled = factor * static_cast<double>(kCalibrationFactorScale) + 0.5;
+    if (!std::isfinite(scaled) || scaled < 1.0 ||
+        scaled > kMaximumCountsPerGram * static_cast<double>(kCalibrationFactorScale))
+        return false;
+    scaled_factor = static_cast<uint64_t>(scaled);
+    return scaled_factor != 0;
+}
 
 inline bool make_calibration(
     int32_t zero_reference_counts,
@@ -59,7 +76,7 @@ inline bool make_calibration(
     }
     const double difference = static_cast<double>(known_mass_counts) - zero_reference_counts;
     const double factor = difference / known_mass_grams;
-    if (!std::isfinite(factor) || factor == 0.0) {
+    if (!std::isfinite(factor) || factor <= 0.0 || factor > kMaximumCountsPerGram) {
         return false;
     }
     output = Calibration{zero_reference_counts, factor, true};
@@ -68,7 +85,7 @@ inline bool make_calibration(
 
 inline bool grams_from_counts(const Calibration& calibration, int32_t raw_counts, double& grams) {
     if (raw_counts < -8388608 || raw_counts > 8388607 || !calibration.valid || !std::isfinite(calibration.counts_per_gram) ||
-        calibration.counts_per_gram == 0.0) {
+        calibration.counts_per_gram <= 0.0) {
         return false;
     }
     grams = (static_cast<double>(raw_counts) - calibration.zero_reference_counts) /
@@ -76,14 +93,15 @@ inline bool grams_from_counts(const Calibration& calibration, int32_t raw_counts
     return std::isfinite(grams);
 }
 
-// Persist raw references so the configured measured factor is revalidated on restore.
-// Fixed-width fields only. The final word covers all preceding bytes.
+// Format 2 stores the factor derived only from the first span in micro-counts/g.
+// Format 1 omitted that factor and is rejected rather than reinterpreted.
 struct ReferenceSet {
-    uint32_t format = 1;
+    uint32_t format = kReferenceSetFormat;
     uint32_t chipHigh = 0, chipLow = 0;
     uint32_t date = 0, version = 0;
     int32_t zero = 0, span = 0, check = 0;
     uint32_t spanGrams = 0, checkGrams = 0;
+    uint64_t countsPerGramMicro = 0;
     uint32_t checksum = 0;
 
     uint32_t digest() const {
@@ -104,10 +122,22 @@ struct ReferenceSet {
 
     bool restore(uint64_t chip, Calibration& out) const {
         out = Calibration{};
-        Calibration candidate{zero, CALIBRATION_FACTOR, true};
+        if (format != kReferenceSetFormat) return false;
+        Calibration firstReference;
+        uint64_t derivedFactorMicro = 0;
+        if (!make_calibration(zero, span, spanGrams, firstReference) ||
+            !encode_calibration_factor(firstReference.counts_per_gram, derivedFactorMicro) ||
+            derivedFactorMicro != countsPerGramMicro)
+            return false;
+        Calibration candidate{
+            zero,
+            static_cast<double>(countsPerGramMicro) /
+                static_cast<double>(kCalibrationFactorScale),
+            true,
+        };
         double spanMeasuredGrams = 0;
         double checkMeasuredGrams = 0;
-        if (format != 1 || checksum != digest() || !version || !validDate(date) ||
+        if (checksum != digest() || !version || !validDate(date) ||
             chipHigh != (chip >> 32) || chipLow != static_cast<uint32_t>(chip) ||
             zero < -8388608 || zero > 8388607 || span < -8388608 || span > 8388607 ||
             check < -8388608 || check > 8388607 ||
@@ -115,13 +145,16 @@ struct ReferenceSet {
             std::fabs(double(span) - zero) <= 1000 ||
             checkGrams == spanGrams || check == span || check == zero ||
             !grams_from_counts(candidate, span, spanMeasuredGrams) || spanMeasuredGrams <= 0 ||
-            std::fabs(spanMeasuredGrams - spanGrams) > 0.5 + spanGrams * 0.005 ||
+            std::fabs(spanMeasuredGrams - spanGrams) > reference_tolerance_grams(spanGrams) ||
             !grams_from_counts(candidate, check, checkMeasuredGrams) || checkMeasuredGrams <= 0 ||
-            std::fabs(checkMeasuredGrams - checkGrams) > 0.5 + checkGrams * 0.005) return false;
+            std::fabs(checkMeasuredGrams - checkGrams) > reference_tolerance_grams(checkGrams)) return false;
         out = candidate;
         return true;
     }
 };
+
+static_assert(offsetof(ReferenceSet, countsPerGramMicro) == 40);
+static_assert(offsetof(ReferenceSet, checksum) == 48);
 
 struct SessionTare {
     bool valid = false;

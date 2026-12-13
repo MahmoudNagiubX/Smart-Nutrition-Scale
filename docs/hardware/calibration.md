@@ -1,18 +1,18 @@
 # Scale filtering, calibration and tare
 
-The latest owner-reported calibration factor is `395.401978` positive HX711 counts per gram. The owner also reports preliminary empty-platform readings between `-0.10 g` and `+0.08 g`; these have not been reproduced or independently checked here. The calibration sketch and original raw reference readings were not provided. Loaded accuracy, zero return, drift, repeatability, minimum increment, settling time, corner loading and mechanical fit still require device-side evidence.
+The calibration controller now derives its active factor from a stable empty zero and the first known mass. This change follows owner-provided bench observations from device `scale-e013343b015c` on 2026-12-13: approximate filtered counts were -311180 empty, -274870 at 84 g, -311178 after unloading, and -210870 at 231 g. The two loaded samples imply about 432.26 counts/g and the check differs from 231 g by about 1.06 g, within the existing 1.655 g tolerance. These were approximate live readings, not the exact stored command samples; they are regression evidence only. The device replied `reference_mismatch`, and no `CAL SAVE` was sent. Therefore this is not a passed or saved hardware calibration. Loaded accuracy, zero return, drift, repeatability, settling time, corner loading and mechanical fit remain unverified.
 
 ## Software representation
 
-The firmware configures `K = 395.401978` counts per gram in one authoritative constant and uses signed 24-bit conversion, median-of-five plus EMA output, finite/nonzero checks and independent session tare. A positive factor assumes counts increase as load increases. `CAL SPAN` and `CAL CHECK` verify the configured factor against two different known masses; the saved NVS record keeps device-bound zero/span/check counts, masses, date, version and checksum. On reboot, both references are checked against the active factor before calibrated grams are reported. A record from the superseded `432.413452` factor remains stored but is rejected when its reference masses do not match the new configuration. Raw counts remain beside `filtered_counts`; the latter is null until five samples arrive. EMA alpha 0.25 and the stability limits remain provisional until bench characterization. The equations are:
+The firmware uses signed 24-bit conversion, median-of-five plus EMA output, finite/range checks and independent session tare. A positive factor assumes counts increase as load increases. `CAL SPAN` derives `K = (R_span - R_zero) / M_span` from the stable zero and first known mass. `CAL CHECK` measures a second, different known mass using that fixed `K`; it does not participate in fitting. The existing tolerance is `0.5 g + 0.5%` of the check mass. Format 2 storage contains the derived factor in micro-counts/gram and device-bound zero/span/check counts, masses, date, version and checksum. On reboot, the factor is independently recomputed from the stored first reference, compared with the stored fixed-point value, and both masses are validated before calibrated grams are enabled. Legacy format 1 is rejected explicitly because it does not contain the derived factor; no automatic migration occurs. Raw counts remain beside `filtered_counts`; the latter is null until five samples arrive. EMA alpha 0.25 and stability limits remain provisional until bench characterization. The equations are:
 
 ```text
-K = (R_known - R_zero) / M_known
+K = (R_span - R_zero) / M_span
 W = (R - R_zero) / K
 W_session = W - W_tare_session
 ```
 
-`M_known` must be finite and positive. A zero, nonfinite or invalid factor cannot produce calibrated grams. Calibration is persisted only after explicit `CAL SAVE`. Empty-plate tare subtracts a session offset in grams and does not change `K` or the stored zero/span/check references; tare is not restored on boot. Firmware reports raw counts with `calibrated_grams=null` until a valid reference record is present.
+Both reference masses must be whole grams from 1 to 5000 and must differ. The first span must have positive polarity and exceed 1000 counts. A zero, nonfinite, negative or out-of-range factor cannot produce calibrated grams. A failed second check cannot be saved; calibration is persisted only after explicit `CAL SAVE` following `check_passed`. The serial reply reports the derived factor and, for a check, the measured mass and signed error without exposing secrets. Empty-plate tare subtracts a session offset in grams and does not change `K` or the stored zero/span/check references; tare is not restored on boot. Firmware reports raw counts with `calibrated_grams=null` until a valid reference record is present.
 
 Only the Flutter live weight display applies a ±0.3 g visual deadband. Firmware telemetry, backend state, tare verification, and signed mass calculations retain the actual signed measurement; significant negative readings are not clamped to zero.
 
@@ -24,7 +24,7 @@ After confirming exact load-cell and HX711 carrier documentation, mechanical mou
 
 1. Keep the platform empty and unloaded; inspect wiring and current-limited supply with power off.
 2. Capture raw signed counts during warm-up and empty-plate drift. Record time and temperature if available.
-3. Apply two distinct known masses weighed on the reference kitchen scale, within rated/mechanical limits. Record raw counts and verify `395.401978` against both readings before explicitly saving. Repeat at additional loads, the center and corners; calculate error, repeatability, drift, settling and minimum reliable increment.
+3. Apply two distinct known whole-gram masses verified on the reference kitchen scale, within rated/mechanical limits. Derive the factor from the first mass only, validate the second within the stated tolerance, and save only after `check_passed`. Repeat at additional loads, the center and corners; calculate error, repeatability, drift, settling and minimum reliable increment.
 4. Exercise explicit session tare only on a confirmed empty stable plate. Verify that tare changes the session reading to stable zero while preserving calibration factor, calibration version and zero reference.
 5. Test removal for signed negative changes and reconnect for boot/sequence reset handling.
 

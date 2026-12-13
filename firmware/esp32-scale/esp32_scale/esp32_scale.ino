@@ -412,8 +412,24 @@ void serviceCommands(uint64_t now) {
             if (!used && !discard) continue;
             line[used] = 0;
             const char* result = discard ? "invalid_line" : scale.command(line, now, esp_random());
-            Serial.printf("{\"reply\":\"%s\",\"device_id\":\"%s\",\"stage\":%u,\"date\":%u,\"version\":%u}\n",
-                          result, device, unsigned(scale.stage), unsigned(scale.saved.date), unsigned(scale.saved.version));
+            if (!discard && scale.calibrationDiagnosticAvailable) {
+                const int32_t measuredMilligrams = static_cast<int32_t>(
+                    scale.lastCheckMeasuredGrams * 1000.0 + 0.5);
+                const int32_t errorMilligrams = static_cast<int32_t>(
+                    scale.lastCheckErrorGrams >= 0.0
+                        ? scale.lastCheckErrorGrams * 1000.0 + 0.5
+                        : scale.lastCheckErrorGrams * 1000.0 - 0.5);
+                Serial.printf("{\"reply\":\"%s\",\"device_id\":\"%s\",\"stage\":%u,\"date\":%u,\"version\":%u,"
+                              "\"factor_microcounts_per_gram\":%" PRIu64 ",\"reference_mass_g\":%u,"
+                              "\"measured_mass_mg\":%" PRId32 ",\"error_mg\":%" PRId32 "}\n",
+                              result, device, unsigned(scale.stage), unsigned(scale.saved.date),
+                              unsigned(scale.saved.version), scale.lastCalibrationFactorMicro,
+                              unsigned(scale.lastCheckReferenceGrams), measuredMilligrams, errorMilligrams);
+            } else {
+                Serial.printf("{\"reply\":\"%s\",\"device_id\":\"%s\",\"stage\":%u,\"date\":%u,\"version\":%u}\n",
+                              result, device, unsigned(scale.stage), unsigned(scale.saved.date),
+                              unsigned(scale.saved.version));
+            }
             used = 0;
             discard = false;
             break;
