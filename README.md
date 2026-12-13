@@ -4,13 +4,15 @@ Smart Nutrition combines an overhead laptop webcam, an ESP32/HX711 scale, a loca
 
 ## Current delivery status
 
-The canonical source tree contains the integrated app, API, LAN scale transport, firmware source, model handoff, vector artwork, tests, and setup instructions. This is a **local assisted demo build**, not a public deployment or production-qualified nutrition system. Physical acceptance still requires the owner to configure Wi-Fi, compile/upload and validate the firmware, install the APK, and test the camera, scale, and phone on the same private network.
+The canonical source tree contains the integrated app, API, LAN scale transport, firmware source, model handoff, vector artwork, tests, and setup instructions. This is a **local assisted demo build**, not a public deployment or production-qualified nutrition system. The latest debug APK is built and installed on the A54. Physical acceptance still requires the owner to set up the approved private Wi-Fi, compile/upload and validate the firmware, and test the camera, scale, and phone together.
 
 The ESP32-WROOM-32 is owner-reported as the 38-pin board, with HX711 DOUT GPIO32, SCK GPIO33, positive `395.401978` counts/gram, and a separate regulated 5 V supply. The firmware keeps calibration persistence separate from session tare. The owner compiles and uploads it manually in Arduino IDE; this repository workflow does not flash the board.
 
 The approved YOLO26s checkpoint is local-only at `.cache/training-recovery/demo-preserved-20261212-222110/baseline-v24/best.pt` with SHA-256 `9540319da1e8085eca66eb5e7c66b460fc9986f718e88c955d39f485739e8a71`. Its fixed 14-class profile is explicitly assisted and requires user confirmation. On the official held-out split, the frozen operating point scored 80.0% precision and 38.5% recall (60 true positives, 15 false positives, 96 false negatives; 484 images, 125 containing supported classes). The 2,944-image selection-validation result was 80.00% precision and 39.79% recall. Neither establishes AW615 or meal-event accuracy. The checkpoint is not included in GitHub; its license/distribution review remains open.
 
-The 14 detector classes have vector illustrations, covered by the 186-ID Flutter illustration test. Nutrition mapping is **not complete**: zero of the 14 selected classes has an approved production nutrition record. Eight have USDA SR Legacy candidates awaiting preparation confirmation; six remain without a qualified record. The isolated assisted-demo database stores the pinned 83-class taxonomy and no nutrition values. Missing nutrients must remain unavailable and totals incomplete. See [the fixed-14 review](docs/nutrition/fixed14-class-review.md).
+All 14 detector classes have vector illustrations, covered by the 186-ID Flutter illustration test, and a source-verified USDA SR Legacy record in the local runtime database. Each record has one clearly displayed preparation default; the model does not recognize preparation, so the user must confirm or correct the proposed food before saving. The combined chips/french-fries model label defaults to a French-fries record and must remain unresolved if the visible item is potato chips. The assisted model remains low-recall and is not qualified for unattended recognition. See [the fixed-14 nutrition mapping](docs/nutrition/fixed14-class-review.md).
+
+Supported demo labels: apple, banana, orange, tomato, cucumber, carrot, potato, salad greens, egg, bread, yogurt, rice, chips/french fries, and almonds.
 
 ## Runtime layout
 
@@ -24,6 +26,10 @@ flowchart LR
 ```
 
 The phone talks only to FastAPI; it never connects directly to the scale. USB serial remains available only as an explicitly selected fallback. There is no automatic USB/Wi-Fi fallback. LAN HTTP is confined to the locally built debug APK, an explicit in-app toggle, and a private subnet. Release builds remain HTTPS-only. No router port-forward is used.
+
+## App screenshots
+
+No current A54 screenshot is included: ADB captures of the app are black even though the owner confirms the welcome screen is visible and responds to taps. The provided Crimson Editorial HTML is a design reference, not a screenshot of the running Flutter app. Capture and add a real device screenshot after the phone-to-backend LAN acceptance is available.
 
 ## Local software checks
 
@@ -77,12 +83,18 @@ $env:SMARTNUTRI_SCALE_SECRET = $secretLine.Substring('SMARTNUTRI_SCALE_SECRET='.
 
 ### Prepare the isolated assisted-demo database
 
-Run once. It refuses to overwrite an existing database and creates an isolated local database containing the pinned 83-class model taxonomy but **zero users and zero nutrition records**:
+For a fresh local runtime only, run once. It refuses to overwrite an existing database and creates an isolated database with the pinned 83-class taxonomy and no users or meals. Then install the fixed-14 nutrition defaults into that existing database. The current local runtime is already initialized and contains all 14 USDA records; do not run the initializer against it again.
 
 ```powershell
 & .\venv\Scripts\python.exe -B -m backend.api.initialize_assisted_demo_database `
   --database .\outputs\smartnutri-live-assisted-demo.sqlite3 `
   --approve-assisted-demo-taxonomy
+```
+
+```powershell
+& .\venv\Scripts\python.exe -B -m backend.nutrition.fixed14_catalog `
+  --database .\outputs\smartnutri-live-assisted-demo.sqlite3 `
+  --owner-authorized-defaults
 ```
 
 ### Start the real camera/scale runner
@@ -107,7 +119,7 @@ if ($cameraIndex -notmatch '^\d+$') { throw 'Camera index must be a nonnegative 
   --approve-assisted-demo-model
 ```
 
-An earlier successful diagnostic used DirectShow index 0 at 1280×720 YUY2, about 10 host-measured FPS, but its image showed a person/partial foreground plate rather than the full weighing surface. In the latest check, the explicit DirectShow index-0 open failed before any frame was captured. PnP currently lists `Full HD webcam` with unknown status and the internal UVC camera with error status; a device name alone does not establish AW615 identity or OpenCV index. Confirm the AW615 and its index, keep the scene clear and aimed at the weighing surface, then run a bounded diagnostic with that explicit index before starting the camera service. The runner opens only the selected camera and holds it for the active session.
+The latest explicit DirectShow index-0 diagnostic opened at 1280×720 but received YUY2 rather than the requested MJPG and measured about 10 host FPS. It captured a close-up red printed surface, not the full weighing area; no food recognition was run. PnP lists the external device as `Full HD webcam` (USB VID `1BCF`, PID `2284`) and the internal UVC camera is in error state. The name and USB ID do not independently identify the camera as an AUSDOM AW615. The owner must visually confirm that identity and adjust framing to show the whole weighing surface before acceptance. The runner opens only the explicitly selected camera and holds it for the active session.
 
 Use `http://<current-private-laptop-ip>:8000/api/v1/health` after the runner starts. In Flutter Connection settings, enter `http://<current-private-laptop-ip>:8000`, enable **Private LAN demo (HTTP)**, test the connection, sign in, and use **Pair scale** with the `STATUS` device ID. Do not use `adb reverse` for LAN acceptance. The APK default outside LAN mode remains loopback; release cleartext remains disabled.
 

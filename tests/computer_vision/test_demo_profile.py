@@ -114,11 +114,13 @@ def test_approved_demo_handoff_records_ordered_classes_and_held_out_limits() -> 
     }
     assert profile["license_review"]["checkpoint_redistribution"] == "unresolved; weights remain local-only"
     assert profile["nutrition_catalog"] == {
-        "mapping_status": "owner_review_required",
-        "production_records_available": 0,
+        "mapping_status": "reviewed_preparation_defaults",
+        "production_records_available": 14,
         "selected_class_count": 14,
-        "candidate_records_awaiting_preparation_confirmation": 8,
-        "classes_without_a_qualified_record": 6,
+        "candidate_records_awaiting_preparation_confirmation": 0,
+        "classes_without_a_qualified_record": 0,
+        "catalog_version": "usda-sr-legacy-2018-04-fixed14-defaults-v1",
+        "catalog_sha256": "972e67b8230f8b9db7d48b883ad96418ef9daa284f9b5f6ad1be7b418b968bc7",
         "review_path": "docs/nutrition/fixed14-class-review.md",
     }
 

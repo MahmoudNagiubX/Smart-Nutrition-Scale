@@ -319,6 +319,7 @@ class FoodCatalogItem {
     this.preparation,
     this.ediblePortionAssumption,
     this.mappingStatus,
+    this.mappingNote,
   });
 
   final String foodId;
@@ -331,6 +332,7 @@ class FoodCatalogItem {
   final String? preparation;
   final String? ediblePortionAssumption;
   final String? mappingStatus;
+  final String? mappingNote;
 
   factory FoodCatalogItem.fromJson(JsonMap json) {
     final nutrients = _object(json['nutrients_per_100g']);
@@ -345,6 +347,7 @@ class FoodCatalogItem {
       preparation: json['preparation'] as String?,
       ediblePortionAssumption: json['edible_portion_assumption'] as String?,
       mappingStatus: json['mapping_status'] as String?,
+      mappingNote: json['mapping_note'] as String?,
     );
   }
 }

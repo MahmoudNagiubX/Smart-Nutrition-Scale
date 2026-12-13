@@ -22,8 +22,9 @@ _IDENTIFIER = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.:-]{0,95}$")
 _MODEL_ID = re.compile(r"^[a-z0-9][a-z0-9._-]{0,95}$")
 _VERIFIED_MANIFEST_SEAL = object()
 _ASSISTED_DEMO_PROFILE = Path("computer_vision/detection/food_demo_model.json")
-_ASSISTED_DEMO_PROFILE_SHA256 = "bb4ee14ace7ba9fe9204897c41def9508eb5c314335650e6af42b828d8a758a8"
+_ASSISTED_DEMO_PROFILE_SHA256 = "e790ef5d55f49878c1ba075643f07a985c69b62b63a398d4d48b1f73fe0d8e13"
 _ASSISTED_DEMO_CHECKPOINT_SHA256 = "9540319da1e8085eca66eb5e7c66b460fc9986f718e88c955d39f485739e8a71"
+_ASSISTED_DEMO_NUTRITION_SHA256 = "972e67b8230f8b9db7d48b883ad96418ef9daa284f9b5f6ad1be7b418b968bc7"
 _ASSISTED_DEMO_SELECTED_IDS = (1, 5, 53, 75, 27, 19, 60, 64, 30, 12, 81, 63, 23, 0)
 
 
@@ -192,7 +193,7 @@ def build_approved_assisted_demo_detector(
         profile.get("schema_version") != 1
         or profile.get("status") != "approved_demo_fallback"
         or not isinstance(handoff, dict)
-        or handoff.get("version") != "smartnutri-yolo26s-fixed14-assisted-2026-12-13-v1"
+        or handoff.get("version") != "smartnutri-yolo26s-fixed14-assisted-2026-12-13-v2"
         or handoff.get("production_qualified") is not False
         or handoff.get("checkpoint_load_requires_explicit_runtime_approval") is not True
         or handoff.get("checkpoint_distribution") != "local-only; do not commit or publish weights"
@@ -220,13 +221,25 @@ def build_approved_assisted_demo_detector(
         or input_profile.get("size") != 640
         or evaluation.get("status") != "held-out evaluation completed; validation targets not met"
         or license_review.get("checkpoint_redistribution") != "unresolved; weights remain local-only"
-        or nutrition.get("mapping_status") != "owner_review_required"
-        or nutrition.get("production_records_available") != 0
+        or nutrition.get("mapping_status") != "reviewed_preparation_defaults"
+        or nutrition.get("production_records_available") != 14
         or nutrition.get("selected_class_count") != 14
-        or nutrition.get("candidate_records_awaiting_preparation_confirmation") != 8
-        or nutrition.get("classes_without_a_qualified_record") != 6
+        or nutrition.get("candidate_records_awaiting_preparation_confirmation") != 0
+        or nutrition.get("classes_without_a_qualified_record") != 0
+        or nutrition.get("catalog_version") != "usda-sr-legacy-2018-04-fixed14-defaults-v1"
+        or nutrition.get("catalog_sha256") != _ASSISTED_DEMO_NUTRITION_SHA256
     ):
         raise ModelManifestError("assisted-demo profile settings or scope changed")
+
+    nutrition_path = _path_under_root(
+        root / "backend/nutrition/data/fixed14_usda_2018_04.json", root, "fixed-14 USDA catalog"
+    )
+    try:
+        nutrition_digest = _sha256(nutrition_path.read_bytes())
+    except OSError as exc:
+        raise ModelManifestError("fixed-14 USDA nutrition catalog cannot be read") from exc
+    if nutrition_digest != _ASSISTED_DEMO_NUTRITION_SHA256:
+        raise ModelManifestError("fixed-14 USDA catalog does not match the approved assisted-demo profile")
 
     runtime = handoff.get("runtime_compatibility")
     if not isinstance(runtime, dict) or runtime != _installed_runtime_versions():

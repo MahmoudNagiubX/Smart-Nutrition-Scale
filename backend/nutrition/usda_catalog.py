@@ -143,18 +143,19 @@ def usda_nutrition_records() -> tuple[NutritionRecord, ...]:
 def usda_food_metadata(food_id: str, version: str) -> dict[str, object] | None:
     """Return exact USDA description and assumptions for a matching record version."""
     package = _read_package()
-    if version != package["catalog_version"]:
-        return None
-    for entry in package["mapped_foods"]:
-        if entry["canonical_food_id"] == food_id:
-            return {
-                "fdc_id": entry["fdc_id"],
-                "source_description": entry["source_description"],
-                "preparation": entry["preparation"],
-                "edible_portion_assumption": entry["edible_portion_assumption"],
-                "mapping_status": entry.get("mapping_status", package["mapping_status"]),
-            }
-    return None
+    if version == package["catalog_version"]:
+        for entry in package["mapped_foods"]:
+            if entry["canonical_food_id"] == food_id:
+                return {
+                    "fdc_id": entry["fdc_id"],
+                    "source_description": entry["source_description"],
+                    "preparation": entry["preparation"],
+                    "edible_portion_assumption": entry["edible_portion_assumption"],
+                    "mapping_status": entry.get("mapping_status", package["mapping_status"]),
+                }
+    from backend.nutrition.fixed14_catalog import fixed14_food_metadata
+
+    return fixed14_food_metadata(food_id, version)
 
 
 def install_usda_catalog(

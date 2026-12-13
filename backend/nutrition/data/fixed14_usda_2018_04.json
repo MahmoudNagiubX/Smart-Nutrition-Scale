@@ -1,0 +1,814 @@
+{
+  "catalog_version": "usda-sr-legacy-2018-04-fixed14-defaults-v1",
+  "mapping_status": "reviewed_preparation_defaults",
+  "reviewed_on": "2026-12-13",
+  "review_basis": "Owner requested verified nutrition mappings for every fixed-14 class and explicitly authorized clearly identified preparation defaults.",
+  "source": {
+    "name": "USDA FoodData Central SR Legacy CSV",
+    "release": "April 2018",
+    "archive_file": "FoodData_Central_sr_legacy_food_csv_2018-04.zip",
+    "archive_sha256": "b80817294b8850530aaedf2e515c02593b1824f763a0ff356e5c2081643e6fd0",
+    "citation": "U.S. Department of Agriculture, Agricultural Research Service. FoodData Central, 2019. https://fdc.nal.usda.gov/",
+    "license": "USDA FoodData Central public domain / CC0 1.0"
+  },
+  "foods": [
+    {
+      "model_class_id": 1,
+      "model_class_name": "apple",
+      "food_id": "myfoodrepo-v2.1:apple",
+      "display_name": "apple",
+      "fdc_id": 171688,
+      "data_type": "sr_legacy_food",
+      "source_description": "Apples, raw, with skin (Includes foods for USDA's Food Distribution Program)",
+      "preparation": "Raw apple with skin",
+      "edible_portion_assumption": "Weigh the edible apple; exclude the core and seeds if not eaten.",
+      "mapping_status": "owner_authorized_default",
+      "mapping_note": null,
+      "nutrients": [
+        {
+          "nutrient_id": 1008,
+          "name": "Energy",
+          "unit": "KCAL",
+          "amount": "52"
+        },
+        {
+          "nutrient_id": 1003,
+          "name": "Protein",
+          "unit": "G",
+          "amount": "0.26"
+        },
+        {
+          "nutrient_id": 1005,
+          "name": "Carbohydrate, by difference",
+          "unit": "G",
+          "amount": "13.81"
+        },
+        {
+          "nutrient_id": 1004,
+          "name": "Total lipid (fat)",
+          "unit": "G",
+          "amount": "0.17"
+        },
+        {
+          "nutrient_id": 1079,
+          "name": "Fiber, total dietary",
+          "unit": "G",
+          "amount": "2.4"
+        },
+        {
+          "nutrient_id": 2000,
+          "name": "Sugars, Total",
+          "unit": "G",
+          "amount": "10.39"
+        },
+        {
+          "nutrient_id": 1093,
+          "name": "Sodium, Na",
+          "unit": "MG",
+          "amount": "1"
+        }
+      ]
+    },
+    {
+      "model_class_id": 5,
+      "model_class_name": "banana",
+      "food_id": "myfoodrepo-v2.1:banana",
+      "display_name": "banana",
+      "fdc_id": 173944,
+      "data_type": "sr_legacy_food",
+      "source_description": "Bananas, raw",
+      "preparation": "Raw banana, peeled edible portion",
+      "edible_portion_assumption": "Weigh peeled banana flesh; exclude peel and stem.",
+      "mapping_status": "owner_authorized_default",
+      "mapping_note": null,
+      "nutrients": [
+        {
+          "nutrient_id": 1008,
+          "name": "Energy",
+          "unit": "KCAL",
+          "amount": "89"
+        },
+        {
+          "nutrient_id": 1003,
+          "name": "Protein",
+          "unit": "G",
+          "amount": "1.09"
+        },
+        {
+          "nutrient_id": 1005,
+          "name": "Carbohydrate, by difference",
+          "unit": "G",
+          "amount": "22.84"
+        },
+        {
+          "nutrient_id": 1004,
+          "name": "Total lipid (fat)",
+          "unit": "G",
+          "amount": "0.33"
+        },
+        {
+          "nutrient_id": 1079,
+          "name": "Fiber, total dietary",
+          "unit": "G",
+          "amount": "2.6"
+        },
+        {
+          "nutrient_id": 2000,
+          "name": "Sugars, Total",
+          "unit": "G",
+          "amount": "12.23"
+        },
+        {
+          "nutrient_id": 1093,
+          "name": "Sodium, Na",
+          "unit": "MG",
+          "amount": "1"
+        }
+      ]
+    },
+    {
+      "model_class_id": 53,
+      "model_class_name": "orange",
+      "food_id": "myfoodrepo-v2.1:orange",
+      "display_name": "orange",
+      "fdc_id": 169097,
+      "data_type": "sr_legacy_food",
+      "source_description": "Oranges, raw, all commercial varieties",
+      "preparation": "Raw orange, peeled edible portion; all commercial varieties",
+      "edible_portion_assumption": "Weigh edible orange flesh; exclude peel and seeds.",
+      "mapping_status": "owner_authorized_default",
+      "mapping_note": null,
+      "nutrients": [
+        {
+          "nutrient_id": 1008,
+          "name": "Energy",
+          "unit": "KCAL",
+          "amount": "47"
+        },
+        {
+          "nutrient_id": 1003,
+          "name": "Protein",
+          "unit": "G",
+          "amount": "0.94"
+        },
+        {
+          "nutrient_id": 1005,
+          "name": "Carbohydrate, by difference",
+          "unit": "G",
+          "amount": "11.75"
+        },
+        {
+          "nutrient_id": 1004,
+          "name": "Total lipid (fat)",
+          "unit": "G",
+          "amount": "0.12"
+        },
+        {
+          "nutrient_id": 1079,
+          "name": "Fiber, total dietary",
+          "unit": "G",
+          "amount": "2.4"
+        },
+        {
+          "nutrient_id": 2000,
+          "name": "Sugars, Total",
+          "unit": "G",
+          "amount": "9.35"
+        },
+        {
+          "nutrient_id": 1093,
+          "name": "Sodium, Na",
+          "unit": "MG",
+          "amount": "0"
+        }
+      ]
+    },
+    {
+      "model_class_id": 75,
+      "model_class_name": "tomato",
+      "food_id": "myfoodrepo-v2.1:tomato",
+      "display_name": "tomato",
+      "fdc_id": 170457,
+      "data_type": "sr_legacy_food",
+      "source_description": "Tomatoes, red, ripe, raw, year round average",
+      "preparation": "Red, ripe tomato, raw; year-round average",
+      "edible_portion_assumption": "Weigh the edible tomato portion.",
+      "mapping_status": "owner_authorized_default",
+      "mapping_note": null,
+      "nutrients": [
+        {
+          "nutrient_id": 1008,
+          "name": "Energy",
+          "unit": "KCAL",
+          "amount": "18"
+        },
+        {
+          "nutrient_id": 1003,
+          "name": "Protein",
+          "unit": "G",
+          "amount": "0.88"
+        },
+        {
+          "nutrient_id": 1005,
+          "name": "Carbohydrate, by difference",
+          "unit": "G",
+          "amount": "3.89"
+        },
+        {
+          "nutrient_id": 1004,
+          "name": "Total lipid (fat)",
+          "unit": "G",
+          "amount": "0.2"
+        },
+        {
+          "nutrient_id": 1079,
+          "name": "Fiber, total dietary",
+          "unit": "G",
+          "amount": "1.2"
+        },
+        {
+          "nutrient_id": 2000,
+          "name": "Sugars, Total",
+          "unit": "G",
+          "amount": "2.63"
+        },
+        {
+          "nutrient_id": 1093,
+          "name": "Sodium, Na",
+          "unit": "MG",
+          "amount": "5"
+        }
+      ]
+    },
+    {
+      "model_class_id": 27,
+      "model_class_name": "cucumber",
+      "food_id": "myfoodrepo-v2.1:cucumber",
+      "display_name": "cucumber",
+      "fdc_id": 168409,
+      "data_type": "sr_legacy_food",
+      "source_description": "Cucumber, with peel, raw",
+      "preparation": "Raw cucumber with peel",
+      "edible_portion_assumption": "Weigh the edible cucumber portion.",
+      "mapping_status": "owner_authorized_default",
+      "mapping_note": null,
+      "nutrients": [
+        {
+          "nutrient_id": 1008,
+          "name": "Energy",
+          "unit": "KCAL",
+          "amount": "15"
+        },
+        {
+          "nutrient_id": 1003,
+          "name": "Protein",
+          "unit": "G",
+          "amount": "0.65"
+        },
+        {
+          "nutrient_id": 1005,
+          "name": "Carbohydrate, by difference",
+          "unit": "G",
+          "amount": "3.63"
+        },
+        {
+          "nutrient_id": 1004,
+          "name": "Total lipid (fat)",
+          "unit": "G",
+          "amount": "0.11"
+        },
+        {
+          "nutrient_id": 1079,
+          "name": "Fiber, total dietary",
+          "unit": "G",
+          "amount": "0.5"
+        },
+        {
+          "nutrient_id": 2000,
+          "name": "Sugars, Total",
+          "unit": "G",
+          "amount": "1.67"
+        },
+        {
+          "nutrient_id": 1093,
+          "name": "Sodium, Na",
+          "unit": "MG",
+          "amount": "2"
+        }
+      ]
+    },
+    {
+      "model_class_id": 19,
+      "model_class_name": "carrot",
+      "food_id": "myfoodrepo-v2.1:carrot",
+      "display_name": "carrot",
+      "fdc_id": 170393,
+      "data_type": "sr_legacy_food",
+      "source_description": "Carrots, raw",
+      "preparation": "Raw carrot",
+      "edible_portion_assumption": "Weigh the edible carrot portion.",
+      "mapping_status": "owner_authorized_default",
+      "mapping_note": null,
+      "nutrients": [
+        {
+          "nutrient_id": 1008,
+          "name": "Energy",
+          "unit": "KCAL",
+          "amount": "41"
+        },
+        {
+          "nutrient_id": 1003,
+          "name": "Protein",
+          "unit": "G",
+          "amount": "0.93"
+        },
+        {
+          "nutrient_id": 1005,
+          "name": "Carbohydrate, by difference",
+          "unit": "G",
+          "amount": "9.58"
+        },
+        {
+          "nutrient_id": 1004,
+          "name": "Total lipid (fat)",
+          "unit": "G",
+          "amount": "0.24"
+        },
+        {
+          "nutrient_id": 1079,
+          "name": "Fiber, total dietary",
+          "unit": "G",
+          "amount": "2.8"
+        },
+        {
+          "nutrient_id": 2000,
+          "name": "Sugars, Total",
+          "unit": "G",
+          "amount": "4.74"
+        },
+        {
+          "nutrient_id": 1093,
+          "name": "Sodium, Na",
+          "unit": "MG",
+          "amount": "69"
+        }
+      ]
+    },
+    {
+      "model_class_id": 60,
+      "model_class_name": "potato",
+      "food_id": "myfoodrepo-v2.1:potato",
+      "display_name": "potato",
+      "fdc_id": 170026,
+      "data_type": "sr_legacy_food",
+      "source_description": "Potatoes, flesh and skin, raw",
+      "preparation": "Raw potato, flesh and skin",
+      "edible_portion_assumption": "Raw potato is the default; cooked and fried potato values differ.",
+      "mapping_status": "owner_authorized_default",
+      "mapping_note": null,
+      "nutrients": [
+        {
+          "nutrient_id": 1008,
+          "name": "Energy",
+          "unit": "KCAL",
+          "amount": "77"
+        },
+        {
+          "nutrient_id": 1003,
+          "name": "Protein",
+          "unit": "G",
+          "amount": "2.05"
+        },
+        {
+          "nutrient_id": 1005,
+          "name": "Carbohydrate, by difference",
+          "unit": "G",
+          "amount": "17.49"
+        },
+        {
+          "nutrient_id": 1004,
+          "name": "Total lipid (fat)",
+          "unit": "G",
+          "amount": "0.09"
+        },
+        {
+          "nutrient_id": 1079,
+          "name": "Fiber, total dietary",
+          "unit": "G",
+          "amount": "2.1"
+        },
+        {
+          "nutrient_id": 2000,
+          "name": "Sugars, Total",
+          "unit": "G",
+          "amount": "0.82"
+        },
+        {
+          "nutrient_id": 1093,
+          "name": "Sodium, Na",
+          "unit": "MG",
+          "amount": "6"
+        }
+      ]
+    },
+    {
+      "model_class_id": 64,
+      "model_class_name": "salad_leaf_salad_green",
+      "food_id": "myfoodrepo-v2.1:salad_leaf_salad_green",
+      "display_name": "salad leaf salad green",
+      "fdc_id": 169249,
+      "data_type": "sr_legacy_food",
+      "source_description": "Lettuce, green leaf, raw",
+      "preparation": "Raw green-leaf lettuce without dressing",
+      "edible_portion_assumption": "Dressing and other salad ingredients are not included.",
+      "mapping_status": "owner_authorized_default",
+      "mapping_note": null,
+      "nutrients": [
+        {
+          "nutrient_id": 1008,
+          "name": "Energy",
+          "unit": "KCAL",
+          "amount": "15"
+        },
+        {
+          "nutrient_id": 1003,
+          "name": "Protein",
+          "unit": "G",
+          "amount": "1.36"
+        },
+        {
+          "nutrient_id": 1005,
+          "name": "Carbohydrate, by difference",
+          "unit": "G",
+          "amount": "2.87"
+        },
+        {
+          "nutrient_id": 1004,
+          "name": "Total lipid (fat)",
+          "unit": "G",
+          "amount": "0.15"
+        },
+        {
+          "nutrient_id": 1079,
+          "name": "Fiber, total dietary",
+          "unit": "G",
+          "amount": "1.3"
+        },
+        {
+          "nutrient_id": 2000,
+          "name": "Sugars, Total",
+          "unit": "G",
+          "amount": "0.78"
+        },
+        {
+          "nutrient_id": 1093,
+          "name": "Sodium, Na",
+          "unit": "MG",
+          "amount": "28"
+        }
+      ]
+    },
+    {
+      "model_class_id": 30,
+      "model_class_name": "egg",
+      "food_id": "myfoodrepo-v2.1:egg",
+      "display_name": "egg",
+      "fdc_id": 173424,
+      "data_type": "sr_legacy_food",
+      "source_description": "Egg, whole, cooked, hard-boiled",
+      "preparation": "Whole egg, hard-boiled, without shell",
+      "edible_portion_assumption": "Hard-boiled egg is the default; weigh without shell.",
+      "mapping_status": "owner_authorized_default",
+      "mapping_note": null,
+      "nutrients": [
+        {
+          "nutrient_id": 1008,
+          "name": "Energy",
+          "unit": "KCAL",
+          "amount": "155"
+        },
+        {
+          "nutrient_id": 1003,
+          "name": "Protein",
+          "unit": "G",
+          "amount": "12.58"
+        },
+        {
+          "nutrient_id": 1005,
+          "name": "Carbohydrate, by difference",
+          "unit": "G",
+          "amount": "1.12"
+        },
+        {
+          "nutrient_id": 1004,
+          "name": "Total lipid (fat)",
+          "unit": "G",
+          "amount": "10.61"
+        },
+        {
+          "nutrient_id": 1079,
+          "name": "Fiber, total dietary",
+          "unit": "G",
+          "amount": "0"
+        },
+        {
+          "nutrient_id": 2000,
+          "name": "Sugars, Total",
+          "unit": "G",
+          "amount": "1.12"
+        },
+        {
+          "nutrient_id": 1093,
+          "name": "Sodium, Na",
+          "unit": "MG",
+          "amount": "124"
+        }
+      ]
+    },
+    {
+      "model_class_id": 12,
+      "model_class_name": "bread",
+      "food_id": "myfoodrepo-v2.1:bread",
+      "display_name": "bread",
+      "fdc_id": 174924,
+      "data_type": "sr_legacy_food",
+      "source_description": "Bread, white, commercially prepared (includes soft bread crumbs)",
+      "preparation": "Commercially prepared white bread",
+      "edible_portion_assumption": "White bread is the default; other bread types differ.",
+      "mapping_status": "owner_authorized_default",
+      "mapping_note": null,
+      "nutrients": [
+        {
+          "nutrient_id": 1008,
+          "name": "Energy",
+          "unit": "KCAL",
+          "amount": "266"
+        },
+        {
+          "nutrient_id": 1003,
+          "name": "Protein",
+          "unit": "G",
+          "amount": "8.85"
+        },
+        {
+          "nutrient_id": 1005,
+          "name": "Carbohydrate, by difference",
+          "unit": "G",
+          "amount": "49.42"
+        },
+        {
+          "nutrient_id": 1004,
+          "name": "Total lipid (fat)",
+          "unit": "G",
+          "amount": "3.33"
+        },
+        {
+          "nutrient_id": 1079,
+          "name": "Fiber, total dietary",
+          "unit": "G",
+          "amount": "2.7"
+        },
+        {
+          "nutrient_id": 2000,
+          "name": "Sugars, Total",
+          "unit": "G",
+          "amount": "5.67"
+        },
+        {
+          "nutrient_id": 1093,
+          "name": "Sodium, Na",
+          "unit": "MG",
+          "amount": "490"
+        }
+      ]
+    },
+    {
+      "model_class_id": 81,
+      "model_class_name": "yogurt",
+      "food_id": "myfoodrepo-v2.1:yogurt",
+      "display_name": "yogurt",
+      "fdc_id": 171284,
+      "data_type": "sr_legacy_food",
+      "source_description": "Yogurt, plain, whole milk",
+      "preparation": "Plain, whole-milk yogurt",
+      "edible_portion_assumption": "Plain unsweetened whole-milk yogurt is the default.",
+      "mapping_status": "owner_authorized_default",
+      "mapping_note": null,
+      "nutrients": [
+        {
+          "nutrient_id": 1008,
+          "name": "Energy",
+          "unit": "KCAL",
+          "amount": "61"
+        },
+        {
+          "nutrient_id": 1003,
+          "name": "Protein",
+          "unit": "G",
+          "amount": "3.47"
+        },
+        {
+          "nutrient_id": 1005,
+          "name": "Carbohydrate, by difference",
+          "unit": "G",
+          "amount": "4.66"
+        },
+        {
+          "nutrient_id": 1004,
+          "name": "Total lipid (fat)",
+          "unit": "G",
+          "amount": "3.25"
+        },
+        {
+          "nutrient_id": 1079,
+          "name": "Fiber, total dietary",
+          "unit": "G",
+          "amount": "0"
+        },
+        {
+          "nutrient_id": 2000,
+          "name": "Sugars, Total",
+          "unit": "G",
+          "amount": "4.66"
+        },
+        {
+          "nutrient_id": 1093,
+          "name": "Sodium, Na",
+          "unit": "MG",
+          "amount": "46"
+        }
+      ]
+    },
+    {
+      "model_class_id": 63,
+      "model_class_name": "rice",
+      "food_id": "myfoodrepo-v2.1:rice",
+      "display_name": "rice",
+      "fdc_id": 168878,
+      "data_type": "sr_legacy_food",
+      "source_description": "Rice, white, long-grain, regular, enriched, cooked",
+      "preparation": "Cooked enriched white long-grain rice",
+      "edible_portion_assumption": "Cooked rice; dry rice has a different nutrition density.",
+      "mapping_status": "owner_authorized_default",
+      "mapping_note": null,
+      "nutrients": [
+        {
+          "nutrient_id": 1008,
+          "name": "Energy",
+          "unit": "KCAL",
+          "amount": "130"
+        },
+        {
+          "nutrient_id": 1003,
+          "name": "Protein",
+          "unit": "G",
+          "amount": "2.69"
+        },
+        {
+          "nutrient_id": 1005,
+          "name": "Carbohydrate, by difference",
+          "unit": "G",
+          "amount": "28.17"
+        },
+        {
+          "nutrient_id": 1004,
+          "name": "Total lipid (fat)",
+          "unit": "G",
+          "amount": "0.28"
+        },
+        {
+          "nutrient_id": 1079,
+          "name": "Fiber, total dietary",
+          "unit": "G",
+          "amount": "0.4"
+        },
+        {
+          "nutrient_id": 2000,
+          "name": "Sugars, Total",
+          "unit": "G",
+          "amount": "0.05"
+        },
+        {
+          "nutrient_id": 1093,
+          "name": "Sodium, Na",
+          "unit": "MG",
+          "amount": "1"
+        }
+      ]
+    },
+    {
+      "model_class_id": 23,
+      "model_class_name": "chips_french_fries",
+      "food_id": "myfoodrepo-v2.1:chips_french_fries",
+      "display_name": "chips french fries",
+      "fdc_id": 170698,
+      "data_type": "sr_legacy_food",
+      "source_description": "Fast foods, potato, french fried in vegetable oil",
+      "preparation": "French fries prepared in vegetable oil",
+      "edible_portion_assumption": "Weigh all prepared fries placed on the plate.",
+      "mapping_status": "owner_authorized_default",
+      "mapping_note": "The model combines potato chips and french fries; this catalog uses the French-fries record. If the item is potato chips, do not accept this nutrition mapping.",
+      "nutrients": [
+        {
+          "nutrient_id": 1008,
+          "name": "Energy",
+          "unit": "KCAL",
+          "amount": "312"
+        },
+        {
+          "nutrient_id": 1003,
+          "name": "Protein",
+          "unit": "G",
+          "amount": "3.43"
+        },
+        {
+          "nutrient_id": 1005,
+          "name": "Carbohydrate, by difference",
+          "unit": "G",
+          "amount": "41.44"
+        },
+        {
+          "nutrient_id": 1004,
+          "name": "Total lipid (fat)",
+          "unit": "G",
+          "amount": "14.73"
+        },
+        {
+          "nutrient_id": 1079,
+          "name": "Fiber, total dietary",
+          "unit": "G",
+          "amount": "3.8"
+        },
+        {
+          "nutrient_id": 2000,
+          "name": "Sugars, Total",
+          "unit": "G",
+          "amount": "0.3"
+        },
+        {
+          "nutrient_id": 1093,
+          "name": "Sodium, Na",
+          "unit": "MG",
+          "amount": "210"
+        }
+      ]
+    },
+    {
+      "model_class_id": 0,
+      "model_class_name": "almonds",
+      "food_id": "myfoodrepo-v2.1:almonds",
+      "display_name": "almonds",
+      "fdc_id": 170158,
+      "data_type": "sr_legacy_food",
+      "source_description": "Nuts, almonds, dry roasted, without salt added",
+      "preparation": "Dry-roasted, unsalted almonds",
+      "edible_portion_assumption": "Dry-roasted unsalted almonds are the default; raw or salted almonds differ.",
+      "mapping_status": "owner_authorized_default",
+      "mapping_note": null,
+      "nutrients": [
+        {
+          "nutrient_id": 1008,
+          "name": "Energy",
+          "unit": "KCAL",
+          "amount": "598"
+        },
+        {
+          "nutrient_id": 1003,
+          "name": "Protein",
+          "unit": "G",
+          "amount": "20.96"
+        },
+        {
+          "nutrient_id": 1005,
+          "name": "Carbohydrate, by difference",
+          "unit": "G",
+          "amount": "21.01"
+        },
+        {
+          "nutrient_id": 1004,
+          "name": "Total lipid (fat)",
+          "unit": "G",
+          "amount": "52.54"
+        },
+        {
+          "nutrient_id": 1079,
+          "name": "Fiber, total dietary",
+          "unit": "G",
+          "amount": "10.9"
+        },
+        {
+          "nutrient_id": 2000,
+          "name": "Sugars, Total",
+          "unit": "G",
+          "amount": "4.86"
+        },
+        {
+          "nutrient_id": 1093,
+          "name": "Sodium, Na",
+          "unit": "MG",
+          "amount": "3"
+        }
+      ]
+    }
+  ]
+}

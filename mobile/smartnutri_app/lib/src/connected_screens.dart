@@ -3114,21 +3114,19 @@ class _FoodCatalogPickerState extends State<_FoodCatalogPicker> {
                     final food = _foods[index];
                     final insufficientMass = _wouldGoNegative(food);
                     final energy = food.energyKcalPer100G;
-                    final provenance = <String>[
-                      food.foodId,
-                      if (food.mappingStatus == 'provisional')
-                        'provisional canonical mapping',
-                      food.source,
-                      food.sourceRecordId ?? 'verified record',
-                      if (food.preparation != null) food.preparation!,
-                      if (food.sourceDescription != null)
-                        food.sourceDescription!,
-                      if (food.ediblePortionAssumption != null)
-                        food.ediblePortionAssumption!,
-                      energy == null
-                          ? 'energy unavailable'
-                          : '${_displayNumber(energy)} kcal / 100 g',
-                    ].join(' · ');
+                    final sourceLabel = food.source.replaceFirst(
+                      'USDA FoodData Central',
+                      'USDA',
+                    );
+                    final recordLabel =
+                        (food.sourceRecordId?.trim().isNotEmpty ?? false)
+                        ? food.sourceRecordId!.trim()
+                        : 'verified record';
+                    final energyLabel = energy == null
+                        ? 'energy unavailable'
+                        : '${_displayNumber(energy)} kcal / 100 g';
+                    final preparation = food.preparation?.trim();
+                    final mappingNote = food.mappingNote?.trim();
                     return ListTile(
                       key: ValueKey('catalog-food-${food.foodId}'),
                       enabled: !insufficientMass,
@@ -3139,10 +3137,32 @@ class _FoodCatalogPickerState extends State<_FoodCatalogPicker> {
                       dense: true,
                       visualDensity: VisualDensity.compact,
                       minVerticalPadding: 4,
-                      subtitle: Text(
-                        '$provenance${insufficientMass ? '\nAttributed mass is insufficient for this removal.' : ''}',
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
+                      subtitle: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text('$sourceLabel · $recordLabel · $energyLabel'),
+                          if (preparation != null && preparation.isNotEmpty)
+                            Text('Default prep: $preparation'),
+                          if (mappingNote != null && mappingNote.isNotEmpty)
+                            Padding(
+                              padding: const EdgeInsets.only(top: 2),
+                              child: Text(
+                                mappingNote,
+                                style: const TextStyle(
+                                  color: SnColors.warning,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                          if (insufficientMass)
+                            const Padding(
+                              padding: EdgeInsets.only(top: 2),
+                              child: Text(
+                                'Attributed mass is insufficient for this removal.',
+                              ),
+                            ),
+                        ],
                       ),
                       trailing: _selectedFood?.foodId == food.foodId
                           ? const Icon(Icons.check_circle_rounded)
