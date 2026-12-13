@@ -14,6 +14,8 @@ All 14 detector classes have vector illustrations, covered by the 186-ID Flutter
 
 Supported demo labels: apple, banana, orange, tomato, cucumber, carrot, potato, salad greens, egg, bread, yogurt, rice, chips/french fries, and almonds.
 
+An official YOLOv8m Open Images V7 alternative was downloaded to `.cache/models/yolov8m-oiv7.pt` (52,732,835 bytes; SHA-256 `21ffa3718c577ac23e708e4c0544c49a20682efa03914d5f816166b54e8fd3fe`; AGPL-3.0). Its optional assisted-demo integration maps only ten exact classes with reviewed nutrition records. It is not the active model: in two physical tomato frames the fixed-14 YOLO26s missed the item, while YOLOv8m OIV7 incorrectly labeled it as apple at confidence 0.25. The candidate remains gated pending more physical tests. See [model comparison and limits](docs/computer-vision/model-selection.md).
+
 ## Runtime layout
 
 ```mermaid
@@ -93,7 +95,7 @@ After the owner has manually compiled/uploaded the firmware and recorded its `ST
 & .\START_SMART_NUTRITION.ps1
 ```
 
-The latest explicit DirectShow index-0 diagnostic opened at 1280×720 but received YUY2 rather than the requested MJPG and measured about 10 host FPS. The owner confirms the red printed housing is the weighing surface; the fresh frame shows it empty, so no food inference was run. PnP lists the external device as `Full HD webcam` (USB VID `1BCF`, PID `2284`) and the internal UVC camera is in error state. The name and USB ID do not independently identify the camera as an AUSDOM AW615. The owner still needs to confirm that identity and test a real food capture. The runner opens only the explicitly selected camera and holds it for the active session.
+The latest explicit DirectShow index-0 captures requested 1920×1080 MJPG and decoded at 1920×1080 / reported 30 FPS using YUY2. The owner-placed tomato was visible within the provisional weighing-surface ROI. The adaptive pipeline selected `mild_blur` on one frame and `low_light` on the other. Under that processing, YOLOv8m OIV7 chose `apple` at confidence 0.279 and 0.259; custom YOLO26s returned no mapped food at 0.15 or above. A diagnostic ROI brightness offset of +20 changed OIV7 to `tomato` at 0.359 and 0.534 on those two frames, but that adjustment is not enabled because empty-surface and other-food checks are still pending. Camera identity still requires owner visual confirmation; PnP names alone do not prove AW615 identity. The runner opens only the explicitly selected camera and holds it for the active session.
 
 Use the exact `http://<current-private-laptop-ip>:8000` endpoint printed by the startup script in Flutter Connection settings, enable **Private LAN demo (HTTP)**, test the connection, sign in, and use **Pair scale** with the `STATUS` device ID. Android debug cleartext is enabled only in the debug manifest; the Dart client still requires the explicit LAN-demo toggle and a private IPv4 or `.local` origin. The release manifest keeps `usesCleartextTraffic="false"`, and release mode rejects HTTP. Do not use phone USB data or `adb reverse` for LAN acceptance. Outside explicit LAN mode, the app keeps its loopback default.
 

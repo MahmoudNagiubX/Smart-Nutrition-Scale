@@ -25,6 +25,10 @@ _ASSISTED_DEMO_PROFILE = Path("computer_vision/detection/food_demo_model.json")
 _ASSISTED_DEMO_PROFILE_SHA256 = "e790ef5d55f49878c1ba075643f07a985c69b62b63a398d4d48b1f73fe0d8e13"
 _ASSISTED_DEMO_CHECKPOINT_SHA256 = "9540319da1e8085eca66eb5e7c66b460fc9986f718e88c955d39f485739e8a71"
 _ASSISTED_DEMO_NUTRITION_SHA256 = "972e67b8230f8b9db7d48b883ad96418ef9daa284f9b5f6ad1be7b418b968bc7"
+_OIV7_ASSISTED_PROFILE = Path("computer_vision/detection/oiv7_food_demo_model.json")
+_OIV7_ASSISTED_PROFILE_SHA256 = "af78a0fd9ee54004f2b67af2643f63e5bff2b5cef6fa7bb76fff9fc1e84987d3"
+_OIV7_ASSISTED_CHECKPOINT_SHA256 = "21ffa3718c577ac23e708e4c0544c49a20682efa03914d5f816166b54e8fd3fe"
+_OIV7_ASSISTED_NUTRITION_SHA256 = "972e67b8230f8b9db7d48b883ad96418ef9daa284f9b5f6ad1be7b418b968bc7"
 _ASSISTED_DEMO_SELECTED_IDS = (1, 5, 53, 75, 27, 19, 60, 64, 30, 12, 81, 63, 23, 0)
 
 
@@ -274,6 +278,80 @@ def build_approved_assisted_demo_detector(
     detector = load_food_demo_detector(profile_path, project_root=root)
     detector._load_model()
     return detector
+
+
+def build_approved_oiv7_demo_runtime(
+    *,
+    checkpoint_load_approved: bool,
+    scan_session_active: bool,
+    project_root: str | Path | None = None,
+):
+    """Build the selected, explicitly approved OIV7 detector and its matching camera ROI."""
+    if checkpoint_load_approved is not True:
+        raise ModelManifestError("explicit OIV7 assisted-demo checkpoint approval is required")
+    if scan_session_active is not False:
+        raise ModelManifestError("OIV7 checkpoint loading is allowed only before a scan session")
+
+    root = Path(project_root).resolve(strict=True) if project_root is not None else Path(__file__).resolve().parents[1]
+    profile_path = _path_under_root(root / _OIV7_ASSISTED_PROFILE, root, "OIV7 assisted-demo profile")
+    try:
+        raw = profile_path.read_bytes()
+    except OSError as exc:
+        raise ModelManifestError("OIV7 assisted-demo profile cannot be read") from exc
+    if _sha256(raw) != _OIV7_ASSISTED_PROFILE_SHA256:
+        raise ModelManifestError("OIV7 assisted-demo profile does not match the owner-pinned configuration")
+    try:
+        profile = _decode_manifest(raw)
+    except ModelManifestError:
+        raise
+    if not isinstance(profile, dict) or profile.get("status") != "selected_for_assisted_demo":
+        raise ModelManifestError("OIV7 model has not passed the required physical selection checks")
+
+    model = profile.get("model")
+    nutrition = profile.get("nutrition_catalog")
+    runtime = profile.get("runtime_compatibility")
+    if not isinstance(model, dict) or not isinstance(nutrition, dict) or not isinstance(runtime, dict):
+        raise ModelManifestError("OIV7 profile is missing model, nutrition, or runtime metadata")
+    if (
+        model.get("family") != "YOLOv8m"
+        or model.get("dataset") != "Open Images V7"
+        or model.get("task") != "detect"
+        or model.get("class_count") != 601
+        or model.get("checkpoint_bytes") != 52732835
+        or model.get("checkpoint_sha256") != _OIV7_ASSISTED_CHECKPOINT_SHA256
+        or model.get("license") != "AGPL-3.0"
+        or model.get("weights_distribution") != "local-only; do not commit or publish"
+        or runtime != _installed_runtime_versions()
+        or nutrition.get("sha256") != _OIV7_ASSISTED_NUTRITION_SHA256
+    ):
+        raise ModelManifestError("OIV7 model, runtime, or nutrition pins changed")
+
+    nutrition_path = _path_under_root(
+        root / "backend/nutrition/data/fixed14_usda_2018_04.json", root, "fixed-14 USDA catalog"
+    )
+    try:
+        if _sha256(nutrition_path.read_bytes()) != _OIV7_ASSISTED_NUTRITION_SHA256:
+            raise ModelManifestError("fixed-14 USDA catalog does not match the OIV7 profile")
+    except OSError as exc:
+        raise ModelManifestError("fixed-14 USDA catalog cannot be read") from exc
+
+    from backend.nutrition.fixed14_catalog import load_fixed14_catalog
+    from computer_vision.detection.oiv7_profile import load_oiv7_demo_detector, oiv7_processing_config
+
+    reviewed_food_ids = {item["food_id"] for item in load_fixed14_catalog()["foods"]}
+    profile_food_ids = {row["food_id"] for row in profile.get("classes", []) if isinstance(row, dict)}
+    if not profile_food_ids or not profile_food_ids.issubset(reviewed_food_ids):
+        raise ModelManifestError("OIV7 food classes do not all have reviewed nutrition records")
+
+    detector = load_oiv7_demo_detector(profile_path, project_root=root)
+    processing = oiv7_processing_config(profile_path, project_root=root)
+    processing_json = json.dumps(asdict(processing), sort_keys=True, separators=(",", ":"), allow_nan=False)
+    input_profile = profile.get("input")
+    if not isinstance(input_profile, dict) or _sha256(processing_json.encode("utf-8")) != input_profile.get("preprocessing_config_sha256"):
+        raise ModelManifestError("OIV7 surface ROI differs from its pinned preprocessing configuration")
+
+    detector._load_model()
+    return detector, processing
 
 
 def _parse_manifest(

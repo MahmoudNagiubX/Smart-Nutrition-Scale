@@ -38,6 +38,7 @@ class LocalYoloDetector:
         trusted_checkpoint: bool,
         confidence_threshold: float = 0.25,
         image_size: int = 640,
+        device: int | str | None = None,
         nms: bool | None = None,
         iou_threshold: float = 0.7,
         augment: bool = False,
@@ -46,6 +47,7 @@ class LocalYoloDetector:
         class_confidence_thresholds: dict[int, float] | None = None,
         allowed_class_ids: frozenset[int] | None = None,
         rectangular_inference: bool = True,
+        filter_before_nms: bool = False,
         expected_ultralytics_version: str | None = None,
     ) -> None:
         path = Path(checkpoint_path)
@@ -66,18 +68,32 @@ class LocalYoloDetector:
             raise ModelUnavailableError("checkpoint SHA-256 does not match the pinned manifest value")
         if not taxonomy_version:
             raise ModelUnavailableError("taxonomy version is required")
-        if not class_map or sorted(class_map) != list(range(len(class_map))) or any(not name for name in class_map.values()):
-            raise ModelUnavailableError("class map must use contiguous deterministic IDs and nonempty food IDs")
-        if set(class_names) != set(class_map) or any(not name for name in class_names.values()):
-            raise ModelUnavailableError("display-name map must align exactly with canonical class IDs")
+        if (
+            not class_map
+            or any(type(class_id) is not int or class_id < 0 for class_id in class_map)
+            or any(not isinstance(food_id, str) or not food_id.strip() for food_id in class_map.values())
+            or len(set(class_map.values())) != len(class_map)
+        ):
+            raise ModelUnavailableError("class map must contain unique nonnegative model IDs and food IDs")
+        if set(class_names) != set(class_map) or any(not isinstance(name, str) or not name.strip() for name in class_names.values()):
+            raise ModelUnavailableError("display-name map must align exactly with mapped model class IDs")
         if not isinstance(confidence_threshold, (int, float)) or isinstance(confidence_threshold, bool) or not math.isfinite(confidence_threshold) or not 0 <= confidence_threshold <= 1 or not 32 <= image_size <= 2048 or image_size % 32:
             raise ModelUnavailableError("confidence or input size is outside its supported range")
+        if device is not None and (
+            isinstance(device, bool)
+            or not isinstance(device, (int, str))
+            or (isinstance(device, int) and device < 0)
+            or (isinstance(device, str) and not device.strip())
+        ):
+            raise ModelUnavailableError("inference device must be a nonnegative index or a named device")
         if nms is not None and not isinstance(nms, bool):
             raise ModelUnavailableError("NMS mode must be boolean or unspecified")
         if not isinstance(iou_threshold, (int, float)) or isinstance(iou_threshold, bool) or not math.isfinite(iou_threshold) or not 0 < iou_threshold <= 1:
             raise ModelUnavailableError("IoU threshold must be finite and in (0, 1]")
         if not isinstance(augment, bool) or not isinstance(agnostic_nms, bool):
             raise ModelUnavailableError("augmentation and agnostic NMS settings must be boolean")
+        if not isinstance(filter_before_nms, bool) or (filter_before_nms and allowed_class_ids is None):
+            raise ModelUnavailableError("pre-NMS class filtering requires an explicit allowed class set")
         if augment and nms is not True:
             raise ModelUnavailableError("test-time augmentation requires one-to-many inference with NMS")
         if isinstance(max_det, bool) or not isinstance(max_det, int) or not 1 <= max_det <= 3000:
@@ -98,6 +114,7 @@ class LocalYoloDetector:
         self.trusted_checkpoint = trusted_checkpoint
         self.confidence_threshold = confidence_threshold
         self.image_size = image_size
+        self.device = device
         self.nms = nms
         self.iou_threshold = float(iou_threshold)
         self.augment = augment
@@ -111,6 +128,7 @@ class LocalYoloDetector:
             raise ModelUnavailableError("allowed classes must be a nonempty subset of the checkpoint classes")
         self.allowed_class_ids = allowed_class_ids
         self.rectangular_inference = rectangular_inference
+        self.filter_before_nms = filter_before_nms
         self.expected_ultralytics_version = expected_ultralytics_version
         self._model: object | None = None
         self._lock = threading.Lock()
@@ -157,7 +175,7 @@ class LocalYoloDetector:
                             normalized_names = {index: str(name) for index, name in enumerate(model_names)}
                         else:
                             normalized_names = {}
-                        if normalized_names != self.class_names:
+                        if any(normalized_names.get(index) != name for index, name in self.class_names.items()):
                             raise ValueError("checkpoint class names do not match the versioned taxonomy")
                 except Exception as exc:
                     raise ModelUnavailableError(f"local YOLO checkpoint could not be loaded offline: {type(exc).__name__}") from exc
@@ -194,6 +212,7 @@ class LocalYoloDetector:
                 results = model.predict(
                     source=processed_frame.image_bgr.copy(),
                     imgsz=self.image_size,
+                    device=self.device,
                     conf=confidence_floor,
                     iou=self.iou_threshold,
                     nms=self.nms,
@@ -201,6 +220,7 @@ class LocalYoloDetector:
                     max_det=self.max_det,
                     agnostic_nms=self.agnostic_nms,
                     rect=self.rectangular_inference,
+                    classes=sorted(self.allowed_class_ids) if self.filter_before_nms else None,
                     verbose=False,
                     stream=False,
                 )
@@ -219,11 +239,11 @@ class LocalYoloDetector:
             confidence_rows = self._tolist(getattr(boxes, "conf", []))
             for box, class_value, confidence in zip(xyxy_rows, class_rows, confidence_rows):
                 class_index = int(class_value)
+                if self.allowed_class_ids is not None and class_index not in self.allowed_class_ids:
+                    continue
                 food_id = self.class_map.get(class_index)
                 if food_id is None:
                     raise ModelUnavailableError(f"model returned unmapped class ID {class_index}")
-                if self.allowed_class_ids is not None and class_index not in self.allowed_class_ids:
-                    continue
                 threshold = self.class_confidence_thresholds.get(class_index, self.confidence_threshold)
                 if float(confidence) < threshold:
                     continue

@@ -7,6 +7,7 @@ from pathlib import Path
 import pytest
 
 import computer_vision.detection.demo_profile as demo_profile
+import computer_vision.detection.oiv7_profile as oiv7_profile
 
 
 def _write_profile(root: Path) -> tuple[Path, dict]:
@@ -78,6 +79,57 @@ def test_load_food_demo_detector_pins_checkpoint_taxonomy_and_selected_classes(t
     assert captured["iou_threshold"] == 0.7
     assert captured["confidence_threshold"] == profile["inference"]["confidence"]
     assert captured["max_det"] == 300
+
+
+def test_load_oiv7_detector_uses_native_ids_exact_food_names_and_surface_roi(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    source = Path(__file__).resolve().parents[2] / "computer_vision" / "detection" / "oiv7_food_demo_model.json"
+    profile = json.loads(source.read_text(encoding="utf-8"))
+    profile_path = tmp_path / "computer_vision" / "detection" / source.name
+    profile_path.parent.mkdir(parents=True)
+    profile_path.write_text(json.dumps(profile), encoding="utf-8")
+    captured: dict[str, object] = {}
+
+    class FakeDetector:
+        def __init__(self, checkpoint: Path, class_map: dict[int, str], **kwargs: object) -> None:
+            captured.update(checkpoint=checkpoint, class_map=class_map, **kwargs)
+
+    monkeypatch.setattr(oiv7_profile, "LocalYoloDetector", FakeDetector)
+    detector = oiv7_profile.load_oiv7_demo_detector(profile_path, project_root=tmp_path)
+
+    assert isinstance(detector, FakeDetector)
+    assert captured["checkpoint"] == tmp_path / ".cache" / "models" / "yolov8m-oiv7.pt"
+    assert captured["class_map"] == {
+        10: "myfoodrepo-v2.1:apple",
+        21: "myfoodrepo-v2.1:banana",
+        65: "myfoodrepo-v2.1:bread",
+        92: "myfoodrepo-v2.1:carrot",
+        146: "myfoodrepo-v2.1:cucumber",
+        178: "myfoodrepo-v2.1:egg",
+        207: "myfoodrepo-v2.1:chips_french_fries",
+        356: "myfoodrepo-v2.1:orange",
+        404: "myfoodrepo-v2.1:potato",
+        540: "myfoodrepo-v2.1:tomato",
+    }
+    assert captured["class_names"][540] == "Tomato"
+    assert captured["device"] == 0
+    assert captured["allowed_class_ids"] == frozenset(captured["class_map"])
+    assert captured["nms"] is None
+    assert captured["filter_before_nms"] is True
+    assert captured["confidence_threshold"] == 0.25
+
+    processing = oiv7_profile.oiv7_processing_config(profile_path, project_root=tmp_path)
+    assert processing.roi == oiv7_profile.ROI(0.045, 0.015, 0.885, 0.875)
+
+
+def test_oiv7_profile_rejects_generic_or_mismatched_open_images_classes(tmp_path: Path) -> None:
+    source = Path(__file__).resolve().parents[2] / "computer_vision" / "detection" / "oiv7_food_demo_model.json"
+    profile = json.loads(source.read_text(encoding="utf-8"))
+    profile["classes"][0]["model_name"] = "Fruit"
+    profile_path = tmp_path / "oiv7.json"
+    profile_path.write_text(json.dumps(profile), encoding="utf-8")
+
+    with pytest.raises(ValueError, match="exact class names"):
+        oiv7_profile.oiv7_processing_config(profile_path, project_root=tmp_path)
 
 
 def test_load_food_demo_detector_rejects_taxonomy_drift_and_workspace_escape(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

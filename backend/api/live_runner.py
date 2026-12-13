@@ -18,6 +18,7 @@ from backend.api.app import create_app
 from backend.model_handoff import (
     ModelManifestError,
     build_approved_assisted_demo_detector,
+    build_approved_oiv7_demo_runtime,
     load_published_model_manifest,
 )
 from computer_vision.preprocessing.pipeline import ProcessingConfig
@@ -82,6 +83,8 @@ def main():
                         help="explicitly approve loading the published production checkpoint")
     parser.add_argument("--approve-assisted-demo-model", action="store_true",
                         help="explicitly approve the fixed local assisted-demo checkpoint")
+    parser.add_argument("--detector-profile", choices=("yolo26s-fixed14", "yolov8m-oiv7"),
+                        help="choose the local assisted-demo model; default keeps the approved YOLO26s fallback")
     args = parser.parse_args()
     if not args.database.is_file() or args.camera_index < 0:
         parser.error("An initialized production database and explicit camera index are required")
@@ -124,17 +127,24 @@ def main():
         if args.approve_checkpoint_load or args.trusted_root or args.manifest_sha256 or args.taxonomy_sha256:
             parser.error("assisted-demo mode uses its pinned local profile; do not pass published-manifest options")
         try:
-            manifest = build_approved_assisted_demo_detector(
-                checkpoint_load_approved=True, scan_session_active=False
-            )
+            if args.detector_profile == "yolov8m-oiv7":
+                assisted_detector, processing = build_approved_oiv7_demo_runtime(
+                    checkpoint_load_approved=True, scan_session_active=False
+                )
+                manifest = assisted_detector
+            else:
+                manifest = build_approved_assisted_demo_detector(
+                    checkpoint_load_approved=True, scan_session_active=False
+                )
+                assisted_detector = manifest
+                processing = ProcessingConfig()
         except (ModelManifestError, OSError, ValueError) as exc:
             parser.error(f"approved assisted-demo model is unavailable: {exc}")
         model_contract = manifest
         published_manifest = None
-        assisted_detector = manifest
     else:
-        if args.approve_assisted_demo_model:
-            parser.error("--approve-assisted-demo-model is valid only with --assisted-demo")
+        if args.approve_assisted_demo_model or args.detector_profile:
+            parser.error("assisted-demo approval and detector profile are valid only with --assisted-demo")
         if not args.trusted_root or not args.manifest_sha256 or not args.taxonomy_sha256:
             parser.error("published mode requires --trusted-root, --manifest-sha256 and --taxonomy-sha256")
         if not args.approve_checkpoint_load:
@@ -148,6 +158,7 @@ def main():
         model_contract = manifest
         published_manifest = manifest
         assisted_detector = None
+        processing = ProcessingConfig()
     try:
         missing = catalog_coverage(args.database, model_contract)
     except (ValueError, sqlite3.Error):
@@ -159,9 +170,12 @@ def main():
         manifest=published_manifest,
         checkpoint_load_approved=args.approve_checkpoint_load or args.approve_assisted_demo_model,
         scale_transport=args.scale_transport, scale_link=scale_link, approved_detector=assisted_detector,
+        processing=processing,
     )
     app = create_app(
         args.database,
+        detector=hardware.detector,
+        frame_processing=processing,
         hardware=hardware,
         scale_link=scale_link,
         live_scan_options={

@@ -557,6 +557,73 @@ def test_detector_adapter_maps_local_predictions_back_through_roi(tmp_path: Path
         )
 
 
+def test_detector_adapter_filters_sparse_open_images_ids_before_nms(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    checkpoint = tmp_path / "oiv7.pt"
+    checkpoint.write_bytes(b"fixture")
+    predictor_options: dict[str, object] = {}
+    detector = LocalYoloDetector(
+        checkpoint.resolve(),
+        {540: "myfoodrepo-v2.1:tomato"},
+        class_names={540: "Tomato"},
+        taxonomy_version="myfoodrepo-v2.1-83-supported-r1",
+        checkpoint_sha256=sha256(checkpoint),
+        trusted_checkpoint=True,
+        confidence_threshold=0.25,
+        image_size=640,
+        device=0,
+        nms=None,
+        iou_threshold=0.45,
+        allowed_class_ids=frozenset({540}),
+        rectangular_inference=False,
+        filter_before_nms=True,
+        expected_ultralytics_version="8.4.230",
+    )
+
+    class FakeModel:
+        names = {10: "Apple", 210: "Fruit", 540: "Tomato"}
+
+        def __init__(self) -> None:
+            self.model = SimpleNamespace()
+
+        def predict(self, *, source: np.ndarray, **kwargs: object) -> list[object]:
+            predictor_options.update(kwargs)
+            boxes = SimpleNamespace(
+                xyxy=np.asarray([[1.0, 2.0, 10.0, 8.0], [12.0, 4.0, 20.0, 14.0]], dtype=np.float32),
+                cls=np.asarray([540, 210], dtype=np.float32),
+                conf=np.asarray([0.8, 0.99], dtype=np.float32),
+            )
+            return [SimpleNamespace(boxes=boxes)]
+
+    monkeypatch.setattr("computer_vision.detection.yolo_adapter.metadata.version", lambda _name: "8.4.230")
+    monkeypatch.setattr(
+        "computer_vision.detection.yolo_adapter.importlib.import_module",
+        lambda _name: SimpleNamespace(YOLO=lambda _path: FakeModel()),
+    )
+    processed = ProcessingResult(
+        valid=True,
+        reason=None,
+        profile="standard",
+        image_bgr=np.zeros((40, 50, 3), dtype=np.uint8),
+        before=None,
+        after=None,
+        transform=FrameTransform(100, 80, 10, 20, 50, 40),
+        frame_id="oiv7-frame",
+        event_id="oiv7-event",
+        config_sha256="f" * 64,
+        duration_ms=0.0,
+        captured_at=datetime(2026, 12, 13, tzinfo=timezone.utc),
+    )
+
+    detections = detector.detect(processed)
+
+    assert len(detections) == 1
+    assert detections[0].canonical_food_id == "myfoodrepo-v2.1:tomato"
+    assert predictor_options["classes"] == [540]
+    assert predictor_options["device"] == 0
+    assert predictor_options["nms"] is None
+    assert predictor_options["iou"] == pytest.approx(0.45)
+
+
 def test_detector_serializes_concurrent_head_mode_inference(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     checkpoint = tmp_path / "local.pt"
     checkpoint.write_bytes(b"fixture")

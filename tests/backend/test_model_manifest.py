@@ -292,6 +292,26 @@ def test_assisted_demo_requires_explicit_approval_and_idle_scan() -> None:
         )
 
 
+def test_oiv7_demo_requires_explicit_approval_and_physical_selection() -> None:
+    from backend.model_handoff import build_approved_oiv7_demo_runtime
+
+    with pytest.raises(ModelManifestError, match="explicit OIV7 assisted-demo checkpoint approval"):
+        build_approved_oiv7_demo_runtime(
+            checkpoint_load_approved=False,
+            scan_session_active=False,
+        )
+    with pytest.raises(ModelManifestError, match="only before a scan session"):
+        build_approved_oiv7_demo_runtime(
+            checkpoint_load_approved=True,
+            scan_session_active=True,
+        )
+    with pytest.raises(ModelManifestError, match="has not passed the required physical selection checks"):
+        build_approved_oiv7_demo_runtime(
+            checkpoint_load_approved=True,
+            scan_session_active=False,
+        )
+
+
 def test_assisted_demo_rejects_a_modified_pinned_profile(tmp_path: Path) -> None:
     repo_root = Path(__file__).resolve().parents[2]
     source = repo_root / _ASSISTED_DEMO_PROFILE

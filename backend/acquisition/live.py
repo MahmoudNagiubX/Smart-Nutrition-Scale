@@ -1,5 +1,5 @@
 """One explicitly armed, authenticated, short-lived hardware session per laptop."""
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from threading import Event, Lock, Thread
 import time
@@ -10,6 +10,7 @@ from backend.acquisition.scan_pipeline import MealScanPipeline
 from backend.acquisition.lan_scale import LanScaleLink, LanScaleSource
 from computer_vision.acquisition.sources import OpenCVCameraSource, SourceError
 from computer_vision.acquisition.serial_scale import UsbSerialScaleSource, _TareTransport
+from computer_vision.preprocessing.pipeline import ProcessingConfig
 
 
 @dataclass(frozen=True)
@@ -20,10 +21,12 @@ class LiveHardware:
     camera: Callable
     detector: object
     scale_link: LanScaleLink | None = None
+    processing: ProcessingConfig = field(default_factory=ProcessingConfig)
 
     @classmethod
     def configured(cls, *, port, device_id, camera_index, backend, manifest=None, checkpoint_load_approved=False,
-                   requested_size=(1920, 1080), scale_transport="usb", scale_link=None, approved_detector=None):
+                   requested_size=(1920, 1080), scale_transport="usb", scale_link=None, approved_detector=None,
+                   processing=None):
         if approved_detector is None:
             if manifest is None:
                 raise ValueError("a verified published manifest or explicitly approved assisted detector is required")
@@ -62,7 +65,9 @@ class LiveHardware:
             return OpenCVCameraSource(camera_index, session_id=session_id, backend=backend,
                                       requested_size=requested_size)
 
-        return cls(device_id, taxonomy, scale, camera, detector, scale_link)
+        if processing is not None and not isinstance(processing, ProcessingConfig):
+            raise ValueError("processing must be an explicit image-processing configuration")
+        return cls(device_id, taxonomy, scale, camera, detector, scale_link, processing or ProcessingConfig())
 
 
 class Busy(Exception):
@@ -174,7 +179,7 @@ class LiveScan:
         try:
             pipeline = MealScanPipeline(
                 self.hw.scale(), self.camera, self.hw.detector, self.meals, camera_epoch=self.camera_epoch,
-                source_mode="production", live_phase=self._progress, max_source_reads=512,
+                processing=self.hw.processing, source_mode="production", live_phase=self._progress, max_source_reads=512,
                 **self.scan_options,
             )
             pipeline.start(self.owner, self.session, confirm_empty=tare)

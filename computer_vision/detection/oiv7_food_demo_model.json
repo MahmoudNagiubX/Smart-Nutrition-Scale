@@ -1,0 +1,81 @@
+{
+  "schema_version": 1,
+  "name": "ultralytics-yolov8m-open-images-v7-food-candidate",
+  "status": "physical-selection-pending",
+  "model": {
+    "family": "YOLOv8m",
+    "dataset": "Open Images V7",
+    "task": "detect",
+    "class_count": 601,
+    "parameter_count": 26204299,
+    "checkpoint_path": ".cache/models/yolov8m-oiv7.pt",
+    "checkpoint_bytes": 52732835,
+    "checkpoint_sha256": "21ffa3718c577ac23e708e4c0544c49a20682efa03914d5f816166b54e8fd3fe",
+    "source_url": "https://github.com/ultralytics/assets/releases/download/v8.4.0/yolov8m-oiv7.pt",
+    "official_model_docs": "https://docs.ultralytics.com/models/yolov8/",
+    "official_dataset_docs": "https://docs.ultralytics.com/datasets/detect/open-images-v7/",
+    "license": "AGPL-3.0",
+    "weights_distribution": "local-only; do not commit or publish",
+    "ultralytics_version": "8.4.230"
+  },
+  "taxonomy": {
+    "version": "myfoodrepo-v2.1-83-supported-r1",
+    "sha256": "005333e5d78a13fa359e3017bc1edc0a895ccaf86ea2d16d6a653f62492df6c1",
+    "source_profile": "computer_vision/detection/food_demo_model.json",
+    "mapping_rule": "Exact Open Images V7 food class names mapped only to existing reviewed fixed-14 USDA food IDs; generic Food, Fruit, Snack and all unsupported classes are excluded."
+  },
+  "runtime_compatibility": {
+    "python": "3.12.10",
+    "ultralytics": "8.4.230",
+    "torch": "2.11.0+cu128"
+  },
+  "classes": [
+    { "model_class_id": 10, "model_name": "Apple", "food_id": "myfoodrepo-v2.1:apple", "display_name": "apple" },
+    { "model_class_id": 21, "model_name": "Banana", "food_id": "myfoodrepo-v2.1:banana", "display_name": "banana" },
+    { "model_class_id": 65, "model_name": "Bread", "food_id": "myfoodrepo-v2.1:bread", "display_name": "bread" },
+    { "model_class_id": 92, "model_name": "Carrot", "food_id": "myfoodrepo-v2.1:carrot", "display_name": "carrot" },
+    { "model_class_id": 146, "model_name": "Cucumber", "food_id": "myfoodrepo-v2.1:cucumber", "display_name": "cucumber" },
+    { "model_class_id": 178, "model_name": "Egg (Food)", "food_id": "myfoodrepo-v2.1:egg", "display_name": "egg" },
+    { "model_class_id": 207, "model_name": "French fries", "food_id": "myfoodrepo-v2.1:chips_french_fries", "display_name": "chips_french_fries" },
+    { "model_class_id": 356, "model_name": "Orange", "food_id": "myfoodrepo-v2.1:orange", "display_name": "orange" },
+    { "model_class_id": 404, "model_name": "Potato", "food_id": "myfoodrepo-v2.1:potato", "display_name": "potato" },
+    { "model_class_id": 540, "model_name": "Tomato", "food_id": "myfoodrepo-v2.1:tomato", "display_name": "tomato" }
+  ],
+  "input": {
+    "size": 640,
+    "device": 0,
+    "batch": 1,
+    "roi_normalized_xywh": [0.045, 0.015, 0.885, 0.875],
+    "roi_status": "provisional; measured from the captured weighing platform and must be checked at its edges",
+    "preprocessing_config_sha256": "9692cf1a7ea3286609732e2047a6c3cdd30baa5435b6e6cd378bdc48ac98cce5",
+    "brightness_correction": "fixed offset disabled in deployment; diagnostic ROI +20 beta test only, pending other-food and empty-surface checks",
+    "preprocessing_profile": "surface-roi-v1"
+  },
+  "inference": {
+    "confidence": 0.25,
+    "iou_threshold": 0.45,
+    "max_det": 300,
+    "nms": "YOLOv8 standard class-aware NMS",
+    "filter_before_nms": true,
+    "test_time_augmentation": false,
+    "user_confirmation_required": true
+  },
+  "nutrition_catalog": {
+    "version": "usda-sr-legacy-2018-04-fixed14-defaults-v1",
+    "sha256": "972e67b8230f8b9db7d48b883ad96418ef9daa284f9b5f6ad1be7b418b968bc7",
+    "supported_model_class_count": 10,
+    "new_nutrition_records": 0
+  },
+  "evaluation": {
+    "status": "physical-selection-pending",
+    "protocol": "same original camera frames for both models; validation set and held-out data are not used for physical threshold selection",
+    "current_observations": "Two owner-positioned tomato frames were evaluated through the actual fixed-14 adapter on the same surface ROI. Adaptive preprocessing selected mild_blur for frame 1 and low_light for frame 2. At 640 and confidence 0.25, custom YOLO26s returned no mapped food detection in either frame. YOLOv8m OIV7 returned Apple at 0.279 and 0.259 respectively, an incorrect identity; it did not return Tomato at 0.25. At 0.15, frame 1 returned Apple 0.279 and Tomato 0.198, while frame 2 returned Apple 0.259 only. A validation-only simple +20 brightness offset on the ROI made OIV7 return Tomato at 0.359 and 0.534 on the two frames at confidence 0.25; custom YOLO26s still returned no mapped food. This correction is not deployed pending empty-surface and other-food checks. At 960 with adaptive preprocessing and confidence 0.25, custom YOLO26s still returned no mapped food; YOLOv8m OIV7 returned the wrong Apple label at 0.442 on frame 1 and no mapped detection on frame 2. Warm median latency at 960 after one excluded warmup was 22.57 ms for custom and 41.34 ms for OIV7; peak CUDA allocated memory was 147930112 and 355563520 bytes respectively. An earlier tomato-only class-filter diagnostic gave isolated Tomato scores 0.283 and 0.225, but that forced-class result is not the production whitelist result and must not be treated as correct recognition. Full-frame input returned no mapped food detections at confidence 0.15 or higher. Preliminary two-frame evidence only; no model selection or physical acceptance claim.",
+    "physical_acceptance_claim": false
+  },
+  "handoff": {
+    "checkpoint_load_requires_explicit_runtime_approval": true,
+    "production_qualified": false,
+    "rollback_profile": "myfoodrepo-yolo26s-fixed14-demo",
+    "unattended_meal_saving": false
+  }
+}

@@ -1,12 +1,22 @@
 [CmdletBinding()]
-param()
+param(
+    [ValidateSet('yolo26s-fixed14', 'yolov8m-oiv7')]
+    [string]$DetectorProfile = 'yolo26s-fixed14'
+)
 
 $ErrorActionPreference = 'Stop'
 $repositoryRoot = (Resolve-Path $PSScriptRoot).Path
 $python = Join-Path $repositoryRoot 'venv\Scripts\python.exe'
 $database = Join-Path $repositoryRoot 'outputs\smartnutri-live-assisted-demo.sqlite3'
-$checkpoint = Join-Path $repositoryRoot '.cache\training-recovery\demo-preserved-20261212-222110\baseline-v24\best.pt'
-$checkpointSha256 = '9540319da1e8085eca66eb5e7c66b460fc9986f718e88c955d39f485739e8a71'
+if ($DetectorProfile -eq 'yolov8m-oiv7') {
+    $checkpoint = Join-Path $repositoryRoot '.cache\models\yolov8m-oiv7.pt'
+    $checkpointSha256 = '21ffa3718c577ac23e708e4c0544c49a20682efa03914d5f816166b54e8fd3fe'
+    $checkpointBytes = 52732835L
+} else {
+    $checkpoint = Join-Path $repositoryRoot '.cache\training-recovery\demo-preserved-20261212-222110\baseline-v24\best.pt'
+    $checkpointSha256 = '9540319da1e8085eca66eb5e7c66b460fc9986f718e88c955d39f485739e8a71'
+    $checkpointBytes = $null
+}
 $privateEnv = Join-Path $repositoryRoot 'outputs\lan-demo-backend.env'
 $networkConfigPath = Join-Path $repositoryRoot 'outputs\smartnutri-local-network.json'
 $liveConfigPath = Join-Path $repositoryRoot 'outputs\smartnutri-live-config.json'
@@ -180,9 +190,12 @@ try {
     }
 
     $expectedHash = $checkpointSha256.ToLowerInvariant()
-    if (-not (Test-Path -LiteralPath $checkpoint)) { Stop-WithAction 'The approved local YOLO26s checkpoint is missing.' }
+    if (-not (Test-Path -LiteralPath $checkpoint)) { Stop-WithAction "The approved local $DetectorProfile checkpoint is missing." }
+    if ($null -ne $checkpointBytes -and (Get-Item -LiteralPath $checkpoint).Length -ne $checkpointBytes) {
+        Stop-WithAction 'The downloaded YOLOv8m OIV7 checkpoint size does not match its verified release asset.'
+    }
     $actualHash = (Get-FileHash -LiteralPath $checkpoint -Algorithm SHA256).Hash.ToLowerInvariant()
-    if ($actualHash -ne $expectedHash) { Stop-WithAction 'The approved model checkpoint SHA-256 does not match.' }
+    if ($actualHash -ne $expectedHash) { Stop-WithAction "The approved $DetectorProfile checkpoint SHA-256 does not match." }
     if (-not (Test-Path -LiteralPath $database)) { Stop-WithAction 'The reviewed production nutrition database is missing; startup will not create a fixture database.' }
 
     $nutritionCheck = @'
@@ -263,6 +276,7 @@ print("14/14 verified fixed-14 nutrition records and database integrity: PASS")
         '--camera-index', [string]$config.camera_index,
         '--camera-size', [string]$config.camera_size,
         '--backend', [string]$config.camera_backend,
+        '--detector-profile', $DetectorProfile,
         '--change-threshold-g', '5',
         '--stability-tolerance-g', '2',
         '--stability-window-seconds', '7',
@@ -325,8 +339,8 @@ print("14/14 verified fixed-14 nutrition records and database integrity: PASS")
 
     Write-Host "Backend: ready at $healthUrl (process $($backendProcess.Id))."
     Write-Host "Network: $($wifi.Ssid), $($wifi.InterfaceAlias), IPv4 $($wifi.IPv4)/$($wifi.PrefixLength), subnet $subnet, gateway $($wifi.Gateway), Windows profile $($wifi.Profile)."
-    Write-Host "Model: approved checkpoint hash verified; detector state $($health.detector)."
-    Write-Host 'Nutrition: 14/14 sourced runtime records and database integrity verified.'
+    Write-Host "Model: $DetectorProfile checkpoint hash verified; detector state $($health.detector)."
+    Write-Host 'Nutrition: all 14 existing sourced records and database integrity verified; the active model emits only its mapped subset.'
     Write-Host "Camera: explicit index $($config.camera_index), $($config.camera_backend), $($config.camera_size); UVC device present. Capture starts only when a scan session is explicitly started. Confirm the live frame covers the plate before food scans."
     Write-Host "Scale: $($health.scale). Wi-Fi transport only; no serial fallback was configured."
     Write-Host "Flutter endpoint for this session: $baseUrl (the app stores a configured origin securely)."

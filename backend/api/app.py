@@ -231,6 +231,7 @@ def create_app(
     source_mode: SourceMode = "production",
     allow_insecure_test_transport: bool = False,
     detector: Detector | None = None,
+    frame_processing: ProcessingConfig | None = None,
     login_throttle: LoginThrottle | None = None,
     session_ttl_seconds: int = 12 * 60 * 60,
     hardware=None,
@@ -304,7 +305,7 @@ def create_app(
     app.state.source_mode = source_mode
     app.state.detector = detector
     app.state.frame_freshness = FreshnessGuard()
-    app.state.frame_processing = ProcessingConfig()
+    app.state.frame_processing = frame_processing or ProcessingConfig()
     app.state.allow_insecure_test_transport = allow_insecure_test_transport
     app.state.allow_insecure_lan_demo = allow_insecure_lan_demo
     app.state.lan_demo_subnet = None if lan_network is None else str(lan_network)
