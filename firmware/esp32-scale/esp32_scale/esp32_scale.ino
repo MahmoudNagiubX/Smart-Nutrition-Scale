@@ -1,5 +1,4 @@
 #include <Arduino.h>
-#include <ESPmDNS.h>
 #include <HTTPClient.h>
 #include <Preferences.h>
 #include <WiFi.h>
@@ -29,7 +28,6 @@ static constexpr const char* kWifiSsid = "";
 static constexpr const char* kWifiPassword = "";
 static constexpr ScaleWifiNetwork kWifiNetworks[] = {{kWifiSsid, kWifiPassword}};
 static constexpr size_t kWifiNetworkCount = 0;
-static constexpr const char* kBackendHost = "";
 static constexpr const char* kBackendFallbackIp = "";
 static constexpr uint16_t kBackendPort = 8000;
 static constexpr const char* kScaleHmacSecretHex = "";
@@ -64,7 +62,6 @@ TaskHandle_t wifiTaskHandle = nullptr;
 WiFiMulti wifiMulti;
 IPAddress backendAddress;
 bool backendAddressResolved = false;
-bool mdnsStarted = false;
 
 String backendUrl(const char* path) {
     String value("http://");
@@ -76,20 +73,11 @@ String backendUrl(const char* path) {
     return value;
 }
 
-bool resolveBackendAddress() {
-    if (!mdnsStarted) mdnsStarted = MDNS.begin("smartnutri-scale");
-    if (mdnsStarted) {
-        const IPAddress discovered = MDNS.queryHost(kBackendHost, 800);
-        if (discovered != IPAddress(0, 0, 0, 0)) {
-            backendAddress = discovered;
-            backendAddressResolved = true;
-            return true;
-        }
-    }
-    IPAddress fallback;
-    if (strlen(kBackendFallbackIp) > 0 && fallback.fromString(kBackendFallbackIp) &&
-        fallback != IPAddress(0, 0, 0, 0)) {
-        backendAddress = fallback;
+bool configureBackendAddress() {
+    IPAddress configured;
+    if (strlen(kBackendFallbackIp) > 0 && configured.fromString(kBackendFallbackIp) &&
+        configured != IPAddress(0, 0, 0, 0)) {
+        backendAddress = configured;
         backendAddressResolved = true;
         return true;
     }
@@ -330,7 +318,7 @@ void wifiWorker(void*) {
             vTaskDelay(pdMS_TO_TICKS(100));
             continue;
         }
-        if (!backendAddressResolved && !resolveBackendAddress()) {
+        if (!backendAddressResolved && !configureBackendAddress()) {
             nextBackendAttemptAt = millis() + backendRetryDelay;
             backendRetryDelay = backendRetryDelay < 4000 ? backendRetryDelay * 2 : 5000;
             vTaskDelay(pdMS_TO_TICKS(100));
@@ -502,8 +490,11 @@ void setup() {
             strlen(kWifiNetworks[index].ssid) > 0 && strlen(kWifiNetworks[index].password) > 0)
             wifiNetworksValid = true;
     }
-    const bool wifiConfigValid = wifiNetworksValid && strlen(kBackendHost) > 0 &&
-        secretBytes(hmacKeyCheck);
+    IPAddress configuredBackendAddress;
+    const bool backendIpValid = strlen(kBackendFallbackIp) > 0 &&
+        configuredBackendAddress.fromString(kBackendFallbackIp) &&
+        configuredBackendAddress != IPAddress(0, 0, 0, 0);
+    const bool wifiConfigValid = wifiNetworksValid && backendIpValid && secretBytes(hmacKeyCheck);
     memset(hmacKeyCheck, 0, sizeof(hmacKeyCheck));
     if (wifiConfigValid) {
         tareCommandQueue = xQueueCreate(1, sizeof(TareNetworkCommand));

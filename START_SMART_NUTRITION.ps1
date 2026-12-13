@@ -92,33 +92,34 @@ function Get-CurrentWifiConfiguration {
 
 function Assert-FirewallRule([string]$programPath) {
     $rules = @(Get-NetFirewallRule -DisplayName $firewallDisplayName -ErrorAction SilentlyContinue)
-    if ($rules.Count -ne 1) {
+    if ($rules.Count -lt 1) {
         Stop-WithAction "The owner-approved firewall rule is absent or differs from its approved scope. Run the exact command below in Administrator PowerShell, then rerun this script:`n`nNew-NetFirewallRule -DisplayName '$firewallDisplayName' -Direction Inbound -Action Allow -Enabled True -Profile Public,Private -Program '$programPath' -Protocol TCP -LocalPort 8000 -LocalAddress Any -RemoteAddress LocalSubnet -InterfaceAlias 'Wi-Fi' -Description 'Owner-approved SmartNutri local demo API access from current Wi-Fi subnet only'"
     }
-    $rule = $rules[0]
-    $profiles = @(([string]$rule.Profile).Split(',') | ForEach-Object { $_.Trim() } | Sort-Object)
     $expectedProfiles = @('Private', 'Public')
-    if ($rule.Enabled -ne 'True' -or $rule.Action -ne 'Allow' -or
-        $rule.Direction -ne 'Inbound' -or ($profiles -join ',') -ne ($expectedProfiles -join ',')) {
-        Stop-WithAction 'The owner-approved firewall rule is disabled or does not use exactly the approved Public/Private inbound allow profiles.'
-    }
-    $application = $rule | Get-NetFirewallApplicationFilter
-    $ports = $rule | Get-NetFirewallPortFilter
-    $addresses = $rule | Get-NetFirewallAddressFilter
-    $interfaces = $rule | Get-NetFirewallInterfaceFilter
-    $localPorts = @($ports.LocalPort | ForEach-Object { [string]$_ })
-    $remotePorts = @($ports.RemotePort | ForEach-Object { [string]$_ })
-    $remoteAddresses = @($addresses.RemoteAddress | ForEach-Object { [string]$_ })
-    $localAddresses = @($addresses.LocalAddress | ForEach-Object { [string]$_ })
-    $interfaceAliases = @($interfaces.InterfaceAlias | ForEach-Object { [string]$_ })
-    $scopeOk = $application.Program -eq $programPath -and $ports.Protocol -eq 'TCP' -and
-        $localPorts.Count -eq 1 -and $localPorts[0] -eq '8000' -and
-        $remotePorts.Count -eq 1 -and $remotePorts[0] -eq 'Any' -and
-        $remoteAddresses.Count -eq 1 -and $remoteAddresses[0] -eq 'LocalSubnet' -and
-        $localAddresses.Count -eq 1 -and $localAddresses[0] -eq 'Any' -and
-        $interfaceAliases.Count -eq 1 -and $interfaceAliases[0] -eq 'Wi-Fi'
-    if (-not $scopeOk) {
-        Stop-WithAction 'The existing firewall rule does not match the approved program, Wi-Fi interface, TCP 8000 and LocalSubnet scope. No firewall changes were made.'
+    foreach ($rule in $rules) {
+        $profiles = @(([string]$rule.Profile).Split(',') | ForEach-Object { $_.Trim() } | Sort-Object)
+        if ($rule.Enabled -ne 'True' -or $rule.Action -ne 'Allow' -or
+            $rule.Direction -ne 'Inbound' -or ($profiles -join ',') -ne ($expectedProfiles -join ',')) {
+            Stop-WithAction 'A SmartNutri firewall entry is disabled or does not use exactly the approved Public/Private inbound allow profiles.'
+        }
+        $application = $rule | Get-NetFirewallApplicationFilter
+        $ports = $rule | Get-NetFirewallPortFilter
+        $addresses = $rule | Get-NetFirewallAddressFilter
+        $interfaces = $rule | Get-NetFirewallInterfaceFilter
+        $localPorts = @($ports.LocalPort | ForEach-Object { [string]$_ })
+        $remotePorts = @($ports.RemotePort | ForEach-Object { [string]$_ })
+        $remoteAddresses = @($addresses.RemoteAddress | ForEach-Object { [string]$_ })
+        $localAddresses = @($addresses.LocalAddress | ForEach-Object { [string]$_ })
+        $interfaceAliases = @($interfaces.InterfaceAlias | ForEach-Object { [string]$_ })
+        $scopeOk = $application.Program -eq $programPath -and $ports.Protocol -eq 'TCP' -and
+            $localPorts.Count -eq 1 -and $localPorts[0] -eq '8000' -and
+            $remotePorts.Count -eq 1 -and $remotePorts[0] -eq 'Any' -and
+            $remoteAddresses.Count -eq 1 -and $remoteAddresses[0] -eq 'LocalSubnet' -and
+            $localAddresses.Count -eq 1 -and $localAddresses[0] -eq 'Any' -and
+            $interfaceAliases.Count -eq 1 -and $interfaceAliases[0] -eq 'Wi-Fi'
+        if (-not $scopeOk) {
+            Stop-WithAction 'An existing SmartNutri firewall entry does not match the approved program, Wi-Fi interface, TCP 8000 and LocalSubnet scope. No firewall changes were made.'
+        }
     }
 }
 
@@ -223,6 +224,10 @@ print("14/14 verified fixed-14 nutrition records and database integrity: PASS")
     $firmwareSecretMatch = [regex]::Match($firmwareText, 'kScaleHmacSecretHex\s*=\s*"([0-9a-fA-F]{64})"')
     if (-not $firmwareSecretMatch.Success -or $firmwareSecretMatch.Groups[1].Value -cne $secretValue) {
         Stop-WithAction 'The local firmware and backend HMAC keys do not match. Secrets were not printed.'
+    }
+    $firmwareIpMatch = [regex]::Match($firmwareText, 'kBackendFallbackIp\s*=\s*"([0-9.]+)"')
+    if (-not $firmwareIpMatch.Success -or $firmwareIpMatch.Groups[1].Value -ne $wifi.IPv4) {
+        Stop-WithAction "Firmware backend IP does not match laptop Wi-Fi IPv4 $($wifi.IPv4). Rerun scripts\configure-scale-wifi.ps1 and upload the sketch again."
     }
     $environmentText = $null
     $firmwareText = $null

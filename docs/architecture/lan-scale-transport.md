@@ -10,25 +10,19 @@ The debug APK uses the debug-only Android network-security resource, which permi
 
 Last observed on 2026-12-13: laptop Wi-Fi profile `Galaxy`, interface `Wi-Fi` (index 18), IPv4 `10.58.9.77/24`, gateway `10.58.9.168`, Windows category `Public`. The laptop is on the A54 hotspot. DHCP can change these values; startup detects them again. The runner accepts the private RFC1918 subnet and does not change Windows network categories.
 
-The owner approved this inbound rule, but Windows denied creating it without an elevated administrator token. The rule is still absent. Run it once in **Administrator PowerShell**:
-
-```powershell
-New-NetFirewallRule -DisplayName 'SmartNutri FastAPI LAN - WiFi LocalSubnet' -Direction Inbound -Action Allow -Enabled True -Profile Public,Private -Program 'C:\Users\mahmo\Documents\Computer Vision Project\Smart Scale\venv\Scripts\python.exe' -Protocol TCP -LocalPort 8000 -LocalAddress Any -RemoteAddress LocalSubnet -InterfaceAlias 'Wi-Fi' -Description 'Owner-approved SmartNutri local demo API access from current Wi-Fi subnet only'
-```
-
-This scopes inbound TCP 8000 to the project Python executable, Wi-Fi, and the currently connected local subnet. It does not change a network profile, disable the firewall, or add router exposure. `START_SMART_NUTRITION.ps1` checks that the active rule has the approved scope and refuses to start if it does not.
+The current `Galaxy` network is categorized Public. The owner-created firewall rule is present and enabled for the project `venv` Python executable, inbound TCP 8000, Wi-Fi, and `LocalSubnet`, on both Public and Private profiles. Windows Firewall remains enabled; no network profile change or router port-forward is needed for this setup. Two identical display-name entries were found; startup verifies the full scope of every matching entry rather than requiring an unnecessary cleanup.
 
 ## Local Wi-Fi and HMAC setup
 
-Run once from the canonical project root:
+Run from the canonical project root. Use `-ReplaceGeneratedConfig` to repair the earlier malformed generated header:
 
 ```powershell
-& .\scripts\configure-scale-wifi.ps1
+& .\scripts\configure-scale-wifi.ps1 -ReplaceGeneratedConfig
 ```
 
-The helper prompts locally for the A54 hotspot SSID/password and optionally a trusted home 2.4 GHz network. It reads the existing 32-byte HMAC key from ignored `outputs/lan-demo-backend.env` without printing it, then creates ignored `firmware/esp32-scale/esp32_scale/scale_secrets.h` and `outputs/smartnutri-local-network.json`. The allowlist contains SSIDs but no passwords. Never commit or share the generated header or key.
+The helper uses the dedicated `Galaxy` SSID and prompts locally for its password. It reads the existing 32-byte HMAC key from ignored `outputs/lan-demo-backend.env` without printing it, then writes the current Wi-Fi IPv4, credential and matching HMAC to ignored `firmware/esp32-scale/esp32_scale/scale_secrets.h`; the allowlist contains only `Galaxy`, never its password. Never commit or share the generated header or key.
 
-The ESP32 tries to resolve the configured laptop hostname through mDNS, then uses the IPv4 fallback captured during provisioning. Android could not resolve `NIGHTFURY.local` in the latest check, and ESP32 mDNS discovery on the A54 hotspot is not yet physically verified. The fallback can become stale after a DHCP change. Flutter stores the selected endpoint securely and the startup script prints the current URL, but changed-address recovery still requires physical verification. If automatic discovery fails, update the app's Connection endpoint and verify ESP32 reconnection before the demo.
+The ESP32 uses the laptop's current Wi-Fi IPv4 directly on TCP 8000; mDNS is not used. The helper writes that address into the ignored firmware header, and startup refuses to run if the saved firmware address differs from the current laptop address. If DHCP changes the laptop IP, run the Wi-Fi helper again, recompile/upload the sketch in Arduino IDE, and update the Flutter Connection URL to the new `http://<laptop-ip>:8000` address. No automatic discovery is required.
 
 ## One-click backend startup
 

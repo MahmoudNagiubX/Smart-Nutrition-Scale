@@ -25,10 +25,10 @@ For a future physical recalibration, update this single firmware constant with t
 Wi-Fi is disabled until a local `scale_secrets.h` exists and contains complete values. Use the repository helper to enter credentials locally and generate the ignored header with the existing HMAC key:
 
 ```powershell
-& .\scripts\configure-scale-wifi.ps1
+& .\scripts\configure-scale-wifi.ps1 -ReplaceGeneratedConfig
 ```
 
-The helper asks for the A54 hotspot SSID/password and an optional trusted home 2.4 GHz network. It reads the existing 64-hex-character `SMARTNUTRI_SCALE_SECRET` from the ignored backend environment file without displaying it, writes matching local firmware configuration, and records an SSID allowlist without passwords. The generated `scale_secrets.h` is ignored by Git. Never commit or share it. Firmware tries the laptop's mDNS hostname and then the saved private IPv4 fallback; mDNS has not yet been verified on the A54 hotspot. If mDNS fails after the laptop receives a new address, the fallback can be stale and network recovery remains unverified.
+The helper uses the dedicated `Galaxy` SSID, prompts locally for its password, reads the existing 64-hex-character `SMARTNUTRI_SCALE_SECRET` without displaying it, and writes the current laptop Wi-Fi IPv4 plus matching HMAC into the ignored firmware header. It records only the `Galaxy` SSID in the local allowlist. The generated `scale_secrets.h` is ignored by Git; never commit or share it. Firmware connects directly to that IPv4 on TCP 8000. If the laptop IP changes, rerun the helper and upload the sketch again.
 
 The Wi-Fi worker posts authenticated scale telemetry and the fixed guarded empty-plate tare acknowledgement; it does not accept calibration changes over LAN and does not fall back to USB serial. HX711 sampling and the existing serial calibration/recovery commands remain separate diagnostics. During today's acceptance, plug ESP32 USB for 5 V power only, close serial acquisition, and verify live records arrive through Wi-Fi.
 
