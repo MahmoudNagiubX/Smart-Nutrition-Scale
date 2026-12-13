@@ -29,6 +29,8 @@ abstract interface class SecureTokenVault {
   Future<StoredCredential?> read();
   Future<void> write(StoredCredential credential);
   Future<void> clear();
+  Future<bool> readLanDemoHttpEnabled();
+  Future<void> writeLanDemoHttpEnabled(bool enabled);
 }
 
 typedef LiveResult = ({String phase, MealSessionSnapshot session});
@@ -150,13 +152,34 @@ class SmartNutriApiClient implements SmartNutriApi {
   final bool _allowInsecureLanDemo;
   final HttpClient _http;
   bool _lanDemoHttpEnabled = false;
+  bool _lanDemoSettingLoaded = false;
   Uri? _baseUri;
   String? _accessToken;
 
   bool get lanDemoAvailable => _allowInsecureLanDemo;
   bool get lanDemoHttpEnabled => _lanDemoHttpEnabled;
 
-  void setLanDemoHttpEnabled(bool enabled) {
+  Future<bool> loadLanDemoHttpEnabled() async {
+    await _ensureLanDemoHttpLoaded();
+    return _lanDemoHttpEnabled;
+  }
+
+  Future<void> _ensureLanDemoHttpLoaded() async {
+    if (_lanDemoSettingLoaded) return;
+    if (!_allowInsecureLanDemo) {
+      _lanDemoHttpEnabled = false;
+      _lanDemoSettingLoaded = true;
+      return;
+    }
+    try {
+      _lanDemoHttpEnabled = await _tokenVault.readLanDemoHttpEnabled();
+    } catch (_) {
+      _lanDemoHttpEnabled = false;
+    }
+    _lanDemoSettingLoaded = true;
+  }
+
+  Future<void> setLanDemoHttpEnabled(bool enabled) async {
     if (enabled && !_allowInsecureLanDemo) {
       throw const ApiClientException(
         0,
@@ -164,7 +187,22 @@ class SmartNutriApiClient implements SmartNutriApi {
         'LAN demo HTTP is available only in a debug build created for the local demo.',
       );
     }
-    _lanDemoHttpEnabled = enabled;
+    if (!_allowInsecureLanDemo) {
+      _lanDemoHttpEnabled = false;
+      _lanDemoSettingLoaded = true;
+      return;
+    }
+    try {
+      await _tokenVault.writeLanDemoHttpEnabled(enabled);
+      _lanDemoHttpEnabled = enabled;
+      _lanDemoSettingLoaded = true;
+    } catch (_) {
+      throw const ApiClientException(
+        0,
+        'secure_storage_unavailable',
+        'Secure token storage is unavailable on this device.',
+      );
+    }
   }
 
   @override
@@ -186,6 +224,7 @@ class SmartNutriApiClient implements SmartNutriApi {
         'Enter a service origin such as https://device.example:8000.',
       );
     }
+    await _ensureLanDemoHttpLoaded();
     final secure = parsed.scheme == 'https';
     final loopbackHost = _isLoopbackHost(parsed.host);
     final emulatorAlias = parsed.host == '10.0.2.2';
@@ -256,11 +295,16 @@ class SmartNutriApiClient implements SmartNutriApi {
     return base.resolve(path).replace(queryParameters: query);
   }
 
+  @override
   Future<ApiUser?> restoreSession() async {
-    final base = _baseUri;
-    if (base == null) return null;
+    await _ensureLanDemoHttpLoaded();
     final saved = await _tokenVault.read();
-    if (saved == null || saved.origin != base.origin) return null;
+    if (saved == null) return null;
+    if (_baseUri == null) {
+      await configureEndpoint(saved.origin);
+    }
+    final base = _baseUri;
+    if (base == null || saved.origin != base.origin) return null;
     _accessToken = saved.token;
     try {
       return await me();
@@ -618,7 +662,10 @@ class SmartNutriApiClient implements SmartNutriApi {
           final update = SessionUpdate.fromJson(decoded);
           final revision = update.revision;
           if (update.type == 'event' && revision <= lastRevision) continue;
-          if (update.type == 'snapshot' && revision < lastRevision) continue;
+          if ((update.type == 'snapshot' || update.type == 'weight') &&
+              revision < lastRevision) {
+            continue;
+          }
           lastRevision = revision;
           reconnects = 0;
           yield update;

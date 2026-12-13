@@ -158,8 +158,27 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('live-tare_empty')));
     await tester.pump();
+    api.sessionUpdates.add(
+      SessionUpdate(
+        type: 'weight',
+        revision: 2,
+        weight: LiveWeightUpdate(
+          state: 'ready',
+          weight: LiveScaleWeight(
+            calibratedGrams: 0.2,
+            stabilityState: 'stable',
+            tareStatus: 'tared',
+            bootId: 'boot-hw',
+            sequence: 1,
+            hostReceivedAt: DateTime.utc(2026, 12, 13, 18, 0, 1),
+          ),
+        ),
+      ),
+    );
     await tester.pump(const Duration(milliseconds: 300));
     expect(find.text('0 g'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+    await api.sessionUpdates.close();
     expect(tester.takeException(), isNull);
   });
 
@@ -179,8 +198,202 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('live-tare_empty')));
     await tester.pump();
+    api.sessionUpdates.add(
+      SessionUpdate(
+        type: 'weight',
+        revision: 2,
+        weight: LiveWeightUpdate(
+          state: 'ready',
+          weight: LiveScaleWeight(
+            calibratedGrams: -0.8,
+            stabilityState: 'stable',
+            tareStatus: 'tared',
+            bootId: 'boot-hw',
+            sequence: 1,
+            hostReceivedAt: DateTime.utc(2026, 12, 13, 18, 0, 1),
+          ),
+        ),
+      ),
+    );
     await tester.pump(const Duration(milliseconds: 300));
     expect(find.text('-0.8 g'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+    await api.sessionUpdates.close();
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('live weight stream updates signed grams, expires after 1.5s, and rejects duplicates', (
+    tester,
+  ) async {
+    final api = _HardwareApi(weightAfterTareG: 99);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: ConnectedScanScreen(api: api, onSaved: () {}),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('live-start')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('live-tare_empty')));
+    await tester.pumpAndSettle();
+
+    // Before first weight event: never substitute netMassG or manufacture zero.
+    expect(find.text('Waiting for live weight'), findsOneWidget);
+    expect(find.text('99 g'), findsNothing);
+    expect(find.text('0 g'), findsNothing);
+
+    SessionUpdate weightMsg({
+      required int revision,
+      required String state,
+      double? grams,
+      String stabilityState = 'stable',
+      String bootId = 'boot-1',
+      int sequence = 1,
+    }) => SessionUpdate(
+      type: 'weight',
+      revision: revision,
+      weight: LiveWeightUpdate(
+        state: state,
+        weight: grams == null
+            ? null
+            : LiveScaleWeight(
+                calibratedGrams: grams,
+                stabilityState: stabilityState,
+                tareStatus: 'tared',
+                bootId: bootId,
+                sequence: sequence,
+                hostReceivedAt: DateTime.utc(2026, 12, 13, 18, 0, sequence),
+              ),
+      ),
+    );
+
+    // Warming and unstable readings keep displaying fresh signed/deadband grams
+    // alongside an explicit non-ready status until stability_state is stable.
+    api.sessionUpdates.add(
+      weightMsg(
+        revision: 2,
+        state: 'ready',
+        grams: 0.2,
+        stabilityState: 'warming',
+        sequence: 1,
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('0 g'), findsOneWidget);
+    expect(find.text('Stabilizing'), findsOneWidget);
+    expect(find.text('Scale ready'), findsNothing);
+
+    api.sessionUpdates.add(
+      weightMsg(
+        revision: 2,
+        state: 'ready',
+        grams: -1.4,
+        stabilityState: 'unstable',
+        sequence: 2,
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('-1.4 g'), findsOneWidget);
+    expect(find.text('Unstable weight'), findsOneWidget);
+    expect(find.text('Stabilizing'), findsNothing);
+    expect(find.text('Scale ready'), findsNothing);
+
+    api.sessionUpdates.add(
+      weightMsg(revision: 2, state: 'ready', grams: 142.6, sequence: 3),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('142.6 g'), findsOneWidget);
+    expect(find.text('Waiting for live weight'), findsNothing);
+    expect(find.text('Stabilizing'), findsNothing);
+    expect(find.text('Unstable weight'), findsNothing);
+
+    // Near-zero tolerance applies on display without dropping negative values.
+    api.sessionUpdates.add(
+      weightMsg(revision: 2, state: 'ready', grams: 0.2, sequence: 4),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('0 g'), findsOneWidget);
+
+    api.sessionUpdates.add(
+      weightMsg(revision: 2, state: 'ready', grams: -0.8, sequence: 5),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('-0.8 g'), findsOneWidget);
+
+    // Stale revision, duplicate sequence, and out-of-order sequence are ignored.
+    api.sessionUpdates.add(
+      weightMsg(revision: 1, state: 'ready', grams: 999.0, sequence: 99),
+    );
+    api.sessionUpdates.add(
+      weightMsg(revision: 2, state: 'ready', grams: 777.0, sequence: 5),
+    );
+    api.sessionUpdates.add(
+      weightMsg(revision: 2, state: 'ready', grams: 888.0, sequence: 4),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('-0.8 g'), findsOneWidget);
+    expect(find.text('999 g'), findsNothing);
+    expect(find.text('777 g'), findsNothing);
+    expect(find.text('888 g'), findsNothing);
+
+    // Freshness expiry after 1.5s clears the reading without resetting sequence tracking.
+    await tester.pump(const Duration(milliseconds: 1600));
+    await tester.pumpAndSettle();
+    expect(find.text('-0.8 g'), findsNothing);
+    expect(find.text('0 g'), findsNothing);
+    expect(find.text('Waiting for live weight'), findsOneWidget);
+
+    // Duplicate sequence after expiry is still rejected for the same boot_id.
+    api.sessionUpdates.add(
+      weightMsg(revision: 2, state: 'ready', grams: 555.0, sequence: 5),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('555 g'), findsNothing);
+    expect(find.text('Waiting for live weight'), findsOneWidget);
+
+    // New boot_id resets sequence tracking and recovers.
+    api.sessionUpdates.add(
+      weightMsg(
+        revision: 2,
+        state: 'ready',
+        grams: 41.2,
+        bootId: 'boot-2',
+        sequence: 1,
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('41.2 g'), findsOneWidget);
+
+    for (final (state, expectedTitle) in const [
+      ('offline', 'Scale offline'),
+      ('calibration_required', 'Calibration required'),
+      ('not_configured', 'Scale not configured'),
+    ]) {
+      api.sessionUpdates.add(weightMsg(revision: 2, state: state));
+      await tester.pumpAndSettle();
+      expect(find.text('41.2 g'), findsNothing);
+      expect(find.text('0 g'), findsNothing);
+      expect(find.text(expectedTitle), findsOneWidget);
+    }
+
+    // Recovers when stream returns ready with next sequence.
+    api.sessionUpdates.add(
+      weightMsg(
+        revision: 2,
+        state: 'ready',
+        grams: 64.5,
+        bootId: 'boot-2',
+        sequence: 2,
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('64.5 g'), findsOneWidget);
+    expect(find.text('Scale not configured'), findsNothing);
+
+    await tester.pumpWidget(const SizedBox());
+    await api.sessionUpdates.close();
     expect(tester.takeException(), isNull);
   });
   testWidgets('welcome routes into a validated create-account flow', (
@@ -265,6 +478,35 @@ void main() {
   });
 
   testWidgets(
+    'connection settings toggle reflects restored LAN HTTP opt-in and persists opt-out',
+    (tester) async {
+      final vault = _WidgetMemoryVault()..lanDemoEnabled = true;
+      final api = SmartNutriApiClient(
+        tokenVault: vault,
+        allowInsecureLanDemo: true,
+      );
+      addTearDown(api.close);
+
+      await tester.pumpWidget(SmartNutriApp(key: UniqueKey(), api: api));
+      await tester.pumpAndSettle();
+
+      await _tapVisible(tester, const ValueKey('welcome-connection-settings'));
+      await tester.pumpAndSettle();
+
+      final toggle = find.byKey(const ValueKey('lan-demo-http-toggle'));
+      expect(toggle, findsOneWidget);
+      expect(tester.widget<SwitchListTile>(toggle).value, isTrue);
+
+      await tester.tap(toggle);
+      await tester.pumpAndSettle();
+
+      expect(tester.widget<SwitchListTile>(toggle).value, isFalse);
+      expect(api.lanDemoHttpEnabled, isFalse);
+      expect(vault.lanDemoEnabled, isFalse);
+    },
+  );
+
+  testWidgets(
     'connected scan follows service revisions and saves in the account timezone',
     (tester) async {
       final api = _FakeApi()
@@ -328,6 +570,26 @@ void main() {
       );
       await _tapVisible(tester, const ValueKey('sign-in'));
       await _tapVisible(tester, const ValueKey('connected-scan-tab'));
+      expect(find.text('Waiting for live weight'), findsOneWidget);
+      expect(find.byKey(const ValueKey('scan-measured-weight')), findsNothing);
+      api.sessionUpdates.add(
+        SessionUpdate(
+          type: 'weight',
+          revision: 3,
+          weight: LiveWeightUpdate(
+            state: 'ready',
+            weight: LiveScaleWeight(
+              calibratedGrams: 100,
+              stabilityState: 'stable',
+              tareStatus: 'tared',
+              bootId: 'boot-fake',
+              sequence: 1,
+              hostReceivedAt: DateTime.utc(2026, 12, 13, 18, 0, 1),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
       expect(
         find.descendant(
           of: find.byKey(const ValueKey('scan-measured-weight')),
@@ -354,6 +616,23 @@ void main() {
       api.sessionUpdates.add(
         SessionUpdate(type: 'snapshot', revision: 4, snapshot: snapshot),
       );
+      api.sessionUpdates.add(
+        SessionUpdate(
+          type: 'weight',
+          revision: 4,
+          weight: LiveWeightUpdate(
+            state: 'ready',
+            weight: LiveScaleWeight(
+              calibratedGrams: 150,
+              stabilityState: 'stable',
+              tareStatus: 'tared',
+              bootId: 'boot-fake',
+              sequence: 2,
+              hostReceivedAt: DateTime.utc(2026, 12, 13, 18, 0, 2),
+            ),
+          ),
+        ),
+      );
       await tester.pumpAndSettle();
       expect(
         find.descendant(
@@ -376,6 +655,23 @@ void main() {
             foodId: 'apple',
             deltaMassG: 75,
             revision: 5,
+          ),
+        ),
+      );
+      api.sessionUpdates.add(
+        SessionUpdate(
+          type: 'weight',
+          revision: 5,
+          weight: LiveWeightUpdate(
+            state: 'ready',
+            weight: LiveScaleWeight(
+              calibratedGrams: 225,
+              stabilityState: 'stable',
+              tareStatus: 'tared',
+              bootId: 'boot-fake',
+              sequence: 3,
+              hostReceivedAt: DateTime.utc(2026, 12, 13, 18, 0, 3),
+            ),
           ),
         ),
       );
@@ -1692,3 +1988,29 @@ SavedMeal _savedMeal({
   nutrientCoverageG: const {'energy_kcal': 100},
   isDeleted: isDeleted,
 );
+
+class _WidgetMemoryVault implements SecureTokenVault {
+  StoredCredential? value;
+  bool lanDemoEnabled = false;
+
+  @override
+  Future<StoredCredential?> read() async => value;
+
+  @override
+  Future<void> write(StoredCredential credential) async {
+    value = credential;
+  }
+
+  @override
+  Future<void> clear() async {
+    value = null;
+  }
+
+  @override
+  Future<bool> readLanDemoHttpEnabled() async => lanDemoEnabled;
+
+  @override
+  Future<void> writeLanDemoHttpEnabled(bool enabled) async {
+    lanDemoEnabled = enabled;
+  }
+}

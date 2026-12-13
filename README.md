@@ -6,7 +6,7 @@ Smart Nutrition combines an overhead laptop webcam, an ESP32/HX711 scale, a loca
 
 The canonical source tree contains the integrated app, API, LAN scale transport, firmware source, model handoff, vector artwork, tests, and setup instructions. This is a **local assisted demo build**, not a public deployment or production-qualified nutrition system. The latest debug APK is built and installed on the A54. Physical acceptance still requires the owner to set up the approved private Wi-Fi, compile/upload and validate the firmware, and test the camera, scale, and phone together.
 
-The ESP32-WROOM-32 is owner-reported as the 38-pin board, with HX711 DOUT GPIO32, SCK GPIO33, positive `395.401978` counts/gram, and a separate regulated 5 V supply. The firmware keeps calibration persistence separate from session tare. The owner compiles and uploads it manually in Arduino IDE; this repository workflow does not flash the board.
+The ESP32-WROOM-32 is owner-reported as the 38-pin board, with HX711 DOUT GPIO32, SCK GPIO33, and positive `395.401978` counts/gram. The external regulated 5 V adapter is unavailable for today's test, so USB supplies power only; the owner will test adapter-powered operation separately. The firmware keeps calibration persistence separate from session tare. The owner compiles and uploads it manually in Arduino IDE; this repository workflow does not flash the board.
 
 The approved YOLO26s checkpoint is local-only at `.cache/training-recovery/demo-preserved-20261212-222110/baseline-v24/best.pt` with SHA-256 `9540319da1e8085eca66eb5e7c66b460fc9986f718e88c955d39f485739e8a71`. Its fixed 14-class profile is explicitly assisted and requires user confirmation. On the official held-out split, the frozen operating point scored 80.0% precision and 38.5% recall (60 true positives, 15 false positives, 96 false negatives; 484 images, 125 containing supported classes). The 2,944-image selection-validation result was 80.00% precision and 39.79% recall. Neither establishes AW615 or meal-event accuracy. The checkpoint is not included in GitHub; its license/distribution review remains open.
 
@@ -25,7 +25,7 @@ flowchart LR
   API --> DB[(Local SQLite)]
 ```
 
-The phone talks only to FastAPI; it never connects directly to the scale. USB serial remains available only as an explicitly selected fallback. There is no automatic USB/Wi-Fi fallback. LAN HTTP is confined to the locally built debug APK, an explicit in-app toggle, and a private subnet. Release builds remain HTTPS-only. No router port-forward is used.
+The phone talks only to FastAPI; it never connects directly to the scale. During the live demo the ESP32 uses Wi-Fi only; USB is for power, firmware upload, calibration, and diagnostics, with no serial acquisition or fallback in the application path. LAN HTTP is confined to the debug APK, an explicit in-app toggle, a private IPv4 address, and a local subnet. Release builds remain HTTPS-only. No router port-forward is used.
 
 ## App screenshots
 
@@ -53,33 +53,21 @@ These checks verify software and portable scale logic. They do not establish loa
 
 ## Private LAN setup
 
-The latest check found that the active Wi-Fi profile is Public and its IPv4 address is outside RFC1918 private ranges. **Do not bind the demo service to it.** The owner previously approved changes only for the earlier private Wi-Fi profile and `10.58.9.77/24` subnet. The prepared script is pinned to that exact setup and safely aborts if the profile or IP differs. Reconnect to the previously approved private network or obtain approval for an exact new private-network/firewall change, then confirm the current IP and subnet. This session could not elevate to Administrator. The existing backend env/header values for `.77` are stale until confirmed.
+The laptop may be on the A54 hotspot or a previously approved home Wi-Fi network. The startup script reads the current Wi-Fi address, prefix, gateway, and Windows profile each time; Public profile classification is allowed for this explicitly approved local demo and does not trigger a profile change. The private subnet and configured SSID allowlist are checked before binding. The script refuses unknown SSIDs, wrong firewall scope, duplicate listeners, missing model/nutrition records, or a missing external USB camera.
+
+Run this one-time local provisioning helper from the project root. It prompts for the 2.4 GHz A54 hotspot SSID/password and optionally a trusted home SSID/password using secure password prompts. It reads the existing local HMAC key without printing it, then creates the ignored firmware header and SSID allowlist. Keep both generated files private; never paste or commit credentials.
 
 ```powershell
-Get-NetIPConfiguration -InterfaceAlias 'Wi-Fi'
-Get-NetConnectionProfile -InterfaceAlias 'Wi-Fi'
-# Run only if these report the already approved Galaxy / 10.58.9.77 setup.
-& .\outputs\enable-lan-demo-firewall.ps1
+& .\scripts\configure-scale-wifi.ps1
 ```
 
-The prepared script is pinned to the previously approved Wi-Fi profile and address (`Galaxy`, `10.58.9.77/24`); it allows inbound TCP 8000 for this project's Python executable, the approved local address, the matching remote subnet, and Private profile only. It does not change global firewall defaults or create a router rule. Stop if the network, address, or interface differs.
-
-The firmware header is intentionally ignored and is not yet present in this canonical checkout. Copy the example only after confirming the shared private 2.4 GHz SSID and laptop address; then fill in the Wi-Fi password, port `8000`, and the same 64-hex-character HMAC key held in the local backend environment file. The previous App-worktree header used a different SSID and was not copied into this canonical checkout.
+The owner-approved inbound rule is still waiting for the administrator action. Run this exact command once in **Administrator PowerShell**. It permits only the canonical Python executable, TCP 8000, the Wi-Fi interface, the current `LocalSubnet`, and Public/Private firewall profiles. It does not change network profiles, open router ports, or disable the firewall:
 
 ```powershell
-Copy-Item .\firmware\esp32-scale\esp32_scale\scale_secrets.example.h `
-  .\firmware\esp32-scale\esp32_scale\scale_secrets.h
+New-NetFirewallRule -DisplayName 'SmartNutri FastAPI LAN - WiFi LocalSubnet' -Direction Inbound -Action Allow -Enabled True -Profile Public,Private -Program 'C:\Users\mahmo\Documents\Computer Vision Project\Smart Scale\venv\Scripts\python.exe' -Protocol TCP -LocalPort 8000 -LocalAddress Any -RemoteAddress LocalSubnet -InterfaceAlias 'Wi-Fi' -Description 'Owner-approved SmartNutri local demo API access from current Wi-Fi subnet only'
 ```
 
-Keep that file and the HMAC key out of version control and chat. The backend's ignored `outputs/lan-demo-backend.env` contains the paired HMAC key and the last observed LAN address. Load only the key into the current PowerShell process without printing it:
-
-```powershell
-$secretLine = Get-Content .\outputs\lan-demo-backend.env |
-  Where-Object { $_ -match '^SMARTNUTRI_SCALE_SECRET=' } |
-  Select-Object -First 1
-if (-not $secretLine) { throw 'Local scale secret is missing.' }
-$env:SMARTNUTRI_SCALE_SECRET = $secretLine.Substring('SMARTNUTRI_SCALE_SECRET='.Length)
-```
+The ESP32 tries the configured laptop hostname through mDNS and then the saved private IPv4 fallback. Android did not resolve `NIGHTFURY.local` in the last check, and ESP32 mDNS discovery has not yet been physically verified on the A54 hotspot. The startup script prints the actual current endpoint; Flutter's secure store retains the selected origin. If DHCP changes the laptop address and discovery fails, update the origin in the app and confirm ESP32 discovery before relying on that network. This portability behavior remains an acceptance item.
 
 ### Prepare the isolated assisted-demo database
 
@@ -99,29 +87,15 @@ For a fresh local runtime only, run once. It refuses to overwrite an existing da
 
 ### Start the real camera/scale runner
 
-After calibration is valid, camera index/backend are visually confirmed, firewall setup succeeds, and the 2.4 GHz header is complete, read the device ID with firmware `STATUS`. Then start from the canonical project root. Replace the private IP/subnet if DHCP changed. The model-load flag is an explicit approval to deserialize the already owner-approved local assisted-demo checkpoint; it does not waive user confirmation or nutrition review.
+After the owner has manually compiled/uploaded the firmware and recorded its `STATUS` device ID, start the system with one command. On first use, the script stores the device ID and explicit camera index/backend/size in ignored local configuration. It validates the current SSID, firewall rule, approved model SHA-256, all 14 verified nutrition records, and the present external UVC camera. It starts the real Wi-Fi-only FastAPI runner in the background, checks `/api/v1/health`, and reports backend, model, nutrition, camera and scale states separately. Camera capture starts only when the user explicitly starts a scan. The owner must visually confirm that the selected camera shows the full weighing surface before food recognition.
 
 ```powershell
-$cameraIndex = Read-Host 'Enter the owner-confirmed OpenCV index for the AW615'
-if ($cameraIndex -notmatch '^\d+$') { throw 'Camera index must be a nonnegative integer.' }
-& .\venv\Scripts\python.exe -B -m backend.api.live_runner `
-  --database .\outputs\smartnutri-live-assisted-demo.sqlite3 `
-  --scale-transport wifi `
-  --device-id '<device ID reported by STATUS>' `
-  --lan-demo-http `
-  --lan-bind-host '<current private Wi-Fi IPv4>' `
-  --lan-subnet '<current private Wi-Fi CIDR>' `
-  --http-port 8000 `
-  --camera-index $cameraIndex `
-  --camera-size 720p `
-  --backend dshow `
-  --assisted-demo `
-  --approve-assisted-demo-model
+& .\START_SMART_NUTRITION.ps1
 ```
 
 The latest explicit DirectShow index-0 diagnostic opened at 1280×720 but received YUY2 rather than the requested MJPG and measured about 10 host FPS. It captured a close-up red printed surface, not the full weighing area; no food recognition was run. PnP lists the external device as `Full HD webcam` (USB VID `1BCF`, PID `2284`) and the internal UVC camera is in error state. The name and USB ID do not independently identify the camera as an AUSDOM AW615. The owner must visually confirm that identity and adjust framing to show the whole weighing surface before acceptance. The runner opens only the explicitly selected camera and holds it for the active session.
 
-Use `http://<current-private-laptop-ip>:8000/api/v1/health` after the runner starts. In Flutter Connection settings, enter `http://<current-private-laptop-ip>:8000`, enable **Private LAN demo (HTTP)**, test the connection, sign in, and use **Pair scale** with the `STATUS` device ID. Do not use `adb reverse` for LAN acceptance. The APK default outside LAN mode remains loopback; release cleartext remains disabled.
+Use the exact `http://<current-private-laptop-ip>:8000` endpoint printed by the startup script in Flutter Connection settings, enable **Private LAN demo (HTTP)**, test the connection, sign in, and use **Pair scale** with the `STATUS` device ID. Android debug cleartext is enabled only in the debug manifest; the Dart client still requires the explicit LAN-demo toggle and a private IPv4 or `.local` origin. The release manifest keeps `usesCleartextTraffic="false"`, and release mode rejects HTTP. Do not use phone USB data or `adb reverse` for LAN acceptance. Outside explicit LAN mode, the app keeps its loopback default.
 
 ## Debug APK build
 

@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import json
+from datetime import datetime, timezone
+import time
 
 from fastapi.testclient import TestClient
 
@@ -119,3 +121,64 @@ def test_wrong_hmac_and_duplicate_messages_cannot_refresh_scale_state(tmp_path):
         headers["X-SN-Nonce"] = next_nonce
         headers["X-SN-Signature"] = telemetry_signature(SECRET, next_nonce, DEVICE_ID, "", "", body)
         assert client.post("/api/v1/scale/telemetry", content=body, headers=headers).status_code == 422
+
+
+def test_authenticated_session_websocket_streams_fresh_scale_weight(tmp_path):
+    link = LanScaleLink(DEVICE_ID, SECRET, paired_check=lambda: True)
+    app = create_app(
+        tmp_path / "smartnutri-production-live-weight.sqlite3",
+        scale_link=link,
+        allow_insecure_test_transport=True,
+        allow_insecure_lan_demo=True,
+        lan_demo_subnet="192.168.1.0/24",
+    )
+    with TestClient(app) as client:
+        token = _account(client)
+        headers = {"Authorization": f"Bearer {token}"}
+        assert client.post(
+            "/api/v1/devices", headers=headers, json={"device_id": DEVICE_ID}
+        ).status_code == 200
+        app.state.meals.register_taxonomy(
+            "live-weight-taxonomy", ("apple",), source_mode="production",
+            reviewed_by="test", reviewed_at=datetime.now(timezone.utc),
+        )
+        started = client.post(
+            "/api/v1/sessions",
+            headers=headers,
+            json={
+                "device_id": DEVICE_ID,
+                "session_id": "live-weight-session",
+                "taxonomy_version": "live-weight-taxonomy",
+                "idempotency_key": "live-weight-start",
+                "started_at": datetime.now(timezone.utc).isoformat(),
+            },
+        )
+        assert started.status_code == 200, started.text
+
+        with client.websocket_connect(
+            "/api/v1/ws/sessions/live-weight-session", headers=headers
+        ) as socket:
+            assert socket.receive_json()["type"] == "snapshot"
+            offline = socket.receive_json()
+            assert offline["type"] == "weight"
+            assert offline["data"] == {"state": "offline", "weight": None}
+
+            nonce = link.issue_challenge(DEVICE_ID)
+            body = _body()
+            response, _signature = link.accept_telemetry(
+                device_id=DEVICE_ID,
+                nonce=nonce,
+                signature=telemetry_signature(SECRET, nonce, DEVICE_ID, "", "", body),
+                body=body,
+            )
+            assert b'"next_nonce"' in response
+            live = socket.receive_json()
+            assert live["type"] == "weight"
+            assert live["data"]["state"] == "ready"
+            assert live["data"]["weight"]["calibrated_grams"] == 100.0
+            assert live["data"]["weight"]["stability_state"] == "stable"
+
+            time.sleep(0.9)
+            stale = socket.receive_json()
+            assert stale["type"] == "weight"
+            assert stale["data"] == {"state": "offline", "weight": None}

@@ -545,18 +545,120 @@ class SavedMeal {
   }
 }
 
+class LiveScaleWeight {
+  const LiveScaleWeight({
+    required this.calibratedGrams,
+    required this.stabilityState,
+    required this.tareStatus,
+    required this.bootId,
+    required this.sequence,
+    required this.hostReceivedAt,
+    this.deviceId,
+    this.deviceMonotonicMs,
+    this.rawCounts,
+    this.filteredCounts,
+    this.calibrationStatus,
+    this.calibrationVersion,
+  });
+
+  final double calibratedGrams;
+  final String stabilityState;
+  final String tareStatus;
+  final String bootId;
+  final int sequence;
+  final DateTime hostReceivedAt;
+  final String? deviceId;
+  final int? deviceMonotonicMs;
+  final int? rawCounts;
+  final double? filteredCounts;
+  final String? calibrationStatus;
+  final String? calibrationVersion;
+
+  factory LiveScaleWeight.fromJson(JsonMap json) {
+    final hostReceivedRaw = _text(
+      json['host_received_at'],
+      'weight.host_received_at',
+    );
+    final hostReceivedAt = DateTime.tryParse(hostReceivedRaw);
+    if (hostReceivedAt == null) {
+      throw const FormatException(
+        'Service response has invalid weight.host_received_at.',
+      );
+    }
+    return LiveScaleWeight(
+      calibratedGrams: _requiredNumber(
+        json['calibrated_grams'],
+        'weight.calibrated_grams',
+      ),
+      stabilityState: _text(json['stability_state'], 'weight.stability_state'),
+      tareStatus: _text(json['tare_status'], 'weight.tare_status'),
+      bootId: _text(json['boot_id'], 'weight.boot_id'),
+      sequence: _integer(json['sequence'], 'weight.sequence'),
+      hostReceivedAt: hostReceivedAt,
+      deviceId: json['device_id'] is String ? json['device_id'] as String : null,
+      deviceMonotonicMs: json['device_monotonic_ms'] is int
+          ? json['device_monotonic_ms'] as int
+          : null,
+      rawCounts: json['raw_counts'] is int ? json['raw_counts'] as int : null,
+      filteredCounts: _number(json['filtered_counts']),
+      calibrationStatus: json['calibration_status'] is String
+          ? json['calibration_status'] as String
+          : null,
+      calibrationVersion: json['calibration_version'] is String
+          ? json['calibration_version'] as String
+          : null,
+    );
+  }
+}
+
+class LiveWeightUpdate {
+  const LiveWeightUpdate({required this.state, this.weight});
+
+  static const validStates = {
+    'ready',
+    'offline',
+    'calibration_required',
+    'not_configured',
+  };
+
+  final String state;
+  final LiveScaleWeight? weight;
+
+  bool get isReady => state == 'ready' && weight != null;
+
+  factory LiveWeightUpdate.fromJson(JsonMap json) {
+    final state = _text(json['state'], 'state');
+    if (!validStates.contains(state)) {
+      throw const FormatException('Unknown live weight state.');
+    }
+    final rawWeight = json['weight'];
+    if (state == 'ready') {
+      if (rawWeight is! Map) {
+        throw const FormatException('Service response is missing weight.');
+      }
+      return LiveWeightUpdate(
+        state: state,
+        weight: LiveScaleWeight.fromJson(Map<String, dynamic>.from(rawWeight)),
+      );
+    }
+    return LiveWeightUpdate(state: state);
+  }
+}
+
 class SessionUpdate {
   const SessionUpdate({
     required this.type,
     required this.revision,
     this.snapshot,
     this.event,
+    this.weight,
   });
 
   final String type;
   final int revision;
   final MealSessionSnapshot? snapshot;
   final MealEvent? event;
+  final LiveWeightUpdate? weight;
 
   factory SessionUpdate.fromJson(JsonMap json) {
     final type = _text(json['type'], 'type');
@@ -574,6 +676,13 @@ class SessionUpdate {
         type: type,
         revision: revision,
         event: MealEvent.fromJson(data),
+      );
+    }
+    if (type == 'weight') {
+      return SessionUpdate(
+        type: type,
+        revision: revision,
+        weight: LiveWeightUpdate.fromJson(data),
       );
     }
     throw const FormatException('Unknown live session update type.');

@@ -80,14 +80,20 @@ class _SmartNutriLandingState extends State<SmartNutriLanding> {
           ? 'http://127.0.0.1:8000'
           : widget.defaultEndpoint,
     );
-    if (widget.defaultEndpoint.isNotEmpty) _restore();
+    _restore();
   }
 
   Future<void> _restore() async {
     try {
-      await widget.api.configureEndpoint(widget.defaultEndpoint);
+      if (widget.defaultEndpoint.isNotEmpty) {
+        await widget.api.configureEndpoint(widget.defaultEndpoint);
+      }
       final user = await widget.api.restoreSession();
-      if (mounted && user != null) setState(() => _user = user);
+      if (!mounted) return;
+      if (widget.defaultEndpoint.isEmpty && widget.api.endpoint != null) {
+        _endpointController.text = widget.api.endpoint!;
+      }
+      if (user != null) setState(() => _user = user);
     } on ApiClientException {
       // A configured but offline service remains on the sign-in screen.
     } catch (_) {
@@ -178,11 +184,16 @@ class _SmartNutriLandingState extends State<SmartNutriLanding> {
 
   Future<void> _openConnectionSettings() async {
     var testing = false;
+    var updatingLanDemo = false;
     String? status;
     var failed = false;
     final lanClient = widget.api is SmartNutriApiClient
         ? widget.api as SmartNutriApiClient
         : null;
+    if (lanClient != null) {
+      await lanClient.loadLanDemoHttpEnabled();
+    }
+    if (!mounted) return;
     var lanDemoEnabled = lanClient?.lanDemoHttpEnabled ?? false;
     await showDialog<void>(
       context: context,
@@ -220,14 +231,46 @@ class _SmartNutriLandingState extends State<SmartNutriLanding> {
                         'Debug build only. Use a private laptop address on the same Wi-Fi.',
                       ),
                       value: lanDemoEnabled,
-                      onChanged: (value) {
-                        lanClient!.setLanDemoHttpEnabled(value);
-                        setDialogState(() {
-                          lanDemoEnabled = value;
-                          status = null;
-                          failed = false;
-                        });
-                      },
+                      onChanged: (testing || updatingLanDemo)
+                          ? null
+                          : (value) async {
+                              setDialogState(() {
+                                updatingLanDemo = true;
+                                status = null;
+                                failed = false;
+                              });
+                              try {
+                                await lanClient!.setLanDemoHttpEnabled(value);
+                                if (!dialogContext.mounted) return;
+                                setDialogState(() {
+                                  lanDemoEnabled =
+                                      lanClient.lanDemoHttpEnabled;
+                                  status = null;
+                                  failed = false;
+                                });
+                              } on ApiClientException catch (error) {
+                                if (!dialogContext.mounted) return;
+                                setDialogState(() {
+                                  lanDemoEnabled =
+                                      lanClient!.lanDemoHttpEnabled;
+                                  status = error.message;
+                                  failed = true;
+                                });
+                              } catch (_) {
+                                if (!dialogContext.mounted) return;
+                                setDialogState(() {
+                                  lanDemoEnabled =
+                                      lanClient!.lanDemoHttpEnabled;
+                                  status =
+                                      'Secure token storage is unavailable on this device.';
+                                  failed = true;
+                                });
+                              } finally {
+                                if (dialogContext.mounted) {
+                                  setDialogState(() => updatingLanDemo = false);
+                                }
+                              }
+                            },
                     ),
                   ],
                   const SizedBox(height: SnSpace.sm),
@@ -247,7 +290,7 @@ class _SmartNutriLandingState extends State<SmartNutriLanding> {
           ),
           actions: [
             TextButton(
-              onPressed: testing
+              onPressed: (testing || updatingLanDemo)
                   ? null
                   : () => Navigator.of(dialogContext).pop(),
               child: const Text('Close'),
@@ -255,7 +298,7 @@ class _SmartNutriLandingState extends State<SmartNutriLanding> {
             FilledButton.icon(
               key: const ValueKey('test-service-connection'),
               style: FilledButton.styleFrom(minimumSize: const Size(0, 48)),
-              onPressed: testing
+              onPressed: (testing || updatingLanDemo)
                   ? null
                   : () async {
                       setDialogState(() {
@@ -1563,6 +1606,7 @@ class _ConnectedScanScreenState extends State<ConnectedScanScreen>
       setState(() {
         _watchingSessionId = null;
         _liveSession = null;
+        _clearLiveWeight(resetSequence: true);
         _sessionReloadGeneration++;
         _fixtureActionError = null;
       });
@@ -1630,8 +1674,13 @@ class _ConnectedScanScreenState extends State<ConnectedScanScreen>
   String? _liveError;
   String? _watchingSessionId;
   int _lastRevision = -1;
+  static const _weightFreshnessDuration = Duration(milliseconds: 1500);
   String? _savedSessionId;
   MealSessionSnapshot? _liveSession;
+  LiveWeightUpdate? _liveWeight;
+  String? _lastWeightBootId;
+  int? _lastWeightSequence;
+  Timer? _weightFreshnessTimer;
   final Map<String, MealEvent> _liveEvents = {};
   final Map<String, _PendingEventResolution> _pendingResolutions = {};
   int _sessionReloadGeneration = 0;
@@ -1660,6 +1709,7 @@ class _ConnectedScanScreenState extends State<ConnectedScanScreen>
       _sessionSubscription = null;
       _watchingSessionId = null;
       _liveSession = null;
+      _clearLiveWeight(resetSequence: true);
       _liveEvents.clear();
       _pendingResolutions.clear();
       _savedSessionId = null;
@@ -1676,6 +1726,7 @@ class _ConnectedScanScreenState extends State<ConnectedScanScreen>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _pause();
+    _clearLiveWeight(resetSequence: true);
     unawaited(_sessionSubscription?.cancel());
     super.dispose();
   }
@@ -1948,12 +1999,23 @@ class _ConnectedScanScreenState extends State<ConnectedScanScreen>
         .showSnackBar(SnackBar(content: Text(message)));
   }
 
+  void _clearLiveWeight({bool resetSequence = false}) {
+    _weightFreshnessTimer?.cancel();
+    _weightFreshnessTimer = null;
+    _liveWeight = null;
+    if (resetSequence) {
+      _lastWeightBootId = null;
+      _lastWeightSequence = null;
+    }
+  }
+
   void _watchSession(String sessionId, int initialRevision) {
     if (_watchingSessionId == sessionId) return;
     unawaited(_sessionSubscription?.cancel());
     _watchingSessionId = sessionId;
     _lastRevision = initialRevision;
     _liveSession = null;
+    _clearLiveWeight(resetSequence: true);
     _liveEvents.clear();
     _pendingResolutions.clear();
     _liveConnected = false;
@@ -1970,11 +2032,20 @@ class _ConnectedScanScreenState extends State<ConnectedScanScreen>
               if (!mounted || _watchingSessionId != sessionId) return;
               setState(() {
                 _liveConnected = false;
+                _clearLiveWeight();
                 _liveError = 'Live updates are unavailable. The session snapshot remains readable.';
+              });
+            },
+            onDone: () {
+              if (!mounted || _watchingSessionId != sessionId) return;
+              setState(() {
+                _liveConnected = false;
+                _clearLiveWeight();
               });
             },
           );
     } catch (_) {
+      _clearLiveWeight();
       _liveError = 'Live updates are unavailable. The session snapshot remains readable.';
     }
   }
@@ -1989,6 +2060,38 @@ class _ConnectedScanScreenState extends State<ConnectedScanScreen>
       setState(() {
         _lastRevision = update.revision;
         _liveSession = snapshot;
+        _liveConnected = true;
+        _liveError = null;
+      });
+      return;
+    }
+    final weightUpdate = update.weight;
+    if (weightUpdate != null) {
+      if (update.revision < _lastRevision) return;
+      final incoming = weightUpdate.weight;
+      if (incoming != null) {
+        if (_lastWeightBootId == incoming.bootId &&
+            _lastWeightSequence != null &&
+            incoming.sequence <= _lastWeightSequence!) {
+          return;
+        }
+        _lastWeightBootId = incoming.bootId;
+        _lastWeightSequence = incoming.sequence;
+        _weightFreshnessTimer?.cancel();
+        _weightFreshnessTimer = Timer(_weightFreshnessDuration, () {
+          if (!mounted || _watchingSessionId != sessionId) return;
+          setState(() {
+            _liveWeight = null;
+            _weightFreshnessTimer = null;
+          });
+        });
+      } else {
+        _weightFreshnessTimer?.cancel();
+        _weightFreshnessTimer = null;
+      }
+      setState(() {
+        _lastRevision = update.revision;
+        _liveWeight = weightUpdate;
         _liveConnected = true;
         _liveError = null;
       });
@@ -2408,6 +2511,27 @@ class _ConnectedScanScreenState extends State<ConnectedScanScreen>
                       final tareAcknowledged = current.tareAcknowledged;
                       final unresolved = current.unresolvedMassG;
                       final net = current.netMassG;
+                      final liveWeight = _liveWeight;
+                      final liveWeightReady = liveWeight?.isReady ?? false;
+                      final liveScaleStable =
+                          liveWeightReady &&
+                          liveWeight!.weight!.stabilityState == 'stable';
+                      final displayGramsText = liveWeightReady
+                          ? _displayLiveWeight(
+                              liveWeight!.weight!.calibratedGrams,
+                            )
+                          : null;
+                      final liveScaleStatus = liveWeightReady
+                          ? switch (liveWeight!.weight!.stabilityState) {
+                              'stable' => 'ready',
+                              'warming' => 'warming',
+                              _ => 'unstable',
+                            }
+                          : liveWeight != null
+                          ? liveWeight.state
+                          : _liveError != null
+                          ? 'offline'
+                          : 'waiting';
                       final canSave =
                           (!configured ||
                               (!runningPhases.contains(_phase) ||
@@ -2436,16 +2560,25 @@ class _ConnectedScanScreenState extends State<ConnectedScanScreen>
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
                           if (configured &&
-                              (status == 'awaiting_tare' || status == 'ready'))
+                              (status == 'awaiting_tare' || status == 'ready')) ...[
                             LiveScanControls(
-                              grams: _displayLiveWeight(net),
+                              grams: displayGramsText,
                               phase: _phase,
                               awaitingTare: status == 'awaiting_tare',
                               busy: _commandBusy,
                               onCommand: (action) =>
                                   _command(action, current.sessionId),
-                            )
-                          else
+                            ),
+                            if (!liveScaleStable &&
+                                (status != 'awaiting_tare' ||
+                                    liveWeight != null)) ...[
+                              const SizedBox(height: SnSpace.sm),
+                              _ScaleConnectionStatus(
+                                scale: liveScaleStatus,
+                                showNotConfigured: true,
+                              ),
+                            ],
+                          ] else
                             _ScanStageStrip(
                               status: status,
                               saved: _savedSessionId == current.sessionId,
@@ -2501,18 +2634,26 @@ class _ConnectedScanScreenState extends State<ConnectedScanScreen>
                                   Row(
                                     crossAxisAlignment: CrossAxisAlignment.end,
                                     children: [
-                                      Expanded(
-                                        child: SnWeightMetric(
-                                          key: const ValueKey(
-                                            'scan-measured-weight',
+                                      if (!liveWeightReady)
+                                        Expanded(
+                                          child: _ScaleConnectionStatus(
+                                            scale: liveScaleStatus,
+                                            showNotConfigured: true,
                                           ),
-                                          label: 'Measured weight',
-                                          valueText: _displayLiveWeight(net),
-                                          unit: 'g',
-                                          style: SnText.heroMetric(context)
-                                              .copyWith(fontSize: 44),
+                                        )
+                                      else
+                                        Expanded(
+                                          child: SnWeightMetric(
+                                            key: const ValueKey(
+                                              'scan-measured-weight',
+                                            ),
+                                            label: 'Measured weight',
+                                            valueText: displayGramsText!,
+                                            unit: 'g',
+                                            style: SnText.heroMetric(context)
+                                                .copyWith(fontSize: 44),
+                                          ),
                                         ),
-                                      ),
                                       if (unresolved.abs() > 0.5)
                                         Text(
                                           '${_displayNumber(unresolved.abs())} g to review',
@@ -2526,6 +2667,13 @@ class _ConnectedScanScreenState extends State<ConnectedScanScreen>
                                         ),
                                     ],
                                   ),
+                                  if (liveWeightReady && !liveScaleStable) ...[
+                                    const SizedBox(height: SnSpace.sm),
+                                    _ScaleConnectionStatus(
+                                      scale: liveScaleStatus,
+                                      showNotConfigured: true,
+                                    ),
+                                  ],
                                   if (_liveError != null ||
                                       !_liveConnected) ...[
                                     const SizedBox(height: SnSpace.md),

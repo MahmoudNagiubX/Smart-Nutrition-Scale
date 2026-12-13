@@ -4,6 +4,7 @@ from dataclasses import asdict
 import hashlib
 import ipaddress
 import json
+import math
 import os
 from pathlib import Path
 import sqlite3
@@ -65,6 +66,10 @@ def main():
     parser.add_argument("--camera-index", required=True, type=int)
     parser.add_argument("--camera-size", choices=("720p", "1080p"), default="1080p")
     parser.add_argument("--backend", required=True, choices=["dshow", "msmf"])
+    parser.add_argument("--change-threshold-g", type=float, default=5.0)
+    parser.add_argument("--stability-tolerance-g", type=float, default=2.0)
+    parser.add_argument("--stability-window-seconds", type=float, default=7.0)
+    parser.add_argument("--stabilization-timeout-seconds", type=float, default=30.0)
     model_source = parser.add_mutually_exclusive_group(required=True)
     model_source.add_argument("--manifest", type=Path,
                               help="strict published production model handoff")
@@ -82,6 +87,13 @@ def main():
         parser.error("An initialized production database and explicit camera index are required")
     if not 1 <= args.http_port <= 65535:
         parser.error("--http-port must be in 1..65535")
+    if (not math.isfinite(args.change_threshold_g) or not math.isfinite(args.stability_tolerance_g)
+            or not math.isfinite(args.stability_window_seconds)
+            or not math.isfinite(args.stabilization_timeout_seconds)
+            or args.change_threshold_g <= 0 or args.stability_tolerance_g < 0
+            or args.stability_window_seconds <= 0
+            or args.stabilization_timeout_seconds < args.stability_window_seconds):
+        parser.error("scan thresholds must be positive, tolerance nonnegative, and timeout at least the stability window")
     scale_link = None
     bind_host = "127.0.0.1"
     if args.scale_transport == "usb":
@@ -152,6 +164,12 @@ def main():
         args.database,
         hardware=hardware,
         scale_link=scale_link,
+        live_scan_options={
+            "change_threshold_g": args.change_threshold_g,
+            "stability_tolerance_g": args.stability_tolerance_g,
+            "stability_window_seconds": args.stability_window_seconds,
+            "stabilization_timeout_seconds": args.stabilization_timeout_seconds,
+        },
         allow_insecure_lan_demo=args.scale_transport == "wifi",
         lan_demo_subnet=args.lan_subnet if args.scale_transport == "wifi" else None,
     )

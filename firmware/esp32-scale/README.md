@@ -1,6 +1,6 @@
 # ESP32-WROOM scale sketch
 
-The owner uploads and operates this firmware manually in Arduino IDE. The source has been locally compiled against the installed ESP32 Arduino core; compilation does not establish wiring, Wi-Fi, load-cell or physical behavior. Codex does not flash the board.
+The owner compiles, uploads, and operates this firmware manually in Arduino IDE. Codex has not run an Arduino firmware build or flashed the board in this continuation. Portable scale-logic checks do not establish Arduino compilation, wiring, Wi-Fi, load-cell, or physical behavior.
 
 ## Sketch contents
 
@@ -18,19 +18,21 @@ For a future physical recalibration, update this single firmware constant with t
 2. In Arduino IDE, open `firmware/esp32-scale/esp32_scale/` and select **ESP32 Dev Module** (`esp32:esp32:esp32`) from the already installed ESP32 Arduino core 4.0.0, with matching flash settings. If the actual board label or installed core differs, stop and match those details before building; do not install a core automatically.
 3. Compile `esp32_scale.ino` and record the board/core versions and any errors. A successful compile is source/build evidence only.
 4. Preserve the existing firmware recovery route and confirm the intended COM port and wiring. Keep **Erase All Flash Before Sketch Upload** disabled so the Preferences calibration record is retained. Upload manually; Codex does not invoke flashing tools.
-5. Open Serial Monitor at 115200 baud with newline termination. Send `STATUS`; check that the calibration state and version match the expected record before using the app.
+5. For initial setup/calibration diagnostics only, open Serial Monitor at 115200 baud with newline termination and send `STATUS`. Close Serial Monitor and any serial-acquisition process before live acceptance. Live telemetry, tare, acknowledgement, and status use Wi-Fi through FastAPI; the USB connection is power only for today's test and is not an application transport.
 
 ## Private Wi-Fi configuration
 
-Wi-Fi is disabled until a local `scale_secrets.h` exists and contains complete values. Copy the tracked template and fill it on the owner's machine:
+Wi-Fi is disabled until a local `scale_secrets.h` exists and contains complete values. Use the repository helper to enter credentials locally and generate the ignored header with the existing HMAC key:
 
 ```powershell
-Copy-Item firmware/esp32-scale/esp32_scale/scale_secrets.example.h firmware/esp32-scale/esp32_scale/scale_secrets.h
+& .\scripts\configure-scale-wifi.ps1
 ```
 
-Set the 2.4 GHz SSID/password, laptop's reserved private IPv4 address, backend port `8000`, and a unique 32-byte HMAC key represented by 64 hexadecimal characters. Generate a key locally with `python -c "import secrets; print(secrets.token_hex(32))"`; place the same key in the laptop environment variable `SMARTNUTRI_SCALE_SECRET`. The actual header is ignored by Git. Never commit Wi-Fi credentials or the HMAC key. The Wi-Fi task submits only the latest reading and reconnects with bounded backoff; HX711 sampling and USB serial calibration/recovery remain available when the network is down.
+The helper asks for the A54 hotspot SSID/password and an optional trusted home 2.4 GHz network. It reads the existing 64-hex-character `SMARTNUTRI_SCALE_SECRET` from the ignored backend environment file without displaying it, writes matching local firmware configuration, and records an SSID allowlist without passwords. The generated `scale_secrets.h` is ignored by Git. Never commit or share it. Firmware tries the laptop's mDNS hostname and then the saved private IPv4 fallback; mDNS has not yet been verified on the A54 hotspot. If mDNS fails after the laptop receives a new address, the fallback can be stale and network recovery remains unverified.
 
-During the physical LAN test, the ESP32 is powered from its wall adapter with its data cable disconnected. Pair the ID recorded during firmware setup in Flutter after the laptop API is running. The phone connects to the laptop's private address; see the [LAN setup and test procedure](../../docs/architecture/lan-scale-transport.md).
+The Wi-Fi worker posts authenticated scale telemetry and the fixed guarded empty-plate tare acknowledgement; it does not accept calibration changes over LAN and does not fall back to USB serial. HX711 sampling and the existing serial calibration/recovery commands remain separate diagnostics. During today's acceptance, plug ESP32 USB for 5 V power only, close serial acquisition, and verify live records arrive through Wi-Fi.
+
+For today's test, USB supplies power only; do not use ESP32 USB serial or phone USB/`adb reverse` for operational communication. Tomorrow, replace USB power with the external regulated 5 V adapter without changing the Wi-Fi architecture. Pair the `STATUS` device ID in Flutter after the laptop API is running. The phone reaches the laptop's private address; see the [LAN setup and test procedure](../../docs/architecture/lan-scale-transport.md).
 
 ## Owner calibration and tare
 

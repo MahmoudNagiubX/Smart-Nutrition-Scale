@@ -36,4 +36,17 @@ class AndroidSecureTokenVault implements SecureTokenVault {
   Future<void> clear() async {
     await _channel.invokeMethod<void>('clear');
   }
+
+  @override
+  Future<bool> readLanDemoHttpEnabled() async {
+    final value = await _channel.invokeMethod<bool>('readLanDemoHttpEnabled');
+    return value ?? false;
+  }
+
+  @override
+  Future<void> writeLanDemoHttpEnabled(bool enabled) async {
+    await _channel.invokeMethod<void>('writeLanDemoHttpEnabled', {
+      'enabled': enabled,
+    });
+  }
 }

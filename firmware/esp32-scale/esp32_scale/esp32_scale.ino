@@ -1,7 +1,9 @@
 #include <Arduino.h>
+#include <ESPmDNS.h>
 #include <HTTPClient.h>
 #include <Preferences.h>
 #include <WiFi.h>
+#include <WiFiMulti.h>
 #include <cstring>
 
 #include <cinttypes>
@@ -13,6 +15,11 @@
 
 #include "scale_controller.hpp"
 
+struct ScaleWifiNetwork {
+    const char* ssid;
+    const char* password;
+};
+
 #if __has_include("scale_secrets.h")
 #include "scale_secrets.h"
 #define SN_SCALE_HAS_PRIVATE_WIFI_CONFIG 1
@@ -20,7 +27,10 @@
 #define SN_SCALE_HAS_PRIVATE_WIFI_CONFIG 0
 static constexpr const char* kWifiSsid = "";
 static constexpr const char* kWifiPassword = "";
+static constexpr ScaleWifiNetwork kWifiNetworks[] = {{kWifiSsid, kWifiPassword}};
+static constexpr size_t kWifiNetworkCount = 0;
 static constexpr const char* kBackendHost = "";
+static constexpr const char* kBackendFallbackIp = "";
 static constexpr uint16_t kBackendPort = 8000;
 static constexpr const char* kScaleHmacSecretHex = "";
 #endif
@@ -30,6 +40,7 @@ static constexpr const char* kScaleHmacSecretHex = "";
 constexpr uint8_t kHx711DoutPin = 32;
 constexpr uint8_t kHx711SckPin = 33;
 constexpr uint32_t kNoReadyTimeoutMs = 1500;  // provisional; adjust after bench characterization
+constexpr uint32_t kTelemetryPollMs = 100;  // up to 10 fresh Wi-Fi sends per second
 uint64_t bootId = 0;
 uint64_t sequenceNumber = 0;
 uint32_t lastMillis = 0;
@@ -50,14 +61,40 @@ struct TareNetworkCommand {
 };
 QueueHandle_t tareCommandQueue = nullptr;
 TaskHandle_t wifiTaskHandle = nullptr;
+WiFiMulti wifiMulti;
+IPAddress backendAddress;
+bool backendAddressResolved = false;
+bool mdnsStarted = false;
 
 String backendUrl(const char* path) {
     String value("http://");
-    value += kBackendHost;
+    if (backendAddressResolved) value += backendAddress.toString();
+    else value += kBackendFallbackIp;
     value += ':';
     value += String(kBackendPort);
     value += path;
     return value;
+}
+
+bool resolveBackendAddress() {
+    if (!mdnsStarted) mdnsStarted = MDNS.begin("smartnutri-scale");
+    if (mdnsStarted) {
+        const IPAddress discovered = MDNS.queryHost(kBackendHost, 800);
+        if (discovered != IPAddress(0, 0, 0, 0)) {
+            backendAddress = discovered;
+            backendAddressResolved = true;
+            return true;
+        }
+    }
+    IPAddress fallback;
+    if (strlen(kBackendFallbackIp) > 0 && fallback.fromString(kBackendFallbackIp) &&
+        fallback != IPAddress(0, 0, 0, 0)) {
+        backendAddress = fallback;
+        backendAddressResolved = true;
+        return true;
+    }
+    backendAddressResolved = false;
+    return false;
 }
 
 bool validHex(const char* value, size_t expectedLength) {
@@ -271,13 +308,17 @@ void wifiWorker(void*) {
     uint32_t nextBackendAttemptAt = 0;
     uint64_t lastAttemptedSequence = UINT64_MAX;
     char nonce[65] = {};
-    WiFi.begin(kWifiSsid, kWifiPassword);
+    for (size_t index = 0; index < kWifiNetworkCount; ++index) {
+        if (kWifiNetworks[index].ssid[0] && kWifiNetworks[index].password[0])
+            wifiMulti.addAP(kWifiNetworks[index].ssid, kWifiNetworks[index].password);
+    }
     for (;;) {
         if (WiFi.status() != WL_CONNECTED) {
             nonce[0] = 0;
+            backendAddressResolved = false;
             const uint32_t now = millis();
             if (static_cast<int32_t>(now - nextReconnectAt) >= 0) {
-                WiFi.reconnect();
+                wifiMulti.run();
                 nextReconnectAt = now + reconnectDelay;
                 reconnectDelay = reconnectDelay < 16000 ? reconnectDelay * 2 : 30000;
             }
@@ -289,7 +330,14 @@ void wifiWorker(void*) {
             vTaskDelay(pdMS_TO_TICKS(100));
             continue;
         }
+        if (!backendAddressResolved && !resolveBackendAddress()) {
+            nextBackendAttemptAt = millis() + backendRetryDelay;
+            backendRetryDelay = backendRetryDelay < 4000 ? backendRetryDelay * 2 : 5000;
+            vTaskDelay(pdMS_TO_TICKS(100));
+            continue;
+        }
         if (!nonce[0] && !fetchChallenge(nonce)) {
+            backendAddressResolved = false;
             nextBackendAttemptAt = millis() + backendRetryDelay;
             backendRetryDelay = backendRetryDelay < 4000 ? backendRetryDelay * 2 : 5000;
             vTaskDelay(pdMS_TO_TICKS(100));
@@ -309,10 +357,11 @@ void wifiWorker(void*) {
             backendRetryDelay = 500;
             nextBackendAttemptAt = millis();
         } else {
+            backendAddressResolved = false;
             nextBackendAttemptAt = millis() + backendRetryDelay;
             backendRetryDelay = backendRetryDelay < 4000 ? backendRetryDelay * 2 : 5000;
         }
-        vTaskDelay(pdMS_TO_TICKS(250));
+        vTaskDelay(pdMS_TO_TICKS(kTelemetryPollMs));
     }
 }
 
@@ -447,8 +496,14 @@ void setup() {
     scale.lastSampleExtendedMs = monotonicMillis();
 #if SN_SCALE_HAS_PRIVATE_WIFI_CONFIG
     uint8_t hmacKeyCheck[32];
-    const bool wifiConfigValid = strlen(kWifiSsid) > 0 && strlen(kWifiPassword) > 0 &&
-        strlen(kBackendHost) > 0 && secretBytes(hmacKeyCheck);
+    bool wifiNetworksValid = false;
+    for (size_t index = 0; index < kWifiNetworkCount; ++index) {
+        if (kWifiNetworks[index].ssid != nullptr && kWifiNetworks[index].password != nullptr &&
+            strlen(kWifiNetworks[index].ssid) > 0 && strlen(kWifiNetworks[index].password) > 0)
+            wifiNetworksValid = true;
+    }
+    const bool wifiConfigValid = wifiNetworksValid && strlen(kBackendHost) > 0 &&
+        secretBytes(hmacKeyCheck);
     memset(hmacKeyCheck, 0, sizeof(hmacKeyCheck));
     if (wifiConfigValid) {
         tareCommandQueue = xQueueCreate(1, sizeof(TareNetworkCommand));

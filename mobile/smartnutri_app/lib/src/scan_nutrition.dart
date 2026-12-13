@@ -241,9 +241,13 @@ Future<void> _pairScale(
 }
 
 class _ScaleConnectionStatus extends StatelessWidget {
-  const _ScaleConnectionStatus({required this.scale});
+  const _ScaleConnectionStatus({
+    required this.scale,
+    this.showNotConfigured = false,
+  });
 
   final String scale;
+  final bool showNotConfigured;
 
   @override
   Widget build(BuildContext context) {
@@ -253,10 +257,30 @@ class _ScaleConnectionStatus extends StatelessWidget {
         'The paired scale is online and calibrated.',
         SnColors.success,
       ),
+      'waiting' => (
+        'Waiting for live weight',
+        'Waiting for a current reading from the scale.',
+        SnColors.warning,
+      ),
+      'warming' => (
+        'Stabilizing',
+        'Scale is warming up; keep the plate still.',
+        SnColors.warning,
+      ),
+      'unstable' => (
+        'Unstable weight',
+        'Wait for the scale reading to settle.',
+        SnColors.warning,
+      ),
       'calibration_required' => (
         'Calibration required',
         'Complete and verify scale calibration before scanning.',
         SnColors.error,
+      ),
+      'not_configured' when showNotConfigured => (
+        'Scale not configured',
+        'Pair and configure a scale before scanning.',
+        SnColors.warning,
       ),
       _ => (
         'Scale offline',
@@ -270,7 +294,12 @@ class _ScaleConnectionStatus extends StatelessWidget {
       child: Row(
         children: [
           Icon(
-            scale == 'ready' ? Icons.scale_rounded : Icons.wifi_off_rounded,
+            scale == 'ready' ||
+                    scale == 'waiting' ||
+                    scale == 'warming' ||
+                    scale == 'unstable'
+                ? Icons.scale_rounded
+                : Icons.wifi_off_rounded,
             color: color,
           ),
           const SizedBox(width: SnSpace.sm),

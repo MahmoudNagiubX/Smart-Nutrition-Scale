@@ -9,7 +9,7 @@ import numpy as np
 
 import pytest
 
-from backend.acquisition.scan_pipeline import MealScanPipeline, ScanPipelineError
+from backend.acquisition.scan_pipeline import MealScanPipeline, ScanPipelineError, WeightStabilityWindow
 from backend.api.models import FrameInput
 from backend.meals.contracts import DetectionFrame, NutritionRecord
 from backend.meals.service import MealService
@@ -55,6 +55,38 @@ def _weight(sequence: int, grams: float, at: datetime) -> WeightObservation:
         status="ok",
         error=None,
     )
+
+
+def _fixture_pipeline(*args, **kwargs) -> MealScanPipeline:
+    kwargs.setdefault("stability_window_seconds", 0.0)
+    return MealScanPipeline(*args, **kwargs)
+
+
+def test_weight_stability_window_requires_seven_continuous_seconds() -> None:
+    window = WeightStabilityWindow(tolerance_g=2.0, window_seconds=7.0)
+    stable = False
+    for index in range(71):
+        grams = 25.0 if index % 2 == 0 else 26.9
+        stable = window.observe(_weight(index + 1, grams, _BASE), index * 100_000_000)
+        if index < 70:
+            assert not stable
+    assert stable
+    assert window.first is not None and window.last is not None
+    assert window.last.sequence == 71
+
+
+def test_weight_stability_window_restarts_on_range_gap_or_unstable_sample() -> None:
+    window = WeightStabilityWindow(tolerance_g=2.0, window_seconds=7.0)
+    window.observe(_weight(1, 10.0, _BASE), 0)
+    window.observe(_weight(2, 10.0, _BASE), 100_000_000)
+    assert not window.observe(_weight(3, 12.1, _BASE), 200_000_000)
+    assert window.started_ns == 200_000_000
+
+    # The next sample is beyond the freshness gap, so the continuous timer restarts.
+    assert not window.observe(_weight(4, 12.1, _BASE), 1_100_000_001)
+    assert window.started_ns == 1_100_000_001
+    assert not window.observe(replace(_weight(5, 12.1, _BASE), stability_state="warming"), 1_200_000_000)
+    assert window.started_ns is None
 
 
 class FakeScaleSource:
@@ -195,7 +227,7 @@ def test_scan_pipeline_processes_real_fixture_frames_into_meal_domain(tmp_path) 
         clock, ((2, 0.0), (3, 90.0), (4, 0.1), (5, -0.2), (6, 50.0), (7, 50.0), (8, 50.0), (9, 50.0))
     )
     camera = FakeFrameSource(clock, "session-1")
-    pipeline = MealScanPipeline(
+    pipeline = _fixture_pipeline(
         scale,
         camera,
         BrightFoodDetector(),
@@ -233,13 +265,37 @@ def test_scan_pipeline_processes_real_fixture_frames_into_meal_domain(tmp_path) 
     service.close()
 
 
+def test_exact_five_gram_signed_change_is_not_filtered_as_noise(tmp_path) -> None:
+    clock = SharedClock()
+    service = _ready_fixture_service(tmp_path)
+    scale = FakeScaleSource(clock, ((2, 0.0), (3, 5.0), (4, 5.0), (5, 5.0), (6, 5.0)))
+    camera = FakeFrameSource(clock, "session-1", count=9)
+    pipeline = _fixture_pipeline(
+        scale,
+        camera,
+        BrightFoodDetector(),
+        service,
+        source_mode="fixture",
+        max_source_reads=8,
+        monotonic_ns=clock.monotonic_ns,
+    )
+    try:
+        pipeline.start("owner-1", "session-1")
+        result = pipeline.process_next_change(hand_clear_confirmed=lambda: True)
+        assert result is not None
+        assert result.net_mass_g == Decimal("5.000")
+    finally:
+        pipeline.close()
+        service.close()
+
+
 def test_rearm_uses_new_weight_and_frames_for_second_portion(tmp_path):
     clock = SharedClock()
     service = _ready_fixture_service(tmp_path)
     scale = FakeScaleSource(clock, ((2, 0), (3, 50), (4, 50), (5, 50), (6, 50),
                                     (7, 90), (8, 90), (9, 90), (10, 90)))
     camera = FakeFrameSource(clock, "session-1", count=15)
-    pipeline = MealScanPipeline(scale, camera, BrightFoodDetector(), service,
+    pipeline = _fixture_pipeline(scale, camera, BrightFoodDetector(), service,
                                 source_mode="fixture", monotonic_ns=clock.monotonic_ns)
     try:
         pipeline.start("owner-1", "session-1")
@@ -258,7 +314,7 @@ def test_capture_keeps_expected_revision_of_its_reference(tmp_path, monkeypatch)
     service = _ready_fixture_service(tmp_path)
     scale = FakeScaleSource(clock, ((2, 0), (3, 50), (4, 50), (5, 50), (6, 50)))
     camera = FakeFrameSource(clock, "session-1")
-    pipeline = MealScanPipeline(scale, camera, BrightFoodDetector(), service,
+    pipeline = _fixture_pipeline(scale, camera, BrightFoodDetector(), service,
                                 source_mode="fixture", monotonic_ns=clock.monotonic_ns)
     try:
         baseline = pipeline.start("owner-1", "session-1")
@@ -285,7 +341,7 @@ def test_wrong_starting_mass_never_opens_camera(tmp_path) -> None:
         def open(self):
             pytest.fail("unexpected camera open")
 
-    pipeline = MealScanPipeline(
+    pipeline = _fixture_pipeline(
         scale, UnusedCamera(clock, "session-1"), BrightFoodDetector(), service,
         processing=ProcessingConfig(), source_mode="fixture", monotonic_ns=clock.monotonic_ns,
     )
@@ -310,7 +366,7 @@ def test_scan_rejects_changed_scale_before_post_event_capture(tmp_path, field) -
 
     scale = ChangedScale(clock, ((2, 0.0), (3, 50.0)))
     camera = FakeFrameSource(clock, "session-1")
-    pipeline = MealScanPipeline(
+    pipeline = _fixture_pipeline(
         scale, camera, BrightFoodDetector(), service, processing=ProcessingConfig(),
         source_mode="fixture", burst_frames=3, monotonic_ns=clock.monotonic_ns,
     )
@@ -371,7 +427,7 @@ def test_scan_pipeline_rejects_raw_scale_values_before_opening_meal_capture(tmp_
 
     scale = RawOnlyScaleSource(clock, ((2, 0.0),))
     camera = FakeFrameSource(clock, "session-1")
-    pipeline = MealScanPipeline(
+    pipeline = _fixture_pipeline(
         scale,
         camera,
         BrightFoodDetector(),
@@ -392,7 +448,7 @@ def test_scan_pipeline_closes_sources_when_hand_clearance_is_not_confirmed(tmp_p
     service = _ready_fixture_service(tmp_path)
     scale = FakeScaleSource(clock, ((2, 0.0), (3, 50.0), (4, 50.0)))
     camera = FakeFrameSource(clock, "session-1")
-    pipeline = MealScanPipeline(
+    pipeline = _fixture_pipeline(
         scale,
         camera,
         BrightFoodDetector(),
@@ -415,7 +471,7 @@ def test_scan_pipeline_rejects_weight_drift_during_capture(tmp_path) -> None:
     service = _ready_fixture_service(tmp_path)
     scale = FakeScaleSource(clock, ((2, 0.0), (3, 50.0), (4, 55.0), (5, 55.0)))
     camera = FakeFrameSource(clock, "session-1")
-    pipeline = MealScanPipeline(
+    pipeline = _fixture_pipeline(
         scale,
         camera,
         BrightFoodDetector(),
@@ -425,7 +481,7 @@ def test_scan_pipeline_rejects_weight_drift_during_capture(tmp_path) -> None:
         monotonic_ns=clock.monotonic_ns,
     )
     pipeline.start("owner-1", "session-1")
-    with pytest.raises(ScanPipelineError, match="not committed"):
+    with pytest.raises(ScanPipelineError, match="load changed during image inference"):
         pipeline.process_next_change(hand_clear_confirmed=lambda: True)
     assert not pipeline.health.active
     assert service.snapshot("owner-1", "session-1").net_mass_g == Decimal("0.000")
@@ -470,7 +526,12 @@ def test_authenticated_live_session_tare_load_settle_capture_and_nutrition(tmp_p
         "scale-1", "test-taxonomy", lambda: Scale(clock, ((2, 0), (3, 12), (4, 50), (5, 50), (6, 50), (7, 50))),
         lambda sid: Camera(clock, sid), BrightFoodDetector(),
     )
-    app = create_app(tmp_path / "test-live.sqlite3", hardware=hardware, allow_insecure_test_transport=True)
+    app = create_app(
+        tmp_path / "test-live.sqlite3",
+        hardware=hardware,
+        allow_insecure_test_transport=True,
+        live_scan_options={"stability_window_seconds": 0.0, "stabilization_timeout_seconds": 1.0},
+    )
     with TestClient(app) as client:
         credentials = {"email": "test@example.com", "password": "correct horse battery staple"}
         client.post("/api/v1/auth/register", json=credentials)

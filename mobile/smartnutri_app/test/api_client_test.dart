@@ -2,9 +2,11 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:smartnutri_app/src/api_client.dart';
 import 'package:smartnutri_app/src/api_models.dart';
+import 'package:smartnutri_app/src/secure_token_vault.dart';
 
 void main() {
   test('event resolution serializes signed mass allocation when provided', () {
@@ -48,7 +50,7 @@ void main() {
         () => api.configureEndpoint('http://192.168.1.20:8000'),
         throwsA(isA<ApiClientException>()),
       );
-      api.setLanDemoHttpEnabled(true);
+      await api.setLanDemoHttpEnabled(true);
       await api.configureEndpoint('http://192.168.1.20:8000');
       expect(api.endpoint, 'http://192.168.1.20:8000/');
       await api.configureEndpoint('http://smartnutri-laptop.local:8000');
@@ -576,6 +578,47 @@ void main() {
             },
           }),
         );
+        socket.add(
+          jsonEncode({
+            'type': 'weight',
+            'revision': 1,
+            'data': {
+              'state': 'ready',
+              'weight': {
+                'calibrated_grams': 999.0,
+                'stability_state': 'stable',
+                'tare_status': 'tared',
+                'boot_id': 'boot-1',
+                'sequence': 1,
+                'host_received_at': '2026-12-13T18:00:00Z',
+              },
+            },
+          }),
+        );
+        socket.add(
+          jsonEncode({
+            'type': 'weight',
+            'revision': 2,
+            'data': {
+              'state': 'ready',
+              'weight': {
+                'calibrated_grams': -12.4,
+                'stability_state': 'unstable',
+                'tare_status': 'tared',
+                'boot_id': 'boot-1',
+                'sequence': 2,
+                'host_received_at': '2026-12-13T18:00:01Z',
+              },
+            },
+          }),
+        );
+        socket.add(
+          jsonEncode({
+            'type': 'weight',
+            'revision': 2,
+            'data': {'state': 'offline', 'weight': null},
+          }),
+        );
         await socket.done;
       });
       final api = SmartNutriApiClient(
@@ -589,13 +632,24 @@ void main() {
         await api.login('owner@example.com', 'secret');
         final subscription = api.watchSession('session-1').listen((update) {
           received.add(update);
-          if (received.length == 2 && !ready.isCompleted) ready.complete();
+          if (received.length == 4 && !ready.isCompleted) ready.complete();
         }, onError: ready.completeError);
         await ready.future.timeout(const Duration(seconds: 5));
         await subscription.cancel();
-        expect(received.map((item) => item.type), ['snapshot', 'event']);
-        expect(received.map((item) => item.revision), [1, 2]);
-        expect(received.last.event?.foodId, 'apple_raw');
+        expect(received.map((item) => item.type), [
+          'snapshot',
+          'event',
+          'weight',
+          'weight',
+        ]);
+        expect(received.map((item) => item.revision), [1, 2, 2, 2]);
+        expect(received[1].event?.foodId, 'apple_raw');
+        expect(received[2].weight?.state, 'ready');
+        expect(received[2].weight?.weight?.calibratedGrams, -12.4);
+        expect(received[2].weight?.weight?.bootId, 'boot-1');
+        expect(received[2].weight?.weight?.sequence, 2);
+        expect(received[3].weight?.state, 'offline');
+        expect(received[3].weight?.weight, isNull);
       } finally {
         api.close();
         await server.close(force: true);
@@ -603,10 +657,290 @@ void main() {
       }
     },
   );
+
+  test('SessionUpdate.fromJson parses signed weight and unavailable states', () {
+    final readyUpdate = SessionUpdate.fromJson({
+      'type': 'weight',
+      'revision': 3,
+      'data': {
+        'state': 'ready',
+        'weight': {
+          'device_id': 'scale-1',
+          'boot_id': 'boot-42',
+          'sequence': 17,
+          'device_monotonic_ms': 4200,
+          'host_received_at': '2026-12-13T18:05:00Z',
+          'raw_counts': 12345,
+          'filtered_counts': 12344.5,
+          'calibrated_grams': -18.75,
+          'stability_state': 'stable',
+          'calibration_status': 'calibrated',
+          'calibration_version': 'cal-1',
+          'tare_status': 'tared',
+        },
+      },
+    });
+    expect(readyUpdate.type, 'weight');
+    expect(readyUpdate.revision, 3);
+    expect(readyUpdate.weight?.isReady, isTrue);
+    expect(readyUpdate.weight?.weight?.calibratedGrams, -18.75);
+    expect(readyUpdate.weight?.weight?.stabilityState, 'stable');
+    expect(readyUpdate.weight?.weight?.tareStatus, 'tared');
+    expect(readyUpdate.weight?.weight?.bootId, 'boot-42');
+    expect(readyUpdate.weight?.weight?.sequence, 17);
+    expect(
+      readyUpdate.weight?.weight?.hostReceivedAt,
+      DateTime.parse('2026-12-13T18:05:00Z'),
+    );
+
+    for (final state in [
+      'offline',
+      'calibration_required',
+      'not_configured',
+    ]) {
+      final unavailable = SessionUpdate.fromJson({
+        'type': 'weight',
+        'revision': 4,
+        'data': {'state': state, 'weight': null},
+      });
+      expect(unavailable.type, 'weight');
+      expect(unavailable.revision, 4);
+      expect(unavailable.weight?.state, state);
+      expect(unavailable.weight?.isReady, isFalse);
+      expect(unavailable.weight?.weight, isNull);
+    }
+
+    expect(
+      () => SessionUpdate.fromJson({
+        'type': 'weight',
+        'revision': 4,
+        'data': {'state': 'ready', 'weight': null},
+      }),
+      throwsFormatException,
+    );
+    expect(
+      () => SessionUpdate.fromJson({
+        'type': 'weight',
+        'revision': 4,
+        'data': {'state': 'unknown_state', 'weight': null},
+      }),
+      throwsFormatException,
+    );
+  });
+
+  test(
+    'restoreSession restores endpoint from existing credential and enforces HTTPS in release mode',
+    () async {
+      final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      final serving = server.forEach((request) async {
+        expect(
+          request.headers.value(HttpHeaders.authorizationHeader),
+          'Bearer saved-token',
+        );
+        request.response.statusCode = 200;
+        request.response.headers.contentType = ContentType.json;
+        request.response.write(
+          jsonEncode({'user_id': 'user-1', 'email': 'owner@example.com'}),
+        );
+        await request.response.close();
+      });
+      final vault = _MemoryVault()
+        ..value = StoredCredential(
+          origin: 'http://127.0.0.1:${server.port}',
+          token: 'saved-token',
+        );
+      final api = SmartNutriApiClient(
+        tokenVault: vault,
+        allowInsecureLoopbackTest: true,
+      );
+      final releaseApi = SmartNutriApiClient(tokenVault: vault);
+      try {
+        expect(api.endpoint, isNull);
+        final restored = await api.restoreSession();
+        expect(restored?.email, 'owner@example.com');
+        expect(api.endpoint, 'http://127.0.0.1:${server.port}/');
+
+        // Release client continues to reject HTTP origins during restore.
+        await expectLater(
+          releaseApi.restoreSession(),
+          throwsA(
+            isA<ApiClientException>().having(
+              (error) => error.code,
+              'code',
+              'https_required',
+            ),
+          ),
+        );
+        expect(releaseApi.endpoint, isNull);
+      } finally {
+        api.close();
+        releaseApi.close();
+        await server.close(force: true);
+        await serving;
+      }
+    },
+  );
+
+  test(
+    'LAN demo HTTP opt-in persists across restarts and restores before endpoint validation',
+    () async {
+      final vault = _MemoryVault();
+      final http = _StubMeHttpClient('http://192.168.1.20:8000');
+      final firstClient = SmartNutriApiClient(
+        tokenVault: vault,
+        allowInsecureLanDemo: true,
+        httpClient: http,
+      );
+      await firstClient.setLanDemoHttpEnabled(true);
+      await firstClient.configureEndpoint('http://192.168.1.20:8000');
+      vault.value = const StoredCredential(
+        origin: 'http://192.168.1.20:8000',
+        token: 'lan-token',
+      );
+      firstClient.close();
+
+      final restoredForConfig = SmartNutriApiClient(
+        tokenVault: vault,
+        allowInsecureLanDemo: true,
+        httpClient: http,
+      );
+      await restoredForConfig.configureEndpoint('http://192.168.1.20:8000');
+      expect(restoredForConfig.lanDemoHttpEnabled, isTrue);
+      expect(restoredForConfig.endpoint, 'http://192.168.1.20:8000/');
+      restoredForConfig.close();
+
+      final restoredSessionClient = SmartNutriApiClient(
+        tokenVault: vault,
+        allowInsecureLanDemo: true,
+        httpClient: http,
+      );
+      final user = await restoredSessionClient.restoreSession();
+      expect(user?.email, 'owner@example.com');
+      expect(restoredSessionClient.lanDemoHttpEnabled, isTrue);
+      expect(restoredSessionClient.endpoint, 'http://192.168.1.20:8000/');
+      restoredSessionClient.close();
+    },
+  );
+
+  test(
+    'LAN demo HTTP opt-out persists and rejects previously saved LAN HTTP credentials',
+    () async {
+      final vault = _MemoryVault()
+        ..value = const StoredCredential(
+          origin: 'http://192.168.1.20:8000',
+          token: 'lan-token',
+        );
+      final firstClient = SmartNutriApiClient(
+        tokenVault: vault,
+        allowInsecureLanDemo: true,
+      );
+      await firstClient.setLanDemoHttpEnabled(true);
+      await firstClient.setLanDemoHttpEnabled(false);
+      firstClient.close();
+
+      final restartedClient = SmartNutriApiClient(
+        tokenVault: vault,
+        allowInsecureLanDemo: true,
+      );
+      await expectLater(
+        restartedClient.restoreSession(),
+        throwsA(
+          isA<ApiClientException>().having(
+            (error) => error.code,
+            'code',
+            'https_required',
+          ),
+        ),
+      );
+      expect(restartedClient.lanDemoHttpEnabled, isFalse);
+      expect(restartedClient.endpoint, isNull);
+      restartedClient.close();
+    },
+  );
+
+  test(
+    'non-demo/release client ignores persisted LAN opt-in and rejects LAN HTTP',
+    () async {
+      final vault = _MemoryVault()
+        ..lanDemoEnabled = true
+        ..value = const StoredCredential(
+          origin: 'http://192.168.1.20:8000',
+          token: 'lan-token',
+        );
+      final releaseClient = SmartNutriApiClient(tokenVault: vault);
+      await expectLater(
+        releaseClient.restoreSession(),
+        throwsA(
+          isA<ApiClientException>().having(
+            (error) => error.code,
+            'code',
+            'https_required',
+          ),
+        ),
+      );
+      expect(releaseClient.lanDemoHttpEnabled, isFalse);
+      expect(releaseClient.endpoint, isNull);
+      await expectLater(
+        releaseClient.setLanDemoHttpEnabled(true),
+        throwsA(
+          isA<ApiClientException>().having(
+            (error) => error.code,
+            'code',
+            'lan_demo_unavailable',
+          ),
+        ),
+      );
+      releaseClient.close();
+    },
+  );
+
+  test(
+    'AndroidSecureTokenVault reads legacy credentials when LAN setting is absent',
+    () async {
+      TestWidgetsFlutterBinding.ensureInitialized();
+      const channel = MethodChannel('org.smartnutri/secure_token_vault');
+      bool? persistedLanSetting;
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(channel, (call) async {
+            switch (call.method) {
+              case 'read':
+                return {
+                  'origin': 'https://legacy.example:8000',
+                  'token': 'legacy-token',
+                };
+              case 'readLanDemoHttpEnabled':
+                return persistedLanSetting;
+              case 'writeLanDemoHttpEnabled':
+                persistedLanSetting =
+                    (call.arguments as Map<Object?, Object?>)['enabled']
+                        as bool;
+                return null;
+              default:
+                return null;
+            }
+          });
+      addTearDown(
+        () => TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(channel, null),
+      );
+
+      const vault = AndroidSecureTokenVault();
+      final legacy = await vault.read();
+      expect(legacy?.origin, 'https://legacy.example:8000');
+      expect(legacy?.token, 'legacy-token');
+      expect(await vault.readLanDemoHttpEnabled(), isFalse);
+
+      await vault.writeLanDemoHttpEnabled(true);
+      expect(await vault.readLanDemoHttpEnabled(), isTrue);
+      await vault.writeLanDemoHttpEnabled(false);
+      expect(await vault.readLanDemoHttpEnabled(), isFalse);
+    },
+  );
 }
 
 class _MemoryVault implements SecureTokenVault {
   StoredCredential? value;
+  bool lanDemoEnabled = false;
 
   @override
   Future<StoredCredential?> read() async => value;
@@ -620,4 +954,88 @@ class _MemoryVault implements SecureTokenVault {
   Future<void> clear() async {
     value = null;
   }
+
+  @override
+  Future<bool> readLanDemoHttpEnabled() async => lanDemoEnabled;
+
+  @override
+  Future<void> writeLanDemoHttpEnabled(bool enabled) async {
+    lanDemoEnabled = enabled;
+  }
+}
+
+class _StubMeHttpClient implements HttpClient {
+  _StubMeHttpClient(this.expectedOrigin);
+
+  final String expectedOrigin;
+
+  @override
+  Duration? connectionTimeout;
+
+  @override
+  Duration idleTimeout = const Duration(seconds: 15);
+
+  @override
+  String Function(Uri url)? findProxy;
+
+  @override
+  Future<HttpClientRequest> openUrl(String method, Uri url) async {
+    expect(method, 'GET');
+    expect(url.toString(), '$expectedOrigin/api/v1/auth/me');
+    return _StubHttpClientRequest();
+  }
+
+  @override
+  void close({bool force = false}) {}
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _StubHttpClientRequest implements HttpClientRequest {
+  @override
+  bool followRedirects = false;
+
+  @override
+  final HttpHeaders headers = _StubHttpHeaders();
+
+  @override
+  Future<HttpClientResponse> close() async => _StubHttpClientResponse();
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _StubHttpHeaders implements HttpHeaders {
+  @override
+  void set(String name, Object value, {bool preserveHeaderCase = false}) {}
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _StubHttpClientResponse extends Stream<List<int>>
+    implements HttpClientResponse {
+  final List<int> _body = utf8.encode(
+    jsonEncode({'user_id': 'user-1', 'email': 'owner@example.com'}),
+  );
+
+  @override
+  int get statusCode => 200;
+
+  @override
+  StreamSubscription<List<int>> listen(
+    void Function(List<int> event)? onData, {
+    Function? onError,
+    void Function()? onDone,
+    bool? cancelOnError,
+  }) => Stream<List<int>>.value(_body).listen(
+    onData,
+    onError: onError,
+    onDone: onDone,
+    cancelOnError: cancelOnError,
+  );
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }

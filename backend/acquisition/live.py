@@ -74,8 +74,23 @@ class Stopped(Exception):
 
 
 class LiveScan:
-    def __init__(self, hardware, meals):
+    def __init__(
+        self,
+        hardware,
+        meals,
+        *,
+        change_threshold_g: float = 5.0,
+        stability_tolerance_g: float = 2.0,
+        stability_window_seconds: float = 7.0,
+        stabilization_timeout_seconds: float = 30.0,
+    ):
         self.hw, self.meals = hardware, meals
+        self.scan_options = {
+            "change_threshold_g": change_threshold_g,
+            "stability_tolerance_g": stability_tolerance_g,
+            "stability_window_seconds": stability_window_seconds,
+            "stabilization_timeout_seconds": stabilization_timeout_seconds,
+        }
         self.lock = Lock()
         self.stop = Event()
         self.clear = Event()
@@ -159,7 +174,8 @@ class LiveScan:
         try:
             pipeline = MealScanPipeline(
                 self.hw.scale(), self.camera, self.hw.detector, self.meals, camera_epoch=self.camera_epoch,
-                source_mode="production", live_phase=self._progress, max_source_reads=128,
+                source_mode="production", live_phase=self._progress, max_source_reads=512,
+                **self.scan_options,
             )
             pipeline.start(self.owner, self.session, confirm_empty=tare)
             while pipeline.health.active:

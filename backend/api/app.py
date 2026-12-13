@@ -235,6 +235,7 @@ def create_app(
     session_ttl_seconds: int = 12 * 60 * 60,
     hardware=None,
     scale_link=None,
+    live_scan_options: Mapping[str, float] | None = None,
     allow_insecure_lan_demo: bool = False,
     lan_demo_subnet: str | None = None,
     auth_clock: Callable[[], datetime] | None = None,
@@ -278,7 +279,7 @@ def create_app(
     live = None
     if hardware is not None:
         from backend.acquisition.live import LiveScan
-        live = LiveScan(hardware, meals)
+        live = LiveScan(hardware, meals, **dict(live_scan_options or {}))
     limiter = login_throttle or LoginThrottle()
 
     @asynccontextmanager
@@ -877,31 +878,59 @@ def create_app(
             return
         await websocket.accept()
         last_revision = snapshot.revision
+        last_scale_key: tuple[str, int] | None = None
+        last_scale_state: str | None = None
+        next_meal_poll = 0.0
         try:
             await websocket.send_json(
                 {"type": "snapshot", "revision": snapshot.revision, "data": _to_payload(snapshot)}
             )
             while True:
                 auth.current_user(token)
-                # Read the snapshot first so it cannot advance past an event
-                # committed between the event query and the snapshot query.
-                latest = meals.snapshot(user.user_id, session_id)
-                batch = meals.event_history(
-                    user.user_id, session_id, after_revision=last_revision, limit=128
-                )
-                for event in batch:
-                    await websocket.send_json(
-                        {"type": "event", "revision": event.revision, "data": _to_payload(event)}
+                if scale_link is not None:
+                    scale_state = scale_link.scale_state()
+                    observation, _received_at = scale_link.latest()
+                    scale_key = (
+                        (observation.boot_id, observation.sequence)
+                        if observation is not None and scale_state in {"ready", "calibration_required"}
+                        else None
                     )
-                    last_revision = event.revision
-                if len(batch) < 128:
-                    if latest.revision > last_revision:
+                    if scale_state != last_scale_state or scale_key != last_scale_key:
+                        await websocket.send_json({
+                            "type": "weight",
+                            "revision": last_revision,
+                            "data": {
+                                "state": scale_state,
+                                "weight": _to_payload(observation)
+                                if observation is not None and scale_state in {"ready", "calibration_required"}
+                                else None,
+                            },
+                        })
+                        last_scale_state = scale_state
+                        last_scale_key = scale_key
+
+                now = perf_counter()
+                if now >= next_meal_poll:
+                    # Read the snapshot first so it cannot advance past an event
+                    # committed between the event query and the snapshot query.
+                    latest = meals.snapshot(user.user_id, session_id)
+                    batch = meals.event_history(
+                        user.user_id, session_id, after_revision=last_revision, limit=128
+                    )
+                    for event in batch:
                         await websocket.send_json(
-                            {"type": "snapshot", "revision": latest.revision, "data": _to_payload(latest)}
+                            {"type": "event", "revision": event.revision, "data": _to_payload(event)}
                         )
-                        last_revision = latest.revision
+                        last_revision = event.revision
+                    if len(batch) < 128:
+                        if latest.revision > last_revision:
+                            await websocket.send_json(
+                                {"type": "snapshot", "revision": latest.revision, "data": _to_payload(latest)}
+                            )
+                            last_revision = latest.revision
+                    next_meal_poll = now + 0.25
                 try:
-                    message = await asyncio.wait_for(websocket.receive(), timeout=0.25)
+                    message = await asyncio.wait_for(websocket.receive(), timeout=0.1)
                 except TimeoutError:
                     continue
                 if message["type"] == "websocket.disconnect":

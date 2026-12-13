@@ -24,6 +24,75 @@ from computer_vision.preprocessing.pipeline import (
 SourceMode = Literal["fixture", "production"]
 
 
+class WeightStabilityWindow:
+    """Require fresh, firmware-stable samples to stay inside a peak-to-peak band."""
+
+    def __init__(
+        self,
+        *,
+        tolerance_g: float = 2.0,
+        window_seconds: float = 7.0,
+        max_sample_gap_seconds: float = 0.8,
+    ) -> None:
+        values = (tolerance_g, window_seconds, max_sample_gap_seconds)
+        if any(
+            isinstance(value, bool)
+            or not isinstance(value, (int, float))
+            or not math.isfinite(value)
+            or value < 0
+            for value in values
+        ):
+            raise ValueError("stability settings must be finite nonnegative numbers")
+        if max_sample_gap_seconds == 0:
+            raise ValueError("max_sample_gap_seconds must be positive")
+        self.tolerance_g = float(tolerance_g)
+        self.window_ns = int(float(window_seconds) * 1_000_000_000)
+        self.max_gap_ns = int(float(max_sample_gap_seconds) * 1_000_000_000)
+        self.started_ns: int | None = None
+        self.last_ns: int | None = None
+        self.minimum_g = math.inf
+        self.maximum_g = -math.inf
+        self.first: WeightObservation | None = None
+        self.last: WeightObservation | None = None
+
+    def reset(self) -> None:
+        self.started_ns = None
+        self.last_ns = None
+        self.minimum_g = math.inf
+        self.maximum_g = -math.inf
+        self.first = None
+        self.last = None
+
+    def observe(self, weight: WeightObservation, now_ns: int) -> bool:
+        if weight.stability_state != "stable":
+            self.reset()
+            return False
+        grams = weight.calibrated_grams
+        if isinstance(grams, bool) or not isinstance(grams, (int, float)) or not math.isfinite(grams):
+            self.reset()
+            return False
+        if self.last_ns is not None and (
+            now_ns <= self.last_ns or now_ns - self.last_ns > self.max_gap_ns
+        ):
+            self.reset()
+        if self.started_ns is None:
+            self.started_ns = now_ns
+            self.first = weight
+            self.minimum_g = float(grams)
+            self.maximum_g = float(grams)
+        else:
+            self.minimum_g = min(self.minimum_g, float(grams))
+            self.maximum_g = max(self.maximum_g, float(grams))
+            if self.maximum_g - self.minimum_g > self.tolerance_g:
+                self.started_ns = now_ns
+                self.first = weight
+                self.minimum_g = float(grams)
+                self.maximum_g = float(grams)
+        self.last_ns = now_ns
+        self.last = weight
+        return now_ns - self.started_ns >= self.window_ns
+
+
 class ScanPipelineError(RuntimeError):
     """The local acquisition pipeline cannot safely continue this scan."""
 
@@ -57,7 +126,10 @@ class MealScanPipeline:
         source_mode: SourceMode,
         burst_frames: int = 3,
         max_source_reads: int = 64,
-        change_threshold_g: float = 0.5,
+        change_threshold_g: float = 5.0,
+        stability_tolerance_g: float = 2.0,
+        stability_window_seconds: float = 7.0,
+        stabilization_timeout_seconds: float = 30.0,
         live_phase: Callable[[str], None] | None = None,
         camera_epoch: str | None = None,
         monotonic_ns: Callable[[], int] = time.monotonic_ns,
@@ -76,6 +148,25 @@ class MealScanPipeline:
         ):
             raise ValueError("change_threshold_g must be finite and nonnegative")
         self._change_threshold_g = change_threshold_g
+        self._stability_tolerance_g = stability_tolerance_g
+        self._stability_window_seconds = stability_window_seconds
+        self._stabilization_timeout_seconds = stabilization_timeout_seconds
+        if (
+            isinstance(stability_tolerance_g, bool)
+            or not isinstance(stability_tolerance_g, (int, float))
+            or not math.isfinite(stability_tolerance_g)
+            or stability_tolerance_g < 0
+            or isinstance(stabilization_timeout_seconds, bool)
+            or not isinstance(stabilization_timeout_seconds, (int, float))
+            or not math.isfinite(stabilization_timeout_seconds)
+            or stabilization_timeout_seconds <= 0
+        ):
+            raise ValueError("stability tolerance and timeout must be finite nonnegative values")
+        # Validate the window once, before sources can be opened.
+        WeightStabilityWindow(
+            tolerance_g=stability_tolerance_g,
+            window_seconds=stability_window_seconds,
+        )
         self._camera_epoch = camera_epoch
         self._live_phase = live_phase
         self._camera_running = False
@@ -206,8 +297,10 @@ class MealScanPipeline:
             first_change: WeightObservation | None = None
             baseline_grams = self._weight_grams(baseline)
             for _ in range(self._max_source_reads):
-                candidate = self._read_stable_weight()
-                if abs(self._weight_grams(candidate) - baseline_grams) > self._change_threshold_g:
+                candidate = self._read_weight()
+                if candidate.stability_state == "stale":
+                    continue
+                if abs(self._weight_grams(candidate) - baseline_grams) >= self._change_threshold_g:
                     first_change = candidate
                     break
                 if self._live_phase and self._camera_running:
@@ -217,8 +310,37 @@ class MealScanPipeline:
                     self._idle_camera()
                 return None
 
-            capture_weights = [first_change]
-            capture_weights.append(self._read_stable_weight())
+            if self._live_phase:
+                self._live_phase("settling")
+            stability = WeightStabilityWindow(
+                tolerance_g=self._stability_tolerance_g,
+                window_seconds=self._stability_window_seconds,
+            )
+            deadline_ns = self._monotonic_ns() + int(
+                self._stabilization_timeout_seconds * 1_000_000_000
+            )
+            stable = False
+            current = first_change
+            for _ in range(self._max_source_reads):
+                current_grams = self._weight_grams(current)
+                if abs(current_grams - baseline_grams) < self._change_threshold_g:
+                    # The transient event returned to baseline. Keep waiting for a real change.
+                    if self._camera_running:
+                        self._idle_camera()
+                    return None
+                now_ns = self._monotonic_ns()
+                if now_ns >= deadline_ns:
+                    raise ScanPipelineError("weight did not stabilize within the 30-second scan window")
+                stable = stability.observe(current, now_ns)
+                if stable:
+                    break
+                current = self._read_weight()
+            if not stable or stability.first is None or stability.last is None:
+                raise ScanPipelineError("weight did not stabilize within the bounded sample window")
+
+            capture_weights = [stability.first, stability.last]
+            if capture_weights[0].sequence == capture_weights[1].sequence:
+                capture_weights[1] = self._read_stable_weight()
             hand_clear = hand_clear_confirmed()
             if not isinstance(hand_clear, bool) or not hand_clear:
                 self._error_code = "hand_clear_not_confirmed"
@@ -228,7 +350,10 @@ class MealScanPipeline:
             if self._live_phase:
                 self._live_phase("detecting")
                 confirmed = self._read_stable_weight()
-                if abs(self._weight_grams(confirmed) - self._weight_grams(first_change)) > 0.5:
+                if (
+                    abs(self._weight_grams(confirmed) - self._weight_grams(stability.last))
+                    > self._stability_tolerance_g
+                ):
                     raise ScanPipelineError("load changed before confirmation")
                 capture_weights.append(confirmed)
 
@@ -236,6 +361,12 @@ class MealScanPipeline:
             idempotency_key = f"capture-{uuid4().hex}"
             after_frames = self._capture_burst(event_id, after=capture_weights[-1].host_received_at)
             after_weight = self._read_stable_weight()
+            capture_reference = confirmed if self._live_phase else stability.last
+            if (
+                abs(self._weight_grams(after_weight) - self._weight_grams(capture_reference))
+                > self._stability_tolerance_g
+            ):
+                raise ScanPipelineError("load changed during image inference")
             observation = MealObservation(
                 event_id=event_id,
                 idempotency_key=idempotency_key,
@@ -283,40 +414,41 @@ class MealScanPipeline:
 
     def _read_stable_weight(self) -> WeightObservation:
         for _ in range(self._max_source_reads):
-            if self._live_phase:
-                self._live_phase("heartbeat")
-            weight = self._scale_source.read()
-            if not isinstance(weight, WeightObservation):
-                raise ScanPipelineError("scale source returned an unsupported observation")
-            if weight.status != "ok" or weight.error is not None:
-                raise ScanPipelineError("scale source reported an error observation")
-            if weight.calibration_status != "valid" or weight.calibrated_grams is None:
-                raise ScanPipelineError("scale calibration is missing or invalid; raw counts cannot enter meal fusion")
-            if weight.tare_status != "tared":
-                raise ScanPipelineError("scale reading is not referenced to the acknowledged session tare")
-            if self._expected_weight_boot is not None and weight.boot_id != self._expected_weight_boot:
-                raise ScanPipelineError("scale boot identity changed during the active meal session")
-            if self._last_weight_sequence is not None and weight.sequence <= self._last_weight_sequence:
-                raise ScanPipelineError("scale sequence did not advance")
-            self._last_weight_sequence = weight.sequence
-            baseline = self._baseline_weight
-            if baseline is not None and (
-                weight.device_id != baseline.device_id or weight.calibration_version != baseline.calibration_version
-            ):
-                raise ScanPipelineError("scale identity or calibration changed during capture")
-            # Drain delayed samples within the same bounded read budget.
-            # Identity, sequence, calibration and tare checks still apply.
-            if (self._live_phase and baseline is not None and not self._camera_running
-                    and weight.stability_state != "stale"
-                    and abs(self._weight_grams(weight) - self._weight_grams(baseline)) > self._change_threshold_g):
-                self._live_phase("settling")
-                self._frame_source.open()
-                self._camera_running = True
+            weight = self._read_weight()
             if weight.stability_state != "stable":
                 continue
-            self._weight_grams(weight)
             return weight
         raise ScanPipelineError("no calibrated stable scale reading arrived within the bounded read window")
+
+    def _read_weight(self) -> WeightObservation:
+        if self._live_phase:
+            self._live_phase("heartbeat")
+        weight = self._scale_source.read()
+        if not isinstance(weight, WeightObservation):
+            raise ScanPipelineError("scale source returned an unsupported observation")
+        if weight.status != "ok" or weight.error is not None:
+            raise ScanPipelineError("scale source reported an error observation")
+        if weight.calibration_status != "valid" or weight.calibrated_grams is None:
+            raise ScanPipelineError("scale calibration is missing or invalid; raw counts cannot enter meal fusion")
+        if weight.tare_status != "tared":
+            raise ScanPipelineError("scale reading is not referenced to the acknowledged session tare")
+        if self._expected_weight_boot is not None and weight.boot_id != self._expected_weight_boot:
+            raise ScanPipelineError("scale boot identity changed during the active meal session")
+        if self._last_weight_sequence is not None and weight.sequence <= self._last_weight_sequence:
+            raise ScanPipelineError("scale sequence did not advance")
+        self._last_weight_sequence = weight.sequence
+        baseline = self._baseline_weight
+        if baseline is not None and (
+            weight.device_id != baseline.device_id or weight.calibration_version != baseline.calibration_version
+        ):
+            raise ScanPipelineError("scale identity or calibration changed during capture")
+        value = self._weight_grams(weight)
+        if (self._live_phase and baseline is not None and not self._camera_running
+                and abs(value - self._weight_grams(baseline)) >= self._change_threshold_g):
+            self._live_phase("settling")
+            self._frame_source.open()
+            self._camera_running = True
+        return weight
 
     @staticmethod
     def _weight_grams(weight: WeightObservation) -> float:
@@ -394,4 +526,4 @@ class MealScanPipeline:
             raise ScanPipelineError("one or more acquisition sources did not close cleanly") from first_error
 
 
-__all__ = ["MealScanPipeline", "ScanHealth", "ScanPipelineError"]
+__all__ = ["MealScanPipeline", "ScanHealth", "ScanPipelineError", "WeightStabilityWindow"]

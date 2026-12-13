@@ -22,7 +22,8 @@ class LiveScanControls extends StatelessWidget {
     required this.busy,
     required this.onCommand,
   });
-  final String phase, grams;
+  final String phase;
+  final String? grams;
   final bool awaitingTare, busy;
   final ValueChanged<String> onCommand;
 
@@ -69,7 +70,7 @@ class LiveScanControls extends StatelessWidget {
           children: [
             if (awaitingTare)
               const SnScanRigArt(height: 126)
-            else
+            else if (grams != null)
               Padding(
                 padding: const EdgeInsets.only(bottom: 16),
                 child: AnimatedSwitcher(
