@@ -42,7 +42,7 @@ The script uses the existing `venv`, detects the active Wi-Fi address/prefix/gat
 
 Current local model: YOLO26s, 640 input, one-to-many detection with NMS, confidence 0.2922089695930481, fixed supported class IDs `[1, 5, 53, 75, 27, 19, 60, 64, 30, 12, 81, 63, 23, 0]`; checkpoint SHA-256 `9540319da1e8085eca66eb5e7c66b460fc9986f718e88c955d39f485739e8a71`. Held-out precision is 80.0% and recall 38.46%; this is an assisted proposal model, not unattended recognition. The user must confirm/correct results. The 14 USDA SR Legacy records have explicit preparation defaults; the model does not identify preparation.
 
-Camera selection remains explicit. The last diagnostic used OpenCV index 0, DirectShow, 1280×720 and got about 10 host-measured FPS, but the image showed a close-up red printed surface rather than the full weighing area. The USB VID/PID does not independently prove the camera is an AW615. Visually identify the device and adjust framing to include the entire plate before recognition acceptance.
+Camera selection remains explicit. The latest diagnostic used OpenCV index 0, DirectShow, requested 1280×720 MJPG and received YUY2 at about 10 host-measured FPS. The owner confirms the red printed housing is the weighing surface; the captured surface was empty, so no food inference was run. The USB VID/PID does not independently prove the camera is an AW615. Confirm the physical device identity and test a real food capture before recognition acceptance.
 
 ## HTTP, WebSocket, and scale protocol
 
