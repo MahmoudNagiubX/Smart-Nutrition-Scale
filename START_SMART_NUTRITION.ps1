@@ -18,6 +18,13 @@ function Stop-WithAction([string]$message) {
     throw $message
 }
 
+function Stop-LocalBackend {
+    if ($backendProcess -and -not $backendProcess.HasExited) {
+        Stop-Process -Id $backendProcess.Id -Force -ErrorAction SilentlyContinue
+        try { Wait-Process -Id $backendProcess.Id -Timeout 10 -ErrorAction SilentlyContinue } catch { }
+    }
+}
+
 function Quote-ProcessArgument([string]$value) {
     return '"' + $value.Replace('"', '\"') + '"'
 }
@@ -325,13 +332,31 @@ print("14/14 verified fixed-14 nutrition records and database integrity: PASS")
     if ($health.detector -ne 'ready' -or $health.camera -ne 'configured') {
         Write-Warning 'The API is reachable, but model or camera readiness is incomplete.'
     }
-} catch {
-    if ($backendProcess -and -not $backendProcess.HasExited) {
-        Stop-Process -Id $backendProcess.Id -ErrorAction SilentlyContinue
+
+    Write-Host 'Network guard: active. Keep this PowerShell window open while the demo runs.'
+    Write-Host 'The backend will stop if Wi-Fi disconnects, the approved SSID changes, or its address changes.'
+    while (-not $backendProcess.HasExited) {
+        Start-Sleep -Milliseconds 500
+        try {
+            $currentWifi = Get-CurrentWifiConfiguration
+        } catch {
+            Stop-WithAction 'Wi-Fi is no longer available. The local backend will be stopped.'
+        }
+        if (@($network.approved_ssids) -notcontains $currentWifi.Ssid) {
+            Stop-WithAction "Wi-Fi changed to an unapproved SSID '$($currentWifi.Ssid)'. The local backend will be stopped."
+        }
+        if ($currentWifi.InterfaceIndex -ne $wifi.InterfaceIndex -or
+            $currentWifi.IPv4 -ne $wifi.IPv4 -or $currentWifi.Gateway -ne $wifi.Gateway) {
+            Stop-WithAction 'The approved Wi-Fi address or gateway changed. The local backend will be stopped; rerun this script to bind to the current address.'
+        }
     }
+    Stop-WithAction 'The FastAPI process exited; the monitored demo has stopped.'
+} catch {
+    Stop-LocalBackend
     Write-Error $_
     exit 1
 } finally {
+    Stop-LocalBackend
     if ($previousSecret) { $env:SMARTNUTRI_SCALE_SECRET = $previousSecret }
     else { Remove-Item Env:SMARTNUTRI_SCALE_SECRET -ErrorAction SilentlyContinue }
     foreach ($name in $offlineVariableNames) {
