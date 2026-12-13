@@ -8,6 +8,22 @@ Wi-Fi and USB are explicit scale transports. Select `--scale-transport wifi` for
 
 LAN HTTP is a local debug/demo mode because the laptop has no configured TLS certificate. The runner binds to one private IPv4 address and accepts HTTP only from one explicitly supplied private subnet. The debug Android network policy is in the debug source set; the main/release manifest still disables cleartext. The Flutter client additionally requires a LAN-demo build, the in-app **Private LAN demo (HTTP)** toggle, and a private IPv4 or `.local` hostname. Do not use this mode on public Wi-Fi, create a router port-forward, or distribute the debug APK as a release.
 
+## Current laptop LAN setup
+
+The latest bring-up observation on 2026-12-13 was Wi-Fi address 10.58.9.77/24 on interface 18, subnet 10.58.9.0/24, with FastAPI port 8000. These values can change with DHCP; verify them immediately before starting the runner. Windows currently classifies the profile as Public. Do not start the LAN listener until Windows reports Private and the narrow inbound rule is present.
+
+The owner approved these exact changes, but the current tool session could not apply them: Set-NetConnectionProfile returned an elevation or policy error and New-NetFirewallRule returned Access Denied. If authorized at the laptop, open PowerShell as Administrator, confirm the address is unchanged, then run the prepared local script at outputs/enable-lan-demo-firewall.ps1. It only changes interface 18 from Public to Private and adds an inbound TCP 8000 rule for the existing project Python executable, local address 10.58.9.77, remote subnet 10.58.9.0/24, and Private profile. It does not change global firewall defaults or add a router port-forward. A policy-managed profile may still refuse the change.
+
+~~~powershell
+Get-NetIPConfiguration -InterfaceIndex 18
+Get-NetConnectionProfile -InterfaceIndex 18
+Set-NetConnectionProfile -InterfaceIndex 18 -NetworkCategory Private
+$PythonExe = 'C:\Users\mahmo\Documents\Computer Vision Project\Smart Scale\venv\Scripts\python.exe'
+New-NetFirewallRule -DisplayName 'SmartNutri private LAN demo TCP 8000' -Direction Inbound -Action Allow -Protocol TCP -LocalAddress 10.58.9.77 -LocalPort 8000 -RemoteAddress 10.58.9.0/24 -Program $PythonExe -Profile Private -EdgeTraversalPolicy Block
+~~~
+
+Afterward verify the profile is Private and inspect the rule's program, local/remote addresses, port, protocol and profile. If the laptop address or subnet changed, regenerate the local firmware header and revise these values before starting FastAPI.
+
 ## Device authentication and protocol
 
 1. Pair the device ID through the authenticated Flutter **Pair scale** flow. The server pins one device ID and stores user ownership in the existing device table. The LAN challenge and telemetry routes reject unpaired or wrong IDs.
