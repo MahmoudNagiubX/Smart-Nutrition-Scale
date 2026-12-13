@@ -26,11 +26,13 @@ class AuthInput(StrictModel):
 
 class RegistrationInput(AuthInput):
     password: str = Field(min_length=12, max_length=1024)
+    display_name: str | None = Field(default=None, min_length=1, max_length=60)
 
 
 class UserOut(StrictModel):
     user_id: str
     email: str
+    display_name: str | None = None
 
 
 class TokenOut(StrictModel):
@@ -44,13 +46,20 @@ class RegistrationOut(StrictModel):
     message: str
 
 
+class LiveCommand(StrictModel):
+    action: Literal["start", "tare_empty", "resume", "hands_clear", "stop", "poll"]
+    session_id: str | None = Field(default=None, min_length=1, max_length=96)
+
+
 class HealthOut(StrictModel):
     api: Literal["available"]
     mode: Literal["production", "fixture"]
-    host: Literal["loopback"]
-    camera: Literal["not_configured"]
-    scale: Literal["not_configured"]
-    detector: Literal["not_configured", "local_checkpoint_available"]
+    host: Literal["loopback", "lan_demo"]
+    camera: Literal["not_configured", "configured"]
+    scale: Literal["not_configured", "configured", "offline", "calibration_required", "ready"]
+    detector: Literal[
+        "not_configured", "local_checkpoint_available", "model_not_ready", "ready"
+    ]
 
 
 class DetectionPredictionOut(StrictModel):
@@ -76,7 +85,7 @@ class FrameInferenceOut(StrictModel):
 
 class DeviceOut(StrictModel):
     device_id: str
-    state: Literal["registered_offline"]
+    state: Literal["registered_offline", "offline", "calibration_required", "ready"]
 
 
 class GoalsInput(StrictModel):
@@ -179,6 +188,7 @@ class EventResolutionInput(StrictModel):
     idempotency_key: str = Field(min_length=1, max_length=96)
     expected_revision: int = Field(ge=1, le=2**31 - 1)
     resolved_at: AwareDatetime
+    assigned_mass_g: float | None = Field(default=None, ge=-200000, le=200000, allow_inf_nan=False)
 
 
 class SessionInvalidateInput(StrictModel):
@@ -212,6 +222,16 @@ class MealDeleteInput(StrictModel):
     deleted_at: AwareDatetime
 
 
+class IngredientOut(StrictModel):
+    food_id: str
+    mass_g: float
+    nutrition_version: str | None
+    source: str | None
+    source_record_id: str | None
+    nutrients_per_100g: dict[str, float | None]
+    nutrients_total: dict[str, float | None]
+
+
 class SnapshotOut(StrictModel):
     session_id: str
     user_id: str
@@ -224,6 +244,10 @@ class SnapshotOut(StrictModel):
     net_mass_g: float
     unresolved_mass_g: float
     attributed_mass_g: dict[str, float]
+    ingredients: dict[str, IngredientOut] = Field(default_factory=dict)
+    nutrient_totals: dict[str, float | None] = Field(default_factory=dict)
+    nutrient_coverage_g: dict[str, float] = Field(default_factory=dict)
+    nutrition_complete: bool = False
     latest_boot_id: str | None
     latest_weight_sequence: int
 
@@ -236,16 +260,6 @@ class EventOut(StrictModel):
     delta_mass_g: float
     revision: int
     resolves_event_id: str | None
-
-
-class IngredientOut(StrictModel):
-    food_id: str
-    mass_g: float
-    nutrition_version: str | None
-    source: str | None
-    source_record_id: str | None
-    nutrients_per_100g: dict[str, float | None]
-    nutrients_total: dict[str, float | None]
 
 
 class SavedMealOut(StrictModel):

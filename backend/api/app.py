@@ -1,7 +1,8 @@
 """Versioned FastAPI adapter over the existing authentication and meal domains."""
 
+import asyncio
 from collections.abc import Mapping
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 from dataclasses import fields, is_dataclass
 from datetime import date, datetime, timedelta, timezone
 from collections.abc import Callable
@@ -17,7 +18,7 @@ from time import monotonic_ns, perf_counter
 from typing import Annotated, Literal
 from zoneinfo import ZoneInfo
 
-from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response, WebSocket, WebSocketDisconnect
+from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request, Response, WebSocket, WebSocketDisconnect
 from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
@@ -38,6 +39,7 @@ from backend.api.models import (
     GoalsOut,
     HealthOut,
     FrameInferenceOut,
+    LiveCommand,
     IngredientOut,
     MealDeleteInput,
     MealEditInput,
@@ -74,6 +76,7 @@ from computer_vision.detection.contracts import Detection, Detector, ModelUnavai
 from computer_vision.preprocessing.decode import FramePacket
 from computer_vision.preprocessing.pipeline import FreshnessGuard, ProcessingConfig, process_frame
 from backend.api.rate_limit import LoginThrottle
+from backend.acquisition.lan_scale import LanScaleError
 
 
 _API_PREFIX = "/api/v1"
@@ -230,11 +233,28 @@ def create_app(
     detector: Detector | None = None,
     login_throttle: LoginThrottle | None = None,
     session_ttl_seconds: int = 12 * 60 * 60,
+    hardware=None,
+    scale_link=None,
+    allow_insecure_lan_demo: bool = False,
+    lan_demo_subnet: str | None = None,
     auth_clock: Callable[[], datetime] | None = None,
 ) -> FastAPI:
     """Create an API instance; fixture mode is an explicit, separate test database."""
     if source_mode not in {"production", "fixture"}:
         raise ValueError("source_mode must be production or fixture")
+    if hardware is not None and source_mode != "production":
+        raise ValueError("hardware requires production mode")
+    if scale_link is None and hardware is not None:
+        scale_link = getattr(hardware, "scale_link", None)
+    lan_network = None
+    if allow_insecure_lan_demo:
+        if not lan_demo_subnet:
+            raise ValueError("LAN demo HTTP requires an explicit private subnet")
+        lan_network = ipaddress.ip_network(lan_demo_subnet, strict=False)
+        if lan_network.version != 4 or not lan_network.is_private:
+            raise ValueError("LAN demo HTTP is limited to a private IPv4 subnet")
+    elif lan_demo_subnet is not None:
+        raise ValueError("lan_demo_subnet requires allow_insecure_lan_demo")
     path = Path(database_path) if database_path is not None and str(database_path) != ":memory:" else database_path
     if path is None:
         path = _default_database_path()
@@ -253,6 +273,12 @@ def create_app(
     meals = MealService(path, source_mode=source_mode)
     demo_references = reference_foods() if source_mode == "production" else {}
     goals = GoalService(path, source_mode=source_mode)
+    if scale_link is not None:
+        scale_link.set_paired_check(lambda: meals.is_device_registered(scale_link.device_id))
+    live = None
+    if hardware is not None:
+        from backend.acquisition.live import LiveScan
+        live = LiveScan(hardware, meals)
     limiter = login_throttle or LoginThrottle()
 
     @asynccontextmanager
@@ -260,6 +286,8 @@ def create_app(
         try:
             yield
         finally:
+            if live:
+                live.close()
             goals.close()
             meals.close()
             auth.close()
@@ -267,7 +295,7 @@ def create_app(
     app = FastAPI(
         title="SmartNutri Local API",
         version="1.0.0",
-        description="Authenticated loopback API over the SmartNutri domain services.",
+        description="Authenticated SmartNutri API over the configured local transport.",
         lifespan=lifespan,
     )
     app.add_middleware(RequestBodyLimit)
@@ -277,10 +305,22 @@ def create_app(
     app.state.frame_freshness = FreshnessGuard()
     app.state.frame_processing = ProcessingConfig()
     app.state.allow_insecure_test_transport = allow_insecure_test_transport
+    app.state.allow_insecure_lan_demo = allow_insecure_lan_demo
+    app.state.lan_demo_subnet = None if lan_network is None else str(lan_network)
     app.state.auth = auth
     app.state.meals = meals
     app.state.goals = goals
     app.state.login_throttle = limiter
+    app.state.scale_link = scale_link
+
+    def _lan_demo_client(host: str | None) -> bool:
+        if lan_network is None or host is None:
+            return False
+        try:
+            address = ipaddress.ip_address(host)
+        except ValueError:
+            return False
+        return address.version == 4 and address in lan_network
 
     @app.middleware("http")
     async def require_safe_transport(request: Request, call_next):
@@ -288,8 +328,8 @@ def create_app(
             host = request.client.host if request.client else None
             if not _is_loopback(host) and not (
                 allow_insecure_test_transport and host in {"testclient", "10.0.2.2"}
-            ):
-                return _error("https_required", "TLS is required outside loopback test transport.", 426)
+            ) and not (allow_insecure_lan_demo and _lan_demo_client(host)):
+                return _error("https_required", "TLS is required outside loopback or the explicit private LAN demo subnet.", 426)
         return await call_next(request)
 
     async def principal(
@@ -367,10 +407,51 @@ def create_app(
         return HealthOut(
             api="available",
             mode=source_mode,
-            host="loopback",
-            camera="not_configured",
-            scale="not_configured",
-            detector="local_checkpoint_available" if detector is not None else "not_configured",
+            host="lan_demo" if allow_insecure_lan_demo else "loopback",
+            camera="configured" if live else "not_configured",
+            scale=(scale_link.scale_state() if scale_link is not None else
+                   ("configured" if live else "not_configured")),
+            detector=("ready" if live else
+                      "local_checkpoint_available" if detector is not None else
+                      "not_configured" if source_mode == "fixture" else "model_not_ready"),
+        )
+
+    @app.get(f"{_API_PREFIX}/scale/challenge", tags=["scale transport"])
+    def scale_challenge(device_id: str = Query(min_length=1, max_length=96)):
+        if scale_link is None:
+            return _error("scale_not_configured", "LAN scale transport is not configured.", 404)
+        try:
+            return {"nonce": scale_link.issue_challenge(device_id)}
+        except LanScaleError as exc:
+            return _error(exc.code, str(exc), exc.status_code)
+
+    @app.post(f"{_API_PREFIX}/scale/telemetry", tags=["scale transport"])
+    async def scale_telemetry(
+        request: Request,
+        x_sn_device_id: Annotated[str, Header(alias="X-SN-Device-Id")],
+        x_sn_nonce: Annotated[str, Header(alias="X-SN-Nonce")],
+        x_sn_signature: Annotated[str, Header(alias="X-SN-Signature")],
+        x_sn_ack_id: Annotated[str, Header(alias="X-SN-Ack-Id")] = "",
+        x_sn_ack_result: Annotated[str, Header(alias="X-SN-Ack-Result")] = "",
+    ):
+        if scale_link is None:
+            return _error("scale_not_configured", "LAN scale transport is not configured.", 404)
+        body = await request.body()
+        try:
+            response_body, response_hmac = scale_link.accept_telemetry(
+                device_id=x_sn_device_id,
+                nonce=x_sn_nonce,
+                signature=x_sn_signature,
+                ack_id=x_sn_ack_id,
+                ack_result=x_sn_ack_result,
+                body=body,
+            )
+        except LanScaleError as exc:
+            return _error(exc.code, str(exc), exc.status_code)
+        return Response(
+            content=response_body,
+            media_type="application/json",
+            headers={"X-SN-Response-Signature": response_hmac},
         )
 
     @app.post(
@@ -471,7 +552,7 @@ def create_app(
     )
     def register(body: RegistrationInput) -> RegistrationOut:
         try:
-            auth.register(body.email, body.password)
+            auth.register(body.email, body.password, display_name=body.display_name)
         except RegistrationConflict:
             # Same status and message for new and existing addresses.
             pass
@@ -505,12 +586,20 @@ def create_app(
             access_token=session.access_token,
             token_type=session.token_type,
             expires_at=session.expires_at,
-            user=UserOut(user_id=session.user.user_id, email=session.user.email),
+            user=UserOut(
+                user_id=session.user.user_id,
+                email=session.user.email,
+                display_name=session.user.display_name,
+            ),
         )
 
     @app.get(f"{_API_PREFIX}/auth/me", response_model=UserOut, tags=["authentication"])
     def me(user: Principal) -> UserOut:
-        return UserOut(user_id=user.user_id, email=user.email)
+        return UserOut(
+            user_id=user.user_id,
+            email=user.email,
+            display_name=user.display_name,
+        )
 
     @app.post(f"{_API_PREFIX}/auth/logout", status_code=204, tags=["authentication"])
     def logout(user: Principal, credentials: Annotated[HTTPAuthorizationCredentials, Depends(_BEARER)]) -> Response:
@@ -520,12 +609,19 @@ def create_app(
 
     @app.get(f"{_API_PREFIX}/devices", response_model=list[DeviceOut], tags=["devices"])
     def list_devices(user: Principal) -> list[DeviceOut]:
-        return [DeviceOut(device_id=item, state="registered_offline") for item in meals.registered_devices(user.user_id)]
+        result = []
+        for item in meals.registered_devices(user.user_id):
+            state = scale_link.scale_state() if scale_link is not None and item == scale_link.device_id else "registered_offline"
+            result.append(DeviceOut(device_id=item, state=state))
+        return result
 
     @app.post(f"{_API_PREFIX}/devices", response_model=DeviceOut, tags=["devices"])
     def register_device(body: DeviceInput, user: Principal) -> DeviceOut:
+        if live and body.device_id != hardware.device_id:
+            raise HTTPException(status_code=422)
         meals.register_device(user.user_id, body.device_id)
-        return DeviceOut(device_id=body.device_id, state="registered_offline")
+        state = scale_link.scale_state() if scale_link is not None and body.device_id == scale_link.device_id else "registered_offline"
+        return DeviceOut(device_id=body.device_id, state=state)
 
     def _goals_out(user_id: str) -> GoalsOut:
         item = goals.get(user_id)
@@ -580,6 +676,19 @@ def create_app(
                            reference_url=reference["source_url"])
             result.append(row)
         return jsonable_encoder(_to_payload(result))
+
+    @app.post(f"{_API_PREFIX}/scan/live", tags=["sessions"])
+    def live_command(body: LiveCommand, user: Principal):
+        if live is None:
+            raise _TrustedSourceUnavailable
+        if (body.action == "start") != (body.session_id is None):
+            raise HTTPException(status_code=422)
+        from backend.acquisition.live import Busy
+        try:
+            snapshot, phase = live.command(user.user_id, body.action, body.session_id)
+        except Busy:
+            return _error("scan_busy", "Check the active session and scale.", 409)
+        return {"phase": phase, "session": SnapshotOut.model_validate(_to_payload(snapshot))}
 
     @app.post(f"{_API_PREFIX}/sessions", response_model=SnapshotOut, tags=["sessions"])
     def start_session(body: SessionStartInput, user: Principal) -> SnapshotOut:
@@ -652,11 +761,14 @@ def create_app(
             idempotency_key=body.idempotency_key,
             expected_revision=body.expected_revision,
             resolved_at=body.resolved_at,
+            assigned_mass_g=body.assigned_mass_g,
         )
         return SnapshotOut.model_validate(_to_payload(result))
 
     @app.post(f"{_API_PREFIX}/sessions/{{session_id}}/invalidate", response_model=SnapshotOut, tags=["sessions"])
     def invalidate(session_id: str, body: SessionInvalidateInput, user: Principal) -> SnapshotOut:
+        if live:
+            live.stop_session(user.user_id, session_id)
         result = meals.invalidate_session(
             user.user_id,
             session_id,
@@ -680,6 +792,8 @@ def create_app(
 
     @app.post(f"{_API_PREFIX}/sessions/{{session_id}}/save", response_model=SavedMealOut, tags=["meals"])
     def save_meal(session_id: str, body: MealSaveInput, user: Principal) -> SavedMealOut:
+        if live:
+            live.stop_session(user.user_id, session_id)
         saved = meals.save_meal(
             user.user_id,
             session_id,
@@ -744,7 +858,7 @@ def create_app(
             host = websocket.client.host if websocket.client else None
             if not _is_loopback(host) and not (
                 allow_insecure_test_transport and host in {"testclient", "10.0.2.2"}
-            ):
+            ) and not (allow_insecure_lan_demo and _lan_demo_client(host)):
                 await websocket.close(code=4403, reason="secure transport required")
                 return
         authorization = websocket.headers.get("authorization", "")
@@ -763,12 +877,15 @@ def create_app(
             return
         await websocket.accept()
         last_revision = snapshot.revision
-        await websocket.send_json(
-            {"type": "snapshot", "revision": snapshot.revision, "data": _to_payload(snapshot)}
-        )
         try:
+            await websocket.send_json(
+                {"type": "snapshot", "revision": snapshot.revision, "data": _to_payload(snapshot)}
+            )
             while True:
                 auth.current_user(token)
+                # Read the snapshot first so it cannot advance past an event
+                # committed between the event query and the snapshot query.
+                latest = meals.snapshot(user.user_id, session_id)
                 batch = meals.event_history(
                     user.user_id, session_id, after_revision=last_revision, limit=128
                 )
@@ -778,19 +895,23 @@ def create_app(
                     )
                     last_revision = event.revision
                 if len(batch) < 128:
-                    latest = meals.snapshot(user.user_id, session_id)
                     if latest.revision > last_revision:
                         await websocket.send_json(
                             {"type": "snapshot", "revision": latest.revision, "data": _to_payload(latest)}
                         )
                         last_revision = latest.revision
-                import asyncio
-
+                try:
+                    message = await asyncio.wait_for(websocket.receive(), timeout=0.25)
+                except TimeoutError:
+                    continue
+                if message["type"] == "websocket.disconnect":
+                    return
                 await asyncio.sleep(0.25)
         except WebSocketDisconnect:
             return
         except (AuthenticationError, OwnershipError):
-            await websocket.close(code=4401, reason="session no longer available")
+            with suppress(WebSocketDisconnect):
+                await websocket.close(code=4401, reason="session no longer available")
 
     return app
 

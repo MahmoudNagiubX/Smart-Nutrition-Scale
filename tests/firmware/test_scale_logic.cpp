@@ -67,19 +67,51 @@ int main() {
     static_assert(ReferenceSet::validDate(20280229));
     static_assert(!ReferenceSet::validDate(20270229));
     static_assert(!ReferenceSet::validDate(20261301));
+    static_assert(CALIBRATION_FACTOR == 395.401978f);
+    Calibration configuredFactor{0, CALIBRATION_FACTOR, true};
+    assert(grams_from_counts(
+        configuredFactor,
+        static_cast<int32_t>(100.0 * CALIBRATION_FACTOR),
+        grams));
+    assert(std::fabs(grams - 100.0) < 0.01);
+    assert(grams_from_counts(
+        configuredFactor,
+        -static_cast<int32_t>(100.0 * CALIBRATION_FACTOR),
+        grams));
+    assert(std::fabs(grams + 100.0) < 0.01);
     ReferenceSet refs;
+    const int32_t simulatedZeroCounts = 50000;
+    const int32_t simulated100gCounts = simulatedZeroCounts + static_cast<int32_t>(
+        100.0 * CALIBRATION_FACTOR);
+    const int32_t simulated200gCounts = simulatedZeroCounts + static_cast<int32_t>(
+        200.0 * CALIBRATION_FACTOR);
     refs.chipLow = 17;
     refs.date = 20261212;
     refs.version = 1;
-    refs.zero = 50000;
-    refs.span = 40000;
+    refs.zero = simulatedZeroCounts;
+    refs.span = simulated100gCounts;
     refs.spanGrams = 100;
-    refs.check = 30000;
+    refs.check = simulated200gCounts;
     refs.checkGrams = 200;
     refs.checksum = refs.digest();
     assert(refs.restore(17, calibration));
+    assert(calibration.counts_per_gram == CALIBRATION_FACTOR);
+    assert(calibration.zero_reference_counts == refs.zero);
+    assert(grams_from_counts(calibration, refs.span, grams) && std::fabs(grams - 100.0) < 0.01);
+    assert(grams_from_counts(calibration, refs.check, grams) && std::fabs(grams - 200.0) < 0.01);
     assert(!refs.restore(18, calibration));
-    refs.check += 500;
+    ReferenceSet previousFactorRecord = refs;
+    previousFactorRecord.span = previousFactorRecord.zero + static_cast<int32_t>(100.0 * 432.413452);
+    previousFactorRecord.check = previousFactorRecord.zero + static_cast<int32_t>(200.0 * 432.413452);
+    previousFactorRecord.checksum = previousFactorRecord.digest();
+    assert(!previousFactorRecord.restore(17, calibration));
+    ReferenceSet invalidZero = refs;
+    invalidZero.zero = -8388609;
+    invalidZero.span = invalidZero.zero + (simulated100gCounts - simulatedZeroCounts);
+    invalidZero.check = invalidZero.zero + (simulated200gCounts - simulatedZeroCounts);
+    invalidZero.checksum = invalidZero.digest();
+    assert(!invalidZero.restore(17, calibration));
+    refs.check += 2000;
     assert(!refs.restore(17, calibration));
     refs.checksum = refs.digest();
     assert(!refs.restore(17, calibration));
@@ -132,9 +164,9 @@ int main() {
     assert(send("CAL ZERO EMPTY 020261212", "invalid_command_or_stage"));
     assert(send("CAL ZERO EMPTY 20261212", "zero_recorded"));
     assert(send("CAL SPAN 100", "need_fresh_sample"));
-    assert(settle(40000));
+    assert(settle(simulated100gCounts));
     assert(send("CAL SPAN 100", "span_recorded"));
-    assert(settle(30000));
+    assert(settle(simulated200gCounts));
     assert(send("CAL CHECK 100", "reference_mismatch"));
     assert(send("CAL CHECK 200", "check_passed"));
     store.writable = false;
@@ -142,22 +174,50 @@ int main() {
     assert(!scale.calibration.valid);
     store.writable = true;
     assert(send("CAL SAVE", "saved"));
-    assert(settle(35000));
+    assert(scale.calibration.valid);
+    assert(scale.calibration.counts_per_gram == CALIBRATION_FACTOR);
+    assert(scale.calibration.zero_reference_counts == 50000);
+    ScaleController<MemoryStore> restored(store);
+    restored.storageReady = true;
+    restored.chip = 17;
+    assert(restored.readRecord(restored.saved, restored.calibration));
+    assert(restored.calibration.counts_per_gram == CALIBRATION_FACTOR);
+    assert(restored.calibration.zero_reference_counts == 50000);
+    assert(settle(simulated100gCounts));
     assert(send("TARE EMPTY", "tare_pending_zero"));
-    assert(scale.pendingZero && settle(35000) && !scale.pendingZero);
-    assert(settle(25000));
+    const double measuredFactorBeforeTare = scale.calibration.counts_per_gram;
+    const int32_t calibrationZeroBeforeTare = scale.calibration.zero_reference_counts;
+    const uint32_t calibrationVersionBeforeTare = scale.saved.version;
+    assert(scale.pendingZero && settle(simulated100gCounts) && !scale.pendingZero);
+    assert(scale.calibration.counts_per_gram == measuredFactorBeforeTare);
+    assert(scale.calibration.zero_reference_counts == calibrationZeroBeforeTare);
+    assert(scale.saved.version == calibrationVersionBeforeTare);
+    assert(settle(simulated200gCounts));
     assert(std::fabs(scale.tare.apply(scale.gross) - 100) < 0.01);
     assert(send("TARE EMPTY", "reset_session_first"));
     assert(!scale.sample(50000, now + 100));
     assert(!scale.tare.valid && scale.calibration.valid);
-    assert(settle(35000));
+    assert(settle(simulated100gCounts));
     assert(send("TARE EMPTY", "tare_pending_zero"));
     assert(!settle(30000));
     assert(!scale.tare.valid);
-    assert(settle(35000));
+    assert(settle(simulated100gCounts));
     assert(send("TARE EMPTY", "tare_pending_zero"));
     scale.tick(now + 401);
     assert(!scale.pendingZero && !scale.filteredReady);
     assert(!scale.tare.valid);
+
+    MemoryStore saturatedStore;
+    ScaleController<MemoryStore> saturated(saturatedStore);
+    assert(!saturated.sample(8388607, 100));
+    assert(!saturated.filteredReady);
+
+    MemoryStore timeoutStore;
+    ScaleController<MemoryStore> timeout(timeoutStore);
+    for (uint64_t sampleTime = 100; sampleTime <= 500; sampleTime += 100)
+        assert(timeout.sample(50000, sampleTime));
+    assert(timeout.filteredReady);
+    timeout.tick(2001);
+    assert(!timeout.filteredReady);
     return 0;
 }

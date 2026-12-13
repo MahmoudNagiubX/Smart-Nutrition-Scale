@@ -235,6 +235,10 @@ class MealSnapshot:
     net_mass_g: Decimal
     unresolved_mass_g: Decimal
     attributed_mass_g: Mapping[str, Decimal]
+    ingredients: Mapping[str, IngredientSnapshot]
+    nutrient_totals: Mapping[str, Decimal | None]
+    nutrient_coverage_g: Mapping[str, Decimal]
+    nutrition_complete: bool
     latest_boot_id: str | None
     latest_weight_sequence: int
 

@@ -181,6 +181,30 @@ def test_registration_and_login_failures_do_not_echo_submitted_password(api):
     assert created.json() == duplicate.json()
 
 
+def test_display_name_round_trips_through_registration_login_and_me(api):
+    _app, client = api
+    registered = client.post(
+        "/api/v1/auth/register",
+        json={
+            "email": "karim@example.com",
+            "password": PASSWORD,
+            "display_name": "  Karim Nagiub  ",
+        },
+    )
+    assert registered.status_code == 202
+
+    signed_in = client.post(
+        "/api/v1/auth/login",
+        json={"email": "karim@example.com", "password": PASSWORD},
+    )
+    assert signed_in.status_code == 200
+    token = signed_in.json()["access_token"]
+    assert signed_in.json()["user"]["display_name"] == "Karim Nagiub"
+    profile = client.get("/api/v1/auth/me", headers=_auth(token))
+    assert profile.status_code == 200
+    assert profile.json()["display_name"] == "Karim Nagiub"
+
+
 def test_login_throttle_is_bounded_and_uses_retry_after(tmp_path):
     app = create_app(
         tmp_path / "smartnutri-fixture-throttle.sqlite3",
@@ -255,6 +279,11 @@ def test_authenticated_fixture_meal_slice_history_goals_and_user_isolation(api):
     assert event.status_code == 200, event.text
     assert event.json()["revision"] == 3
     assert event.json()["attributed_mass_g"] == {"apple": 100.0}
+    assert event.json()["ingredients"]["apple"]["mass_g"] == 100.0
+    assert event.json()["ingredients"]["apple"]["nutrition_version"] == "fixture-nutrition-v1"
+    assert event.json()["ingredients"]["apple"]["nutrients_total"]["energy_kcal"] == 52.0
+    assert event.json()["nutrient_totals"]["energy_kcal"] == 52.0
+    assert event.json()["nutrition_complete"] is False
 
     stale = client.post(
         "/api/v1/sessions/session-1/tare",
@@ -327,6 +356,57 @@ def test_authenticated_fixture_meal_slice_history_goals_and_user_isolation(api):
     assert client.get("/api/v1/diary", headers=_auth(token)).json() == []
 
 
+def test_api_partial_event_resolution_keeps_the_remaining_signed_mass(api):
+    app, client = api
+    token = _account(client)
+    _register_food(app)
+    _start_and_tare(client, token)
+
+    observation = _observation_body()
+    observation.update(
+        event_id="ambiguous-food-addition",
+        idempotency_key="ambiguous-food-addition",
+        after_frames=[_frame(3, 4.5), _frame(4, 4.7)],
+    )
+    pending = client.post(
+        "/api/v1/sessions/session-1/observations",
+        headers=_auth(token),
+        json=observation,
+    )
+    assert pending.status_code == 200
+    assert pending.json()["status"] == "review_required"
+    assert pending.json()["unresolved_mass_g"] == 100.0
+
+    first_resolution = client.post(
+        "/api/v1/sessions/session-1/events/ambiguous-food-addition/resolution",
+        headers=_auth(token),
+        json={
+            "food_id": "apple",
+            "resolution_id": "resolution-apple-35",
+            "idempotency_key": "resolution-apple-35",
+            "expected_revision": pending.json()["revision"],
+            "resolved_at": (BASE + timedelta(minutes=1)).isoformat().replace("+00:00", "Z"),
+            "assigned_mass_g": 35,
+        },
+    )
+    assert first_resolution.status_code == 200, first_resolution.text
+    assert first_resolution.json()["status"] == "review_required"
+    assert first_resolution.json()["net_mass_g"] == 100.0
+    assert first_resolution.json()["unresolved_mass_g"] == 65.0
+    assert first_resolution.json()["attributed_mass_g"] == {"apple": 35.0}
+
+    events = client.get(
+        "/api/v1/sessions/session-1/events?after_revision=0",
+        headers=_auth(token),
+    )
+    assert events.status_code == 200
+    event_by_id = {event["event_id"]: event for event in events.json()}
+    assert event_by_id["ambiguous-food-addition"]["status"] == "unresolved"
+    assert event_by_id["ambiguous-food-addition"]["delta_mass_g"] == 65.0
+    assert event_by_id["resolution-apple-35"]["delta_mass_g"] == 35.0
+    assert event_by_id["resolution-apple-35"]["resolves_event_id"] == "ambiguous-food-addition"
+
+
 def test_websocket_auth_event_order_and_reconnect_snapshot(api):
     app, client = api
     token = _account(client)
@@ -350,8 +430,38 @@ def test_websocket_auth_event_order_and_reconnect_snapshot(api):
         assert resumed["type"] == "snapshot" and resumed["revision"] == 3
 
 
+def test_websocket_keeps_event_committed_during_poll(api, monkeypatch):
+    app, client = api
+    token = _account(client)
+    _register_food(app)
+    _start_and_tare(client, token)
+    original = app.state.meals.event_history
+    committed = False
+
+    def event_history(*args, **kwargs):
+        nonlocal committed
+        batch = original(*args, **kwargs)
+        if not committed:
+            committed = True
+            # Use an independent portal while the socket's poll is in progress.
+            writer = TestClient(app)
+            result = writer.post(
+                "/api/v1/sessions/session-1/observations",
+                headers=_auth(token), json=_observation_body(),
+            )
+            assert result.status_code == 200
+        return batch
+
+    monkeypatch.setattr(app.state.meals, "event_history", event_history)
+    with client.websocket_connect("/api/v1/ws/sessions/session-1", headers=_auth(token)) as socket:
+        assert socket.receive_json()["revision"] == 2
+        update = socket.receive_json()
+        assert update["type"] == "event" and update["revision"] == 3
+
+
 def test_request_body_is_bounded_and_production_rejects_fixture_mode(api, tmp_path):
     _app, client = api
+    assert client.get("/api/v1/health").json()["detector"] == "not_configured"
     too_large = client.post("/api/v1/auth/login", content=b"{" + b" " * (4 * 1024 * 1024))
     assert too_large.status_code == 413
 
@@ -360,7 +470,9 @@ def test_request_body_is_bounded_and_production_rejects_fixture_mode(api, tmp_pa
         allow_insecure_test_transport=True,
     )
     with TestClient(production) as production_client:
-        assert production_client.get("/api/v1/health").json()["mode"] == "production"
+        health = production_client.get("/api/v1/health").json()
+        assert health["mode"] == "production"
+        assert health["detector"] == "model_not_ready"
         token = _account(production_client)
         response = production_client.post(
             "/api/v1/sessions",

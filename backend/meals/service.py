@@ -34,6 +34,7 @@ from backend.meals.contracts import (
     identifier,
     milligrams_to_grams,
 )
+from backend.nutrition.usda_catalog import usda_food_metadata
 from backend.nutrition.records import decode_nutrients, encode_nutrients, nutrient_totals, record_payload
 from backend.sensor_fusion.consensus import attribute_food_id
 
@@ -145,10 +146,52 @@ def _observation_payload(value: MealObservation) -> dict[str, object]:
 
 
 def _snapshot_from_row(connection: sqlite3.Connection, row: sqlite3.Row) -> MealSnapshot:
-    ingredients = connection.execute(
+    ingredient_rows = connection.execute(
         "SELECT food_id, mass_mg FROM session_ingredients WHERE session_id=? ORDER BY food_id",
         (row["session_id"],),
     ).fetchall()
+    ingredients: dict[str, IngredientSnapshot] = {}
+    nutrient_sums = {key: Decimal(0) for key in NUTRIENT_KEYS}
+    nutrient_coverage = {key: 0 for key in NUTRIENT_KEYS}
+    nutrient_any = {key: False for key in NUTRIENT_KEYS}
+    nutrition_complete = bool(ingredient_rows) and row["unresolved_mass_mg"] == 0
+    for item in ingredient_rows:
+        record = connection.execute(
+            "SELECT version,source,source_record_id,nutrients_json FROM nutrition_records "
+            "WHERE source_mode=? AND food_id=? AND is_current=1 AND verified=1",
+            (row["source_mode"], item["food_id"]),
+        ).fetchone()
+        if record is None:
+            per_100 = {key: None for key in NUTRIENT_KEYS}
+            version = source = source_record_id = None
+        else:
+            per_100 = decode_nutrients(record["nutrients_json"])
+            version = record["version"]
+            source = record["source"]
+            source_record_id = record["source_record_id"]
+        totals = nutrient_totals(per_100, item["mass_mg"])
+        ingredient = IngredientSnapshot(
+            food_id=item["food_id"],
+            mass_g=milligrams_to_grams(item["mass_mg"]),
+            nutrition_version=version,
+            source=source,
+            source_record_id=source_record_id,
+            nutrients_per_100g=per_100,
+            nutrients_total=totals,
+        )
+        ingredients[item["food_id"]] = ingredient
+        for key in NUTRIENT_KEYS:
+            value = totals[key]
+            if value is None:
+                nutrition_complete = False
+            else:
+                nutrient_sums[key] += value
+                nutrient_coverage[key] += item["mass_mg"]
+                nutrient_any[key] = True
+    combined_totals = {
+        key: None if not nutrient_any[key] else nutrient_sums[key].quantize(Decimal("0.001"))
+        for key in NUTRIENT_KEYS
+    }
     return MealSnapshot(
         session_id=row["session_id"],
         user_id=row["owner_user_id"],
@@ -160,7 +203,16 @@ def _snapshot_from_row(connection: sqlite3.Connection, row: sqlite3.Row) -> Meal
         tare_acknowledged=row["tare_event_id"] is not None,
         net_mass_g=milligrams_to_grams(row["net_mass_mg"]),
         unresolved_mass_g=milligrams_to_grams(row["unresolved_mass_mg"]),
-        attributed_mass_g={item["food_id"]: milligrams_to_grams(item["mass_mg"]) for item in ingredients},
+        attributed_mass_g={
+            item["food_id"]: milligrams_to_grams(item["mass_mg"])
+            for item in ingredient_rows
+        },
+        ingredients=ingredients,
+        nutrient_totals=combined_totals,
+        nutrient_coverage_g={
+            key: milligrams_to_grams(value) for key, value in nutrient_coverage.items()
+        },
+        nutrition_complete=nutrition_complete,
         latest_boot_id=row["last_boot_id"],
         latest_weight_sequence=row["last_sequence"],
     )
@@ -281,8 +333,21 @@ class MealService:
         if not isinstance(evidence_verified, bool):
             raise DomainValidationError("evidence_verified must be boolean")
         if self.source_mode == "fixture":
-            if record.source != "fixture" or not record.verified or not (record.source_record_id or "").startswith("fixture:"):
-                raise DomainValidationError("fixture nutrition must use explicit fixture provenance")
+            fixture_record = (
+                record.source == "fixture"
+                and record.verified
+                and (record.source_record_id or "").startswith("fixture:")
+            )
+            sourced_reference = (
+                record.source == "USDA FoodData Central"
+                and record.verified
+                and evidence_verified
+                and (record.source_record_id or "").startswith("FDC:")
+            )
+            if not (fixture_record or sourced_reference):
+                raise DomainValidationError(
+                    "fixture nutrition must use explicit fixture provenance or a verified local USDA record"
+                )
         else:
             if not evidence_verified or not record.verified or not record.source_record_id:
                 raise DomainValidationError("production nutrition requires verified source, record ID and version")
@@ -537,7 +602,13 @@ class MealService:
                 raise DomainValidationError("mass conservation invariant failed before commit")
             state_changed = event_status != "no_change"
             new_revision = session["revision"] + int(state_changed)
-            new_status = "ready" if new_unresolved == 0 else "review_required"
+            new_status = (
+                "ready"
+                if new_unresolved == 0
+                and event_status != "unresolved"
+                and not self._has_unresolved_events(connection, observation.session_id)
+                else "review_required"
+            )
             if not state_changed:
                 new_status = session["status"]
             if connection.execute(
@@ -692,6 +763,7 @@ class MealService:
         idempotency_key: str,
         expected_revision: int,
         resolved_at: datetime,
+        assigned_mass_g: Decimal | int | float | str | None = None,
     ) -> MealSnapshot:
         user_id = identifier(user_id, "user_id")
         session_id = identifier(session_id, "session_id")
@@ -701,6 +773,11 @@ class MealService:
         idempotency_key = identifier(idempotency_key, "idempotency_key")
         self._validate_revision(expected_revision)
         aware_datetime(resolved_at, "resolved_at")
+        requested_mass_mg = (
+            None
+            if assigned_mass_g is None
+            else grams_to_milligrams(assigned_mass_g, "assigned_mass_g")
+        )
         payload = {
             "user_id": user_id,
             "session_id": session_id,
@@ -710,6 +787,8 @@ class MealService:
             "expected_revision": expected_revision,
             "resolved_at": _timestamp(resolved_at, "resolved_at"),
         }
+        if requested_mass_mg is not None:
+            payload["assigned_mass_mg"] = requested_mass_mg
         digest = _request_hash(payload)
         with self._store.transaction() as connection:
             if self._is_replay(connection, user_id, session_id, "resolve", idempotency_key, digest):
@@ -726,6 +805,15 @@ class MealService:
                 raise OwnershipError("event does not belong to this user and session")
             if target["status"] != "unresolved" or target["delta_mg"] == 0:
                 raise DomainValidationError("event is not an unresolved signed mass change")
+            allocated_mass_mg = target["delta_mg"] if requested_mass_mg is None else requested_mass_mg
+            if (
+                allocated_mass_mg == 0
+                or (allocated_mass_mg > 0) != (target["delta_mg"] > 0)
+                or abs(allocated_mass_mg) > abs(target["delta_mg"])
+            ):
+                raise DomainValidationError(
+                    "assigned mass must have the event sign and fit within its unresolved remainder"
+                )
             if connection.execute(
                 "SELECT 1 FROM taxonomy_foods WHERE source_mode=? AND version=? AND food_id=?",
                 (self.source_mode, session["taxonomy_version"], food_id),
@@ -735,10 +823,11 @@ class MealService:
                 "SELECT mass_mg FROM session_ingredients WHERE session_id=? AND food_id=?",
                 (session_id, food_id),
             ).fetchone()
-            updated_food_mass = (0 if current_food is None else current_food["mass_mg"]) + target["delta_mg"]
+            updated_food_mass = (0 if current_food is None else current_food["mass_mg"]) + allocated_mass_mg
             if updated_food_mass < 0:
                 raise DomainValidationError("resolution would make attributed food mass negative")
-            updated_unresolved = session["unresolved_mass_mg"] - target["delta_mg"]
+            updated_unresolved = session["unresolved_mass_mg"] - allocated_mass_mg
+            remaining_event_mass_mg = target["delta_mg"] - allocated_mass_mg
             new_revision = session["revision"] + 1
             if connection.execute(
                 "SELECT 1 FROM meal_events WHERE event_id=?", (resolution_id,)
@@ -756,24 +845,35 @@ class MealService:
                     (session_id, food_id),
                 )
             connection.execute(
-                "UPDATE meal_events SET status='committed',food_id=? WHERE event_id=?",
-                (food_id, event_id),
+                "UPDATE meal_events SET status=?,food_id=?,delta_mg=?,revision=? WHERE event_id=?",
+                (
+                    "committed" if remaining_event_mass_mg == 0 else "unresolved",
+                    food_id if remaining_event_mass_mg == 0 else None,
+                    remaining_event_mass_mg,
+                    new_revision,
+                    event_id,
+                ),
             )
             connection.execute(
                 "INSERT INTO meal_events(event_id,session_id,owner_user_id,kind,status,food_id,delta_mg,created_at,revision,resolves_event_id,details_json) "
-                "VALUES (?,?,?,'resolution','committed',?,0,?,?,?,?)",
+                "VALUES (?,?,?,'resolution','committed',?,?,?,?,?,?)",
                 (
                     resolution_id,
                     session_id,
                     user_id,
                     food_id,
+                    allocated_mass_mg,
                     _timestamp(resolved_at, "resolved_at"),
                     new_revision,
                     event_id,
                     _canonical_json({"source_mode": self.source_mode}),
                 ),
             )
-            new_status = "ready" if updated_unresolved == 0 else "review_required"
+            new_status = (
+                "ready"
+                if updated_unresolved == 0 and not self._has_unresolved_events(connection, session_id)
+                else "review_required"
+            )
             connection.execute(
                 "UPDATE meal_sessions SET status=?,revision=?,unresolved_mass_mg=? WHERE session_id=?",
                 (new_status, new_revision, updated_unresolved, session_id),
@@ -839,7 +939,16 @@ class MealService:
             ).fetchall()
             if not ingredients:
                 raise DomainValidationError("meal has no attributed ingredients")
-            complete = session["unresolved_mass_mg"] == 0
+            unresolved_events = connection.execute(
+                "SELECT COALESCE(SUM(ABS(delta_mg)),0) AS total FROM meal_events "
+                "WHERE session_id=? AND status='unresolved'",
+                (session_id,),
+            ).fetchone()["total"]
+            if unresolved_events > self._mass_tolerance_mg:
+                raise DomainValidationError("unresolved event mass exceeds the save tolerance")
+            complete = session["unresolved_mass_mg"] == 0 and not self._has_unresolved_events(
+                connection, session_id
+            )
             new_revision = session["revision"] + 1
             local_day = saved_at.astimezone(tz).date().isoformat()
             connection.execute(
@@ -1176,6 +1285,15 @@ class MealService:
             ).fetchall()
         return tuple(row["device_id"] for row in rows)
 
+    def is_device_registered(self, device_id: str) -> bool:
+        """Return whether an app principal has paired this device on this database."""
+        device_id = identifier(device_id, "device_id")
+        with self._store.read() as connection:
+            row = connection.execute(
+                "SELECT 1 FROM devices WHERE device_id=? LIMIT 1", (device_id,)
+            ).fetchone()
+        return row is not None
+
     def current_session(self, user_id: str) -> MealSnapshot | None:
         """Return the newest active session owned by a user, if one exists."""
         user_id = identifier(user_id, "user_id")
@@ -1208,16 +1326,18 @@ class MealService:
                 "AND lower(n.food_id) LIKE ? ORDER BY n.food_id LIMIT ?",
                 (self.source_mode, self.source_mode, pattern, limit),
             ).fetchall()
-        return tuple(
-            {
+        items = []
+        for row in rows:
+            item = {
                 "food_id": row["food_id"],
                 "nutrition_version": row["version"],
                 "source": row["source"],
                 "source_record_id": row["source_record_id"],
                 "nutrients_per_100g": decode_nutrients(row["nutrients_json"]),
             }
-            for row in rows
-        )
+            item.update(usda_food_metadata(row["food_id"], row["version"]) or {})
+            items.append(item)
+        return tuple(items)
 
     def saved_meal(self, user_id: str, meal_id: str) -> SavedMeal:
         user_id = identifier(user_id, "user_id")
@@ -1418,6 +1538,13 @@ class MealService:
         if row["action"] != action or row["request_hash"] != request_hash:
             raise IdempotencyConflict("idempotency key was reused with different request content")
         return True
+
+    @staticmethod
+    def _has_unresolved_events(connection, session_id: str) -> bool:
+        return connection.execute(
+            "SELECT 1 FROM meal_events WHERE session_id=? AND status='unresolved' LIMIT 1",
+            (session_id,),
+        ).fetchone() is not None
 
     @staticmethod
     def _record_idempotency(connection, user_id, scope_id, action, key, request_hash, created_at) -> None:

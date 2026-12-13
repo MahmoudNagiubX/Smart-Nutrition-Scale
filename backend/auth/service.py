@@ -80,6 +80,21 @@ def _normalize_email(value: str) -> str:
     return normalized
 
 
+def _normalize_display_name(value: str | None) -> str | None:
+    if value is None:
+        return None
+    if not isinstance(value, str):
+        raise AuthInputError("display name must be text")
+    normalized = value.strip()
+    if (
+        not normalized
+        or len(normalized) > 60
+        or any(ord(character) < 32 or ord(character) == 127 for character in normalized)
+    ):
+        raise AuthInputError("display name must contain 1 to 60 printable characters")
+    return normalized
+
+
 def _derive_password_hash(
     password: bytes,
     salt: bytes,
@@ -143,8 +158,15 @@ class AuthService:
         self._clock = clock or (lambda: datetime.now(_UTC))
         self._dummy_salt = secrets.token_bytes(_SCRYPT_SALT_BYTES)
 
-    def register(self, email: str, password: str) -> AuthenticatedUser:
+    def register(
+        self,
+        email: str,
+        password: str,
+        *,
+        display_name: str | None = None,
+    ) -> AuthenticatedUser:
         normalized_email = _normalize_email(email)
+        normalized_name = _normalize_display_name(display_name)
         encoded_password = _password_bytes(password, registration=True)
         salt = secrets.token_bytes(_SCRYPT_SALT_BYTES)
         password_hash = _derive_password_hash(encoded_password, salt)
@@ -152,7 +174,10 @@ class AuthService:
         user_id = f"user-{secrets.token_hex(16)}"
         try:
             with self._store.transaction() as connection:
-                connection.execute("INSERT INTO users(user_id) VALUES (?)", (user_id,))
+                connection.execute(
+                    "INSERT INTO users(user_id,display_name) VALUES (?,?)",
+                    (user_id, normalized_name),
+                )
                 connection.execute(
                     "INSERT INTO auth_credentials "
                     "(user_id,email_normalized,password_salt,password_hash,scrypt_n,scrypt_r,scrypt_p,created_at) "
@@ -170,15 +195,22 @@ class AuthService:
                 )
         except sqlite3.IntegrityError as exc:
             raise RegistrationConflict("an account cannot be registered with that email") from exc
-        return AuthenticatedUser(user_id=user_id, email=normalized_email)
+        return AuthenticatedUser(
+            user_id=user_id,
+            email=normalized_email,
+            display_name=normalized_name,
+        )
 
     def login(self, email: str, password: str) -> TokenSession:
         normalized_email = _normalize_email(email)
         encoded_password = _password_bytes(password, registration=False)
         with self._store.read() as connection:
             row = connection.execute(
-                "SELECT user_id,email_normalized,password_salt,password_hash,scrypt_n,scrypt_r,scrypt_p "
-                "FROM auth_credentials WHERE email_normalized=?",
+                "SELECT credentials.user_id,credentials.email_normalized,credentials.password_salt,"
+                "credentials.password_hash,credentials.scrypt_n,credentials.scrypt_r,credentials.scrypt_p,"
+                "users.display_name FROM auth_credentials AS credentials "
+                "JOIN users ON users.user_id=credentials.user_id "
+                "WHERE credentials.email_normalized=?",
                 (normalized_email,),
             ).fetchone()
         if row is None:
@@ -224,7 +256,11 @@ class AuthService:
             access_token=token,
             token_type="bearer",
             expires_at=expires_at,
-            user=AuthenticatedUser(user_id=row["user_id"], email=row["email_normalized"]),
+            user=AuthenticatedUser(
+                user_id=row["user_id"],
+                email=row["email_normalized"],
+                display_name=row["display_name"],
+            ),
         )
 
     def current_user(self, access_token: str) -> AuthenticatedUser:
@@ -232,15 +268,20 @@ class AuthService:
         now = _timestamp(self._clock())
         with self._store.read() as connection:
             row = connection.execute(
-                "SELECT credentials.user_id,credentials.email_normalized "
+                "SELECT credentials.user_id,credentials.email_normalized,users.display_name "
                 "FROM auth_sessions AS sessions "
                 "JOIN auth_credentials AS credentials ON credentials.user_id=sessions.user_id "
+                "JOIN users ON users.user_id=credentials.user_id "
                 "WHERE sessions.token_hash=? AND sessions.revoked_at IS NULL AND sessions.expires_at>?",
                 (digest, now),
             ).fetchone()
         if row is None:
             raise AuthenticationError("invalid credentials")
-        return AuthenticatedUser(user_id=row["user_id"], email=row["email_normalized"])
+        return AuthenticatedUser(
+            user_id=row["user_id"],
+            email=row["email_normalized"],
+            display_name=row["display_name"],
+        )
 
     def logout(self, access_token: str) -> bool:
         try:

@@ -417,6 +417,53 @@
     }
   ],
   "evaluation_note": "Selection-validation tuned. Precision/recall are not calibrated probabilities; fixed14 P=0.79958 and R=0.39689 at the preserved release threshold. No camera or physical system qualification is claimed.",
+  "handoff": {
+    "version": "smartnutri-yolo26s-fixed14-assisted-2026-12-13-v1",
+    "authorization_scope": "owner-approved local live-assisted recognition with mandatory user confirmation",
+    "production_qualified": false,
+    "checkpoint_load_requires_explicit_runtime_approval": true,
+    "checkpoint_distribution": "local-only; do not commit or publish weights",
+    "runtime_compatibility": {
+      "python": "3.12.10",
+      "ultralytics": "8.4.230",
+      "torch": "2.11.0+cu128"
+    }
+  },
+  "input": {
+    "size": 640,
+    "preprocessing_profile": "default-processing-config-v1",
+    "preprocessing_config_sha256": "20c1dfa4541e3a33dcf1915a82d3771ce3ea456d5ac71c8a35eed488f1879e42"
+  },
+  "evaluation": {
+    "status": "held-out evaluation completed; validation targets not met",
+    "report_path": "runs/food-detection/demo-final-comparison/held-out/frozen/metrics.json",
+    "report_sha256": "7c56a5adec5d43c60d1834b492c31ff0f0c92a14bf8dfec97584fede02e7e50e",
+    "split": "MyFoodRepo v2.1 official held-out split; 484 images, 125 images containing supported classes",
+    "operating_point": "Selection-validation threshold frozen before held-out evaluation; class-aware matching at IoU 0.50",
+    "micro": {
+      "precision": 0.8,
+      "recall": 0.38461538461538464,
+      "true_positives": 60,
+      "false_positives": 15,
+      "false_negatives": 96
+    },
+    "overnight_candidate_selection_validation": {
+      "precision": 0.8027,
+      "recall": 0.3668,
+      "decision": "not selected; recall was lower than the approved baseline"
+    },
+    "limitations": [
+      "not qualified for unattended production recognition",
+      "low recall requires explicit user review and correction",
+      "no camera or physical scale qualification is claimed",
+      "a missed detection is not evidence that the plate is empty"
+    ]
+  },
+  "license_review": {
+    "ultralytics_code": "AGPL-3.0; deployment obligations remain under review",
+    "dataset_source": "MyFoodRepo v2.1; official AIcrowd terms report CC BY 4.0; Kaggle mirror license metadata is Unknown",
+    "checkpoint_redistribution": "unresolved; weights remain local-only"
+  },
   "inference": {
     "agnostic_nms": false,
     "augment": false,
@@ -454,9 +501,12 @@
   },
   "name": "myfoodrepo-v24-yolo26s-fixed14-demo",
   "nutrition_catalog": {
-    "catalog_foods": 20,
-    "path": "backend/nutrition/demo_catalog.json",
-    "selected_foods_covered": 14
+    "mapping_status": "owner_review_required",
+    "production_records_available": 0,
+    "selected_class_count": 14,
+    "candidate_records_awaiting_preparation_confirmation": 8,
+    "classes_without_a_qualified_record": 6,
+    "review_path": "docs/nutrition/fixed14-class-review.md"
   },
   "schema_version": 1,
   "status": "approved_demo_fallback",

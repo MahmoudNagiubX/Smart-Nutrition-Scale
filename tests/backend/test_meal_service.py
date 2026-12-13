@@ -367,6 +367,27 @@ def test_saved_meal_with_tolerated_unresolved_mass_is_marked_incomplete(system):
     assert totals.nutrition_complete is False
 
 
+def test_active_session_snapshot_includes_verified_nutrition_and_null_coverage(system):
+    _register_illustrative_nutrition(system.service, system.contracts)
+    _, snapshot = system.rig.apply(
+        "event-live-nutrition",
+        25,
+        after_boxes=[("strawberry_raw", (20, 20, 80, 80))],
+    )
+
+    ingredient = snapshot.ingredients["strawberry_raw"]
+    assert ingredient.mass_g == Decimal("25.000")
+    assert ingredient.nutrition_version == "fixture-v1"
+    assert ingredient.source_record_id == "fixture:strawberry"
+    assert ingredient.nutrients_total["energy_kcal"] == Decimal("8.000")
+    assert ingredient.nutrients_total["fiber_g"] is None
+    assert snapshot.nutrient_totals["energy_kcal"] == Decimal("8.000")
+    assert snapshot.nutrient_totals["fiber_g"] is None
+    assert snapshot.nutrient_coverage_g["energy_kcal"] == Decimal("25.000")
+    assert snapshot.nutrient_coverage_g["fiber_g"] == Decimal("0.000")
+    assert snapshot.nutrition_complete is False
+
+
 def test_reimporting_an_older_nutrition_version_does_not_revert_the_current_record(system):
     _register_illustrative_nutrition(system.service, system.contracts)
     system.service.import_nutrition_record(
@@ -483,6 +504,132 @@ def test_unrecognized_food_keeps_signed_mass_unresolved_until_explicit_resolutio
     )
     assert resolved.unresolved_mass_g == Decimal("0.000")
     assert resolved.attributed_mass_g["strawberry_raw"] == Decimal("25.000")
+
+
+def test_partial_event_resolution_preserves_residual_and_conserves_mass(system):
+    rig = system.rig
+    _, pending = rig.apply(
+        "event-partial-review",
+        20,
+        before_boxes=(),
+        after_boxes=[("unregistered_food", (20, 20, 80, 80))],
+    )
+
+    partial = rig.service.resolve_event(
+        "owner-1",
+        "session-1",
+        "event-partial-review",
+        "strawberry_raw",
+        resolution_id="resolution-partial-1",
+        idempotency_key="resolution-partial-key-1",
+        expected_revision=pending.revision,
+        resolved_at=rig.clock,
+        assigned_mass_g=8,
+    )
+    assert partial.status == "review_required"
+    assert partial.net_mass_g == Decimal("20.000")
+    assert partial.unresolved_mass_g == Decimal("12.000")
+    assert partial.attributed_mass_g == {"strawberry_raw": Decimal("8.000")}
+    assert sum(partial.attributed_mass_g.values()) + partial.unresolved_mass_g == partial.net_mass_g
+    history = rig.service.event_history("owner-1", "session-1")
+    original = next(event for event in history if event.event_id == "event-partial-review")
+    allocation = next(event for event in history if event.event_id == "resolution-partial-1")
+    assert original.status == "unresolved"
+    assert original.delta_mass_g == Decimal("12.000")
+    assert allocation.food_id == "strawberry_raw"
+    assert allocation.delta_mass_g == Decimal("8.000")
+    assert allocation.resolves_event_id == "event-partial-review"
+
+    completed = rig.service.resolve_event(
+        "owner-1",
+        "session-1",
+        "event-partial-review",
+        "banana",
+        resolution_id="resolution-partial-2",
+        idempotency_key="resolution-partial-key-2",
+        expected_revision=partial.revision,
+        resolved_at=rig.clock,
+        assigned_mass_g=12,
+    )
+    assert completed.status == "ready"
+    assert completed.unresolved_mass_g == Decimal("0.000")
+    assert completed.attributed_mass_g == {
+        "banana": Decimal("12.000"),
+        "strawberry_raw": Decimal("8.000"),
+    }
+    assert sum(completed.attributed_mass_g.values()) == completed.net_mass_g
+
+
+def test_partial_resolution_rejects_wrong_sign_and_excess_mass(system):
+    rig = system.rig
+    _, pending = rig.apply(
+        "event-partial-invalid",
+        20,
+        before_boxes=(),
+        after_boxes=[("unregistered_food", (20, 20, 80, 80))],
+    )
+    for assigned_mass_g in (-1, 21, 0):
+        with pytest.raises(system.contracts.DomainValidationError):
+            rig.service.resolve_event(
+                "owner-1",
+                "session-1",
+                "event-partial-invalid",
+                "strawberry_raw",
+                resolution_id=f"resolution-invalid-{assigned_mass_g}",
+                idempotency_key=f"resolution-invalid-key-{assigned_mass_g}",
+                expected_revision=pending.revision,
+                resolved_at=rig.clock,
+                assigned_mass_g=assigned_mass_g,
+            )
+
+
+def test_partial_signed_removal_resolution_preserves_nonnegative_food_mass(system):
+    rig = system.rig
+    berry = [("strawberry_raw", (20, 20, 80, 80))]
+    rig.apply("event-before-partial-removal", 30, after_boxes=berry)
+    mixed = berry + [("chocolate", (110, 20, 170, 80))]
+    rig.apply("event-add-chocolate-before-removal", 50, before_boxes=berry, after_boxes=mixed)
+    _, pending = rig.apply(
+        "event-partial-removal",
+        40,
+        before_boxes=mixed,
+        after_boxes=mixed,
+    )
+    assert pending.unresolved_mass_g == Decimal("-10.000")
+
+    partial = rig.service.resolve_event(
+        "owner-1",
+        "session-1",
+        "event-partial-removal",
+        "strawberry_raw",
+        resolution_id="resolution-removal-4",
+        idempotency_key="resolution-removal-key-4",
+        expected_revision=pending.revision,
+        resolved_at=rig.clock,
+        assigned_mass_g=-4,
+    )
+    assert partial.status == "review_required"
+    assert partial.net_mass_g == Decimal("40.000")
+    assert partial.unresolved_mass_g == Decimal("-6.000")
+    assert partial.attributed_mass_g["strawberry_raw"] == Decimal("26.000")
+    assert partial.attributed_mass_g["chocolate"] == Decimal("20.000")
+    assert sum(partial.attributed_mass_g.values()) + partial.unresolved_mass_g == partial.net_mass_g
+
+    completed = rig.service.resolve_event(
+        "owner-1",
+        "session-1",
+        "event-partial-removal",
+        "chocolate",
+        resolution_id="resolution-removal-6",
+        idempotency_key="resolution-removal-key-6",
+        expected_revision=partial.revision,
+        resolved_at=rig.clock,
+        assigned_mass_g=-6,
+    )
+    assert completed.status == "ready"
+    assert completed.unresolved_mass_g == Decimal("0.000")
+    assert completed.attributed_mass_g["strawberry_raw"] == Decimal("26.000")
+    assert completed.attributed_mass_g["chocolate"] == Decimal("14.000")
 
 
 def test_removal_is_signed_and_underflow_is_retained_as_unresolved(system):

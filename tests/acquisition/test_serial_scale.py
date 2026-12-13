@@ -155,3 +155,52 @@ def test_invalid_scale_input_fails_closed(line: bytes) -> None:
     with pytest.raises(SourceError, match="failed contract"):
         source.read()
     assert source.health().state == "error"
+
+
+@pytest.mark.parametrize("change, expected_error", [
+    ({}, None),
+    ({"boot_id": "another-boot"}, "restarted"),
+    ({"calibrated_grams": 1.0}, "Zero check"),
+    ({"calibration_version": "switched"}, "Zero check"),
+])
+def test_tare_command_requires_positive_plate_ack_and_matching_zero(change, expected_error):
+    from computer_vision.acquisition.serial_scale import _TareTransport
+
+    def stable(seq, **changes):
+        fields = dict(sequence=seq, device_monotonic_ms=100*seq, calibration_status="valid",
+                      stability_state="stable", calibration_version="cal-1", calibrated_grams=125.0)
+        return firmware_message(**(fields | changes))
+
+    class Transport(_TareTransport):
+        def open(self):
+            self.writes = 0
+            self.lines = iter([
+                stable(1, calibrated_grams=0), stable(2), stable(3),
+                b'{"reply":"tare_pending_zero","device_id":"scale-generic-conditional"}',
+                firmware_message(sequence=4, device_monotonic_ms=400),
+                stable(5, **({"tare_status": "tared", "calibrated_grams": 0.1} | change)),
+            ])
+
+        def read_line(self, timeout_seconds, max_bytes):
+            return next(self.lines)
+
+        def request_tare(self):
+            self.writes += 1
+
+    transport = Transport("COM5", 115200)
+    source = UsbSerialScaleSource("COM5", expected_device_id="scale-generic-conditional",
+                                  transport_factory=lambda *_: transport)
+    source.open()
+    if expected_error:
+        with pytest.raises(SourceError, match=expected_error):
+            source.tare_empty()
+    else:
+        assert source.tare_empty().sequence == 5
+    assert transport.writes == 1
+    source.close()
+
+
+def test_read_only_scale_cannot_send_tare():
+    source, _ = source_for([])
+    with pytest.raises(SourceError, match="disabled"):
+        source.tare_empty()

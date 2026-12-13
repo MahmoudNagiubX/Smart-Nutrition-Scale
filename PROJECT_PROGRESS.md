@@ -52,7 +52,11 @@ The date-stamped training/process entries below are historical snapshots from 20
 ## Next gates
 
 1. Keep the approved 83-class checkpoint and fixed 14-food profile intact. Treat the separate p80 threshold file as a selection-validation candidate only; do not deploy it without independent evaluation.
-2. The single-frame inference endpoint is not a replacement for meal scanning: explicit webcam capture, trusted scale readings, multi-frame consensus, and production event persistence still need to be connected and physically verified.
-3. The production nutrition database does not yet exist. Seed it with the reviewed catalog import procedure before expecting `/api/v1/catalog` or nutrition totals to contain the selected foods; no out-of-workspace database was created in this integration batch.
+2. The assisted-demo database is taxonomy-only. Populate production nutrition only after each class preparation and source record is reviewed; do not expect complete catalog totals while any selected food is unresolved.
+3. The final physical meal scan still requires a valid scale reading, owner-confirmed camera/index, live model review, measured mass allocation, and a user-confirmed save.
 4. Execute the prepared physical test matrix only in an owner-operated session after the AW615 is released. Record camera mode, plate coverage, scale references, misses and false accepts; no model accuracy is established by the current public-data evaluation.
-5. Keep unsupported-food rejection and low-confidence/manual review explicit. A missed detection is not evidence of an empty plate. Android build/device validation also remains pending.
+5. Keep unsupported-food rejection and low-confidence/manual review explicit. A missed detection is not evidence of an empty plate. APK compilation passed; installation and Android device validation remain pending.
+
+## App and runtime integration
+
+The Flutter, authenticated FastAPI, LAN scale transport, live scan coordinator, and ESP32 Wi-Fi changes from `feature/app-backend-integration` are merged into this canonical `main` worktree. Fresh verification on 2026-12-13: Python 239 passed (one existing deprecation warning), Flutter 38 passed, Dart analysis clean, `pip check` clean, portable scale logic passed, and the offline debug APK built successfully. The assisted-demo database contains the pinned taxonomy and zero nutrition records. LAN and physical acceptance remain blocked by the current Public Wi-Fi profile, absent A54 authorization, the failed explicit camera index-0 open, and owner-only firmware calibration/upload. No training job was started, no firmware was uploaded, and no calibration was saved during this consolidation.

@@ -3,6 +3,8 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show kReleaseMode;
+
 import 'api_models.dart';
 
 class ApiClientException implements Exception {
@@ -29,11 +31,19 @@ abstract interface class SecureTokenVault {
   Future<void> clear();
 }
 
+typedef LiveResult = ({String phase, MealSessionSnapshot session});
+
 abstract interface class SmartNutriApi {
+  Future<void> discardScan(MealSessionSnapshot session);
+  Future<LiveResult> liveScan(String action, {String? sessionId});
   String? get endpoint;
   Future<void> configureEndpoint(String endpoint);
   Future<ApiUser?> restoreSession();
-  Future<RegistrationResult> register(String email, String password);
+  Future<RegistrationResult> register(
+    String email,
+    String password, {
+    String? displayName,
+  });
   Future<ApiUser> login(String email, String password);
   Future<void> logout();
   Future<ApiUser> me();
@@ -54,6 +64,7 @@ abstract interface class SmartNutriApi {
   Future<GoalSettings> updateGoals(GoalUpdate values);
   Future<DailySummary> dailySummary({DateTime? localDay, String? timezone});
   Future<List<DeviceState>> devices();
+  Future<void> registerDevice(String deviceId);
   Future<List<FoodCatalogItem>> catalog({String query = '', int limit = 50});
   Future<MealSessionSnapshot?> currentSession();
   Future<List<SavedMeal>> history({int limit = 50, int offset = 0});
@@ -83,12 +94,48 @@ abstract interface class SmartNutriApi {
 }
 
 class SmartNutriApiClient implements SmartNutriApi {
+  @override
+  Future<void> discardScan(MealSessionSnapshot session) async {
+    final key = 'cancel-${session.sessionId}-${session.revision}';
+    await _request(
+      'POST',
+      '/api/v1/sessions/${Uri.encodeComponent(session.sessionId)}/invalidate',
+      authenticated: true,
+      body: {
+        'reason': 'owner_cancelled',
+        'event_id': key,
+        'idempotency_key': key,
+        'expected_revision': session.revision,
+        'occurred_at': DateTime.now().toUtc().toIso8601String(),
+      },
+    );
+  }
+
+  @override
+  Future<LiveResult> liveScan(String action, {String? sessionId}) async {
+    final result = await _request(
+      'POST',
+      '/api/v1/scan/live',
+      authenticated: true,
+      body: {'action': action, if (sessionId != null) 'session_id': sessionId},
+    );
+    final session = MealSessionSnapshot.fromJson(
+      result['session'] as Map<String, dynamic>,
+    );
+    if (sessionId != null && session.sessionId != sessionId) {
+      throw const FormatException('Unexpected scale session');
+    }
+    return (phase: result['phase'] as String, session: session);
+  }
+
   SmartNutriApiClient({
     required SecureTokenVault tokenVault,
     bool allowInsecureLoopbackTest = false,
+    bool allowInsecureLanDemo = false,
     HttpClient? httpClient,
   }) : _tokenVault = tokenVault,
-       _allowInsecureLoopbackTest = allowInsecureLoopbackTest,
+       _allowInsecureLoopbackTest = allowInsecureLoopbackTest && !kReleaseMode,
+       _allowInsecureLanDemo = allowInsecureLanDemo && !kReleaseMode,
        _http = httpClient ?? HttpClient() {
     _http.connectionTimeout = const Duration(seconds: 5);
     _http.idleTimeout = const Duration(seconds: 15);
@@ -100,9 +147,25 @@ class SmartNutriApiClient implements SmartNutriApi {
 
   final SecureTokenVault _tokenVault;
   final bool _allowInsecureLoopbackTest;
+  final bool _allowInsecureLanDemo;
   final HttpClient _http;
+  bool _lanDemoHttpEnabled = false;
   Uri? _baseUri;
   String? _accessToken;
+
+  bool get lanDemoAvailable => _allowInsecureLanDemo;
+  bool get lanDemoHttpEnabled => _lanDemoHttpEnabled;
+
+  void setLanDemoHttpEnabled(bool enabled) {
+    if (enabled && !_allowInsecureLanDemo) {
+      throw const ApiClientException(
+        0,
+        'lan_demo_unavailable',
+        'LAN demo HTTP is available only in a debug build created for the local demo.',
+      );
+    }
+    _lanDemoHttpEnabled = enabled;
+  }
 
   @override
   String? get endpoint => _baseUri?.toString();
@@ -126,12 +189,14 @@ class SmartNutriApiClient implements SmartNutriApi {
     final secure = parsed.scheme == 'https';
     final loopbackHost = _isLoopbackHost(parsed.host);
     final emulatorAlias = parsed.host == '10.0.2.2';
+    final lanDemoHost = _isPrivateLanHost(parsed.host);
     if (!secure &&
-        !(_allowInsecureLoopbackTest && (loopbackHost || emulatorAlias))) {
+        !((_allowInsecureLoopbackTest && (loopbackHost || emulatorAlias)) ||
+            (_allowInsecureLanDemo && _lanDemoHttpEnabled && lanDemoHost))) {
       throw const ApiClientException(
         0,
         'https_required',
-        'Use HTTPS. HTTP is allowed only for an explicitly enabled local debug test.',
+        'Use HTTPS, or enable the private LAN demo in its debug build and enter a private IPv4 or .local address.',
       );
     }
     if (parsed.scheme != 'https' && parsed.scheme != 'http') {
@@ -156,6 +221,27 @@ class SmartNutriApiClient implements SmartNutriApi {
       });
     }
     return false;
+  }
+
+  static bool _isPrivateLanHost(String host) {
+    final normalized = host.toLowerCase();
+    if (normalized.endsWith('.local') &&
+        RegExp(
+          r'^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*\.local$',
+        ).hasMatch(normalized)) {
+      return true;
+    }
+    final parts = normalized.split('.');
+    if (parts.length != 4) return false;
+    final values = <int>[];
+    for (final part in parts) {
+      final value = int.tryParse(part);
+      if (value == null || value < 0 || value > 255) return false;
+      values.add(value);
+    }
+    return values[0] == 10 ||
+        (values[0] == 172 && values[1] >= 16 && values[1] <= 31) ||
+        (values[0] == 192 && values[1] == 168);
   }
 
   Uri _uri(String path, [Map<String, String>? query]) {
@@ -186,14 +272,17 @@ class SmartNutriApiClient implements SmartNutriApi {
   }
 
   @override
-  Future<RegistrationResult> register(String email, String password) async =>
-      RegistrationResult.fromJson(
-        await _request(
-          'POST',
-          '/api/v1/auth/register',
-          body: {'email': email, 'password': password},
-        ),
-      );
+  Future<RegistrationResult> register(
+    String email,
+    String password, {
+    String? displayName,
+  }) async {
+    final body = <String, Object?>{'email': email, 'password': password};
+    if (displayName != null) body['display_name'] = displayName.trim();
+    return RegistrationResult.fromJson(
+      await _request('POST', '/api/v1/auth/register', body: body),
+    );
+  }
 
   @override
   Future<ApiUser> login(String email, String password) async {
@@ -348,6 +437,16 @@ class SmartNutriApiClient implements SmartNutriApi {
     '/api/v1/devices',
     authenticated: true,
   ).then((items) => items.map(DeviceState.fromJson).toList(growable: false));
+
+  @override
+  Future<void> registerDevice(String deviceId) async {
+    await _request(
+      'POST',
+      '/api/v1/devices',
+      body: {'device_id': deviceId},
+      authenticated: true,
+    );
+  }
 
   @override
   Future<List<FoodCatalogItem>> catalog({

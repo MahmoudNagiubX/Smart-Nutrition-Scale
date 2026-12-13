@@ -2,112 +2,234 @@ import 'package:flutter/material.dart';
 
 import 'api_client.dart';
 import 'connected_screens.dart';
+import 'design_tokens.dart';
+import 'food_illustrations.dart';
 import 'secure_token_vault.dart';
-
-const _crimson = Color(0xFFC71932);
-const _crimsonPressed = Color(0xFFA80E26);
-const _warmBackground = Color(0xFFFFF9F6);
-const _surface = Color(0xFFFFFFFF);
-const _ink = Color(0xFF20212B);
-const _muted = Color(0xFF63636F);
-const _line = Color(0xFFE8E1DE);
-const _softCrimson = Color(0xFFF9E9EC);
+import 'sn_artwork.dart';
+import 'sn_bottom_nav.dart';
+import 'sn_components.dart';
+import 'sn_plate_mark.dart';
 
 ThemeData _buildTheme() {
   final scheme =
       ColorScheme.fromSeed(
-        seedColor: _crimson,
+        seedColor: SnColors.primary,
         brightness: Brightness.light,
       ).copyWith(
-        primary: _crimson,
-        onPrimary: Colors.white,
-        secondary: _crimsonPressed,
-        surface: _surface,
-        onSurface: _ink,
-        error: const Color(0xFFB42318),
+        primary: SnColors.primary,
+        onPrimary: SnColors.canvas,
+        secondary: SnColors.pressed,
+        secondaryContainer: SnColors.subtle,
+        onSecondaryContainer: SnColors.ink,
+        surface: SnColors.canvas,
+        onSurface: SnColors.ink,
+        error: SnColors.error,
       );
 
   return ThemeData(
     useMaterial3: true,
     colorScheme: scheme,
-    scaffoldBackgroundColor: _warmBackground,
-    fontFamily: 'Roboto',
+    scaffoldBackgroundColor: SnColors.warm,
+    // Use Android's rounder system sans-serif where supported, with Roboto fallback.
+    // No external font is downloaded or bundled.
+    fontFamily: SnText.fontFamily,
+    fontFamilyFallback: SnText.fontFallback,
     textTheme: const TextTheme(
       displaySmall: TextStyle(
-        color: _ink,
-        fontSize: 32,
-        fontWeight: FontWeight.w700,
-        height: 1.08,
-        letterSpacing: -0.8,
+        color: SnColors.ink,
+        fontSize: 44,
+        fontWeight: FontWeight.w800,
+        height: 1.12,
+        letterSpacing: -1.3,
       ),
       headlineSmall: TextStyle(
-        color: _ink,
-        fontSize: 24,
-        fontWeight: FontWeight.w700,
-        height: 1.15,
-        letterSpacing: -0.35,
+        color: SnColors.ink,
+        fontSize: 32,
+        fontWeight: FontWeight.w800,
+        height: 1.18,
+        letterSpacing: -0.85,
       ),
       titleLarge: TextStyle(
-        color: _ink,
-        fontSize: 18,
+        color: SnColors.ink,
+        fontSize: 22,
+        fontWeight: FontWeight.w700,
+        height: 1.28,
+        letterSpacing: -0.3,
+      ),
+      titleMedium: TextStyle(
+        color: SnColors.ink,
+        fontSize: 17.5,
+        fontWeight: FontWeight.w700,
+        height: 1.38,
+      ),
+      titleSmall: TextStyle(
+        color: SnColors.ink,
+        fontSize: 15.5,
+        fontWeight: FontWeight.w700,
+        height: 1.35,
+      ),
+      bodyLarge: TextStyle(
+        color: SnColors.ink,
+        fontSize: 17,
+        fontWeight: FontWeight.w400,
+        height: 1.48,
+      ),
+      bodyMedium: TextStyle(
+        color: SnColors.secondary,
+        fontSize: 16,
+        fontWeight: FontWeight.w400,
+        height: 1.45,
+      ),
+      bodySmall: TextStyle(
+        color: SnColors.muted,
+        fontSize: 13,
+        fontWeight: FontWeight.w500,
+        height: 1.42,
+      ),
+      labelLarge: TextStyle(
+        fontSize: 15.5,
         fontWeight: FontWeight.w700,
         height: 1.25,
       ),
-      titleMedium: TextStyle(
-        color: _ink,
-        fontSize: 15,
-        fontWeight: FontWeight.w600,
-        height: 1.3,
+    ),
+    appBarTheme: const AppBarTheme(
+      backgroundColor: SnColors.canvas,
+      foregroundColor: SnColors.ink,
+      elevation: 0,
+      scrolledUnderElevation: 0,
+      centerTitle: false,
+      titleTextStyle: TextStyle(
+        color: SnColors.ink,
+        fontSize: 20,
+        fontWeight: FontWeight.w800,
+        letterSpacing: -0.4,
       ),
-      bodyLarge: TextStyle(color: _ink, fontSize: 16, height: 1.45),
-      bodyMedium: TextStyle(color: _muted, fontSize: 14, height: 1.45),
-      labelLarge: TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
     ),
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
-        backgroundColor: _crimson,
-        foregroundColor: Colors.white,
-        disabledBackgroundColor: const Color(0xFFE5DADD),
-        disabledForegroundColor: _muted,
-        minimumSize: const Size.fromHeight(52),
+        backgroundColor: SnColors.primary,
+        foregroundColor: SnColors.canvas,
+        disabledBackgroundColor: const Color(0xFFF1E1E3),
+        disabledForegroundColor: SnColors.muted,
+        minimumSize: const Size.fromHeight(56),
+        padding: const EdgeInsets.symmetric(
+          horizontal: SnSpace.page,
+          vertical: 14,
+        ),
         textStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
       ),
     ),
     outlinedButtonTheme: OutlinedButtonThemeData(
       style: OutlinedButton.styleFrom(
-        foregroundColor: _ink,
-        side: const BorderSide(color: _line),
-        minimumSize: const Size.fromHeight(50),
-        textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        foregroundColor: SnColors.ink,
+        backgroundColor: SnColors.canvas,
+        side: const BorderSide(color: SnColors.border, width: 1.3),
+        minimumSize: const Size.fromHeight(52),
+        padding: const EdgeInsets.symmetric(
+          horizontal: SnSpace.lg,
+          vertical: 14,
+        ),
+        textStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+      ),
+    ),
+    textButtonTheme: TextButtonThemeData(
+      style: TextButton.styleFrom(
+        foregroundColor: SnColors.primary,
+        minimumSize: const Size(48, 48),
+        padding: const EdgeInsets.symmetric(
+          horizontal: SnSpace.md,
+          vertical: 10,
+        ),
+        textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
       ),
     ),
     inputDecorationTheme: InputDecorationTheme(
       filled: true,
-      fillColor: const Color(0xFFFFFDFC),
+      fillColor: SnColors.subtle,
+      contentPadding: const EdgeInsets.symmetric(
+        horizontal: SnSpace.lg,
+        vertical: SnSpace.lg,
+      ),
       border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(14),
-        borderSide: const BorderSide(color: _line),
+        borderRadius: BorderRadius.circular(SnRadius.field),
+        borderSide: const BorderSide(color: SnColors.border),
       ),
       enabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(14),
-        borderSide: const BorderSide(color: _line),
+        borderRadius: BorderRadius.circular(SnRadius.field),
+        borderSide: const BorderSide(color: SnColors.border),
       ),
       focusedBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(14),
-        borderSide: const BorderSide(color: _crimson, width: 1.5),
+        borderRadius: BorderRadius.circular(SnRadius.field),
+        borderSide: const BorderSide(color: SnColors.primary, width: 1.5),
       ),
-      labelStyle: const TextStyle(color: _muted),
+      errorBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(SnRadius.field),
+        borderSide: const BorderSide(color: SnColors.error, width: 1.3),
+      ),
+      focusedErrorBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(SnRadius.field),
+        borderSide: const BorderSide(color: SnColors.error, width: 1.5),
+      ),
+      labelStyle: const TextStyle(color: SnColors.secondary),
+    ),
+    dialogTheme: DialogThemeData(
+      backgroundColor: SnColors.canvas,
+      surfaceTintColor: Colors.transparent,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(SnRadius.hero),
+      ),
+    ),
+    bottomSheetTheme: const BottomSheetThemeData(
+      backgroundColor: SnColors.canvas,
+      surfaceTintColor: Colors.transparent,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(
+          top: Radius.circular(SnRadius.sheet),
+        ),
+      ),
+    ),
+    snackBarTheme: SnackBarThemeData(
+      backgroundColor: SnColors.ink,
+      contentTextStyle: const TextStyle(
+        color: SnColors.canvas,
+        fontSize: 14,
+        fontWeight: FontWeight.w600,
+      ),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(SnRadius.field),
+      ),
+      behavior: SnackBarBehavior.floating,
+    ),
+    chipTheme: ChipThemeData(
+      backgroundColor: SnColors.subtle,
+      selectedColor: SnColors.soft,
+      labelStyle: const TextStyle(
+        color: SnColors.ink,
+        fontSize: 13,
+        fontWeight: FontWeight.w600,
+      ),
+      secondaryLabelStyle: const TextStyle(
+        color: SnColors.pressed,
+        fontSize: 13,
+        fontWeight: FontWeight.w700,
+      ),
+      side: const BorderSide(color: SnColors.border),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(SnRadius.pill),
+      ),
     ),
     navigationBarTheme: NavigationBarThemeData(
-      height: 72,
-      backgroundColor: _surface,
-      indicatorColor: _softCrimson,
+      height: 66,
+      backgroundColor: Colors.transparent,
+      elevation: 0,
+      indicatorColor: SnColors.soft,
+      indicatorShape: const StadiumBorder(),
       labelTextStyle: WidgetStateProperty.resolveWith((states) {
         final selected = states.contains(WidgetState.selected);
         return TextStyle(
-          color: selected ? _crimsonPressed : _muted,
+          color: selected ? SnColors.pressed : SnColors.muted,
           fontSize: 11,
           fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
         );
@@ -115,7 +237,7 @@ ThemeData _buildTheme() {
       iconTheme: WidgetStateProperty.resolveWith((states) {
         final selected = states.contains(WidgetState.selected);
         return IconThemeData(
-          color: selected ? _crimsonPressed : _muted,
+          color: selected ? SnColors.pressed : SnColors.muted,
           size: 22,
         );
       }),
@@ -138,7 +260,12 @@ class FixtureMeal {
 }
 
 class SmartNutriApp extends StatelessWidget {
-  SmartNutriApp({super.key, SmartNutriApi? api, String? defaultApiEndpoint})
+  SmartNutriApp({
+    super.key,
+    SmartNutriApi? api,
+    String? defaultApiEndpoint,
+    bool enableDeveloperFixturePreview = false,
+  })
     : api =
           api ??
           SmartNutriApiClient(
@@ -147,24 +274,32 @@ class SmartNutriApp extends StatelessWidget {
               'SMARTNUTRI_ALLOW_LOOPBACK_TEST',
               defaultValue: false,
             ),
+            allowInsecureLanDemo: const bool.fromEnvironment(
+              'SMARTNUTRI_ALLOW_LAN_DEMO',
+              defaultValue: false,
+            ),
           ),
       defaultApiEndpoint =
           defaultApiEndpoint ??
-          const String.fromEnvironment('SMARTNUTRI_API_URL', defaultValue: '');
+          const String.fromEnvironment('SMARTNUTRI_API_URL', defaultValue: ''),
+      _enableDeveloperFixturePreview = enableDeveloperFixturePreview;
 
   final SmartNutriApi api;
   final String defaultApiEndpoint;
+  final bool _enableDeveloperFixturePreview;
 
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'SmartNutri',
+      title: 'Smart Nutrition',
       debugShowCheckedModeBanner: false,
       theme: _buildTheme(),
       home: SmartNutriLanding(
         api: api,
         defaultEndpoint: defaultApiEndpoint,
-        buildFixturePreview: (onExit) => SmartNutriShell(onExitPreview: onExit),
+        buildFixturePreview: _enableDeveloperFixturePreview
+            ? (onExit) => SmartNutriShell(onExitPreview: onExit)
+            : null,
       ),
     );
   }
@@ -273,7 +408,6 @@ class _SmartNutriShellState extends State<SmartNutriShell> {
       DiaryScreen(fixtureMode: _fixtureMode, meals: _fixtureMeals),
       ProfileScreen(
         fixtureMode: _fixtureMode,
-        onStartFixture: _startFixtureFlow,
         onResetFixtureData: _resetFixtureData,
         onExitPreview: widget.onExitPreview,
       ),
@@ -286,12 +420,15 @@ class _SmartNutriShellState extends State<SmartNutriShell> {
           children: [
             _AppHeader(fixtureMode: _fixtureMode),
             Expanded(
-              child: IndexedStack(index: _selectedTab, children: screens),
+              child: SnTabTransition(
+                index: _selectedTab,
+                child: IndexedStack(index: _selectedTab, children: screens),
+              ),
             ),
           ],
         ),
       ),
-      bottomNavigationBar: NavigationBar(
+      bottomNavigationBar: SnInsetNavigationBar(
         selectedIndex: _selectedTab,
         onDestinationSelected: (index) => setState(() => _selectedTab = index),
         destinations: const [
@@ -333,63 +470,35 @@ class _AppHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.fromLTRB(20, 14, 20, 14),
+      padding: const EdgeInsets.fromLTRB(
+        SnSpace.page,
+        SnSpace.md,
+        SnSpace.page,
+        SnSpace.md,
+      ),
       decoration: const BoxDecoration(
-        color: _warmBackground,
-        border: Border(bottom: BorderSide(color: _line)),
+        color: SnColors.canvas,
+        border: Border(bottom: BorderSide(color: SnColors.border)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
-              const _PlateMark(size: 32),
-              const SizedBox(width: 10),
+              const SnPlateMark(size: 28),
+              const SizedBox(width: SnSpace.md),
               Expanded(
                 child: Text(
-                  'SmartNutri',
-                  style: Theme.of(context).textTheme.titleLarge
-                      ?.copyWith(fontSize: 19, letterSpacing: -0.35),
+                  'Smart Nutrition',
+                  style: Theme.of(context).textTheme.titleLarge,
                 ),
               ),
-              const _StatusPill(
-                label: 'LOCAL PREVIEW',
-                color: _muted,
-                background: Color(0xFFF0ECEA),
-              ),
+              const SnStatusBadge(label: 'LOCAL PREVIEW'),
             ],
           ),
           if (fixtureMode) ...[
-            const SizedBox(height: 12),
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
-              decoration: BoxDecoration(
-                color: _softCrimson,
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: const Row(
-                children: [
-                  Icon(
-                    Icons.science_outlined,
-                    size: 16,
-                    color: _crimsonPressed,
-                  ),
-                  SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      'DEMO MODE · manual fixture values only',
-                      style: TextStyle(
-                        color: _crimsonPressed,
-                        fontSize: 11,
-                        fontWeight: FontWeight.w800,
-                        letterSpacing: 0.35,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
+            const SizedBox(height: SnSpace.sm),
+            const SnDemoBadge(label: 'DEMO MODE · manual fixture values only'),
           ],
         ],
       ),
@@ -413,86 +522,88 @@ class TodayScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(20, 24, 20, 28),
-      children: [
-        const _PageHeading(
-          eyebrow: 'YOUR DAY',
-          title: 'A clearer view\nof every meal.',
-          description: 'Food events and nutrition will appear here after the local service is connected.',
-        ),
-        const SizedBox(height: 22),
-        _Surface(
-          child: Row(
+    return SnEditorialBackdrop(
+      variant: SnBackdropVariant.today,
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 540),
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(
+              SnSpace.page,
+              SnSpace.xl,
+              SnSpace.page,
+              SnSpace.xxl,
+            ),
             children: [
-              const _PlateMark(size: 98),
-              const SizedBox(width: 18),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    _StatusPill(
-                      label: fixtureMode
-                          ? 'FIXTURE PREVIEW'
-                          : 'LIVE DATA UNAVAILABLE',
-                      color: fixtureMode ? _crimsonPressed : _muted,
-                      background: fixtureMode
-                          ? _softCrimson
-                          : const Color(0xFFF0ECEA),
-                    ),
-                    const SizedBox(height: 10),
-                    Text(
-                      fixtureMode && meals.isNotEmpty
-                          ? '${meals.length} fixture ${meals.length == 1 ? 'meal' : 'meals'}'
-                          : 'No meal recorded',
-                      style: Theme.of(context).textTheme.titleLarge,
-                    ),
-                    const SizedBox(height: 5),
-                    Text(
-                      fixtureMode
-                          ? 'Preview entries stay separate from any real diary.'
-                          : 'No camera, scale, or account data is shown in this preview.',
-                      style: Theme.of(context).textTheme.bodyMedium,
-                    ),
-                  ],
+              const _PageHeading(
+                eyebrow: 'TODAY',
+                title: 'Today',
+                description: 'Saved meals appear here.',
+                compact: true,
+              ),
+              const SizedBox(height: SnSpace.xl),
+              SnResultReveal(
+                child: SnCard(
+                  color: SnColors.warm,
+                  radius: SnRadius.hero,
+                  padding: const EdgeInsets.all(SnSpace.lg),
+                  child: Row(
+                    children: [
+                      const SnPlateRing(
+                        progress: 0,
+                        hasTarget: false,
+                        size: 84,
+                      ),
+                      const SizedBox(width: SnSpace.lg),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              fixtureMode && meals.isNotEmpty
+                                  ? '${meals.length} fixture ${meals.length == 1 ? 'meal' : 'meals'}'
+                                  : 'No meals yet',
+                              style: Theme.of(context).textTheme.titleMedium,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
+              const SizedBox(height: SnSpace.md),
+              if (fixtureMode && meals.isNotEmpty) ...[
+                _SectionHeading(
+                  title: 'Fixture entries',
+                  actionLabel: 'Open diary',
+                  onAction: onOpenDiary,
+                ),
+                const SizedBox(height: SnSpace.sm),
+                ...meals.map(
+                  (meal) => _FixtureMealCard(meal: meal, compact: true),
+                ),
+                const SizedBox(height: SnSpace.sm),
+                OutlinedButton.icon(
+                  key: const ValueKey('another-fixture-from-today'),
+                  onPressed: onStartFixture,
+                  icon: const Icon(Icons.add_rounded),
+                  label: const Text('Add another fixture meal'),
+                ),
+              ] else ...[
+                SnPressScale(
+                  child: FilledButton.icon(
+                    key: const ValueKey('fixture-preview-from-today'),
+                    onPressed: onStartFixture,
+                    icon: const Icon(Icons.play_circle_outline_rounded),
+                    label: const Text('Preview scan'),
+                  ),
+                ),
+              ],
             ],
           ),
         ),
-        const SizedBox(height: 16),
-        if (fixtureMode && meals.isNotEmpty) ...[
-          _SectionHeading(
-            title: 'Fixture entries',
-            actionLabel: 'Open diary',
-            onAction: onOpenDiary,
-          ),
-          const SizedBox(height: 10),
-          ...meals.map((meal) => _FixtureMealCard(meal: meal, compact: true)),
-          const SizedBox(height: 6),
-          OutlinedButton.icon(
-            key: const ValueKey('another-fixture-from-today'),
-            onPressed: onStartFixture,
-            icon: const Icon(Icons.add_rounded),
-            label: const Text('Add another fixture meal'),
-          ),
-        ] else ...[
-          _SectionHeading(title: 'Start with a real connection'),
-          const SizedBox(height: 10),
-          _InformationPanel(
-            icon: Icons.link_off_rounded,
-            title: 'The local service is not connected',
-            body: 'Live scanning is unavailable. You can explore the session flow using manual fixture values.',
-          ),
-          const SizedBox(height: 14),
-          FilledButton.icon(
-            key: const ValueKey('fixture-preview-from-today'),
-            onPressed: onStartFixture,
-            icon: const Icon(Icons.play_circle_outline_rounded),
-            label: const Text('Preview the fixture flow'),
-          ),
-        ],
-      ],
+      ),
     );
   }
 }
@@ -552,24 +663,41 @@ class _ScanScreenState extends State<ScanScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(20, 24, 20, 28),
-      children: [
-        _PageHeading(
-          eyebrow: widget.fixtureMode ? 'FIXTURE SESSION' : 'LIVE SESSION',
-          title: widget.fixtureMode
-              ? 'Walk through\na meal session.'
-              : 'Scan a meal.',
-          description: widget.fixtureMode
-              ? 'This walkthrough is in memory and uses no device readings.'
-              : 'A camera, scale, and local backend session are required for live use.',
+    final reduceMotion = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    return SnEditorialBackdrop(
+      variant: SnBackdropVariant.scan,
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 540),
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(
+              SnSpace.page,
+              SnSpace.xl,
+              SnSpace.page,
+              SnSpace.xxl,
+            ),
+            children: [
+              _PageHeading(
+                eyebrow: widget.fixtureMode ? 'FIXTURE SESSION' : 'SMART SCAN',
+                title: widget.fixtureMode ? 'Fixture session.' : 'Scan a meal.',
+                description: null,
+              ),
+              const SizedBox(height: SnSpace.xl),
+              AnimatedSwitcher(
+                duration: reduceMotion ? Duration.zero : SnDuration.screen,
+                switchInCurve: SnCurve.ease,
+                switchOutCurve: SnCurve.ease,
+                child: KeyedSubtree(
+                  key: ValueKey('${widget.fixtureMode}-${widget.step}'),
+                  child: !widget.fixtureMode
+                      ? _liveUnavailable(context)
+                      : _fixtureFlow(context),
+                ),
+              ),
+            ],
+          ),
         ),
-        const SizedBox(height: 22),
-        if (!widget.fixtureMode)
-          _liveUnavailable(context)
-        else
-          _fixtureFlow(context),
-      ],
+      ),
     );
   }
 
@@ -577,17 +705,43 @@ class _ScanScreenState extends State<ScanScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const _InformationPanel(
+        const SnStateBlock(
           icon: Icons.sensors_off_rounded,
-          title: 'Live session unavailable',
-          body: 'This app build has no API connection. It has not read from a camera or scale.',
+          title: 'Scan unavailable',
+          body: 'Connect service, camera and scale.',
         ),
-        const SizedBox(height: 14),
-        FilledButton.icon(
-          key: const ValueKey('fixture-preview'),
-          onPressed: widget.onStartFixture,
-          icon: const Icon(Icons.science_outlined),
-          label: const Text('Use the fixture walkthrough'),
+        const SizedBox(height: SnSpace.lg),
+        SnPressScale(
+          child: FilledButton.icon(
+            key: const ValueKey('fixture-preview'),
+            onPressed: widget.onStartFixture,
+            icon: const Icon(Icons.science_outlined),
+            label: const Text('Preview scan'),
+          ),
+        ),
+        const SizedBox(height: SnSpace.lg),
+        SnResultReveal(
+          child: SnCard(
+            color: SnColors.warm,
+            radius: SnRadius.hero,
+            padding: const EdgeInsets.fromLTRB(
+              SnSpace.lg,
+              SnSpace.lg,
+              SnSpace.lg,
+              SnSpace.md,
+            ),
+            child: Column(
+              children: [
+                const SnScanRigArt(height: 128),
+                const SizedBox(height: SnSpace.sm),
+                Text(
+                  'Tare an empty plate, then add food.',
+                  textAlign: TextAlign.center,
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+              ],
+            ),
+          ),
         ),
       ],
     );
@@ -597,8 +751,8 @@ class _ScanScreenState extends State<ScanScreen> {
     if (widget.step == 0) {
       return _FlowPanel(
         step: 1,
-        title: 'Begin a fixture session',
-        body: 'The next steps are manual inputs for UI review. No camera inference, hardware tare, or scale reading occurs.',
+        title: 'Start a fixture session',
+        body: 'Manual values only; no device is contacted.',
         buttonLabel: 'Start fixture session',
         buttonKey: const ValueKey('begin-fixture-flow'),
         onPressed: widget.onStartFlow,
@@ -607,8 +761,8 @@ class _ScanScreenState extends State<ScanScreen> {
     if (widget.step == 1) {
       return _FlowPanel(
         step: 2,
-        title: 'Acknowledge a virtual tare',
-        body: 'This only advances the fixture walkthrough. It sends no tare command to a device.',
+        title: 'Confirm a virtual tare',
+        body: 'No hardware tare is sent.',
         buttonLabel: 'Acknowledge fixture tare',
         buttonKey: const ValueKey('fixture-tare'),
         onPressed: widget.onAcknowledgeTare,
@@ -624,8 +778,9 @@ class _ScanScreenState extends State<ScanScreen> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         const _StepMarker(number: 3, label: 'Manual fixture input'),
-        const SizedBox(height: 12),
-        _Surface(
+        const SizedBox(height: SnSpace.md),
+        SnCard(
+          padding: const EdgeInsets.all(SnSpace.page),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -633,12 +788,12 @@ class _ScanScreenState extends State<ScanScreen> {
                 'Add a food event',
                 style: Theme.of(context).textTheme.titleLarge,
               ),
-              const SizedBox(height: 6),
+              const SizedBox(height: SnSpace.xs),
               Text(
-                'Choose a demo label and type a sample mass. This is not a model prediction or sensor value.',
+                'Manual fixture values; no model prediction.',
                 style: Theme.of(context).textTheme.bodyMedium,
               ),
-              const SizedBox(height: 18),
+              const SizedBox(height: SnSpace.lg),
               DropdownButtonFormField<String>(
                 key: const ValueKey('fixture-food'),
                 initialValue: widget.selectedFood,
@@ -661,7 +816,7 @@ class _ScanScreenState extends State<ScanScreen> {
                   if (value != null) widget.onSelectFood(value);
                 },
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: SnSpace.md),
               TextField(
                 key: const ValueKey('fixture-grams'),
                 controller: widget.gramsController,
@@ -674,13 +829,13 @@ class _ScanScreenState extends State<ScanScreen> {
                 ),
               ),
               if (_entryError != null) ...[
-                const SizedBox(height: 8),
+                const SizedBox(height: SnSpace.sm),
                 Text(
                   _entryError!,
                   style: TextStyle(color: Theme.of(context).colorScheme.error),
                 ),
               ],
-              const SizedBox(height: 14),
+              const SizedBox(height: SnSpace.lg),
               OutlinedButton.icon(
                 key: const ValueKey('add-fixture-event'),
                 onPressed: _addEvent,
@@ -688,16 +843,19 @@ class _ScanScreenState extends State<ScanScreen> {
                 label: const Text('Add fixture event'),
               ),
               if (widget.additions.isNotEmpty) ...[
-                const SizedBox(height: 14),
-                const Divider(color: _line),
+                const SizedBox(height: SnSpace.lg),
+                const Divider(color: SnColors.border),
+                const SizedBox(height: SnSpace.sm),
                 ...widget.additions.map(
                   (entry) => _AdditionRow(addition: entry),
                 ),
-                const SizedBox(height: 8),
-                FilledButton(
-                  key: const ValueKey('review-fixture-meal'),
-                  onPressed: widget.onReview,
-                  child: const Text('Review fixture meal'),
+                const SizedBox(height: SnSpace.md),
+                SnPressScale(
+                  child: FilledButton(
+                    key: const ValueKey('review-fixture-meal'),
+                    onPressed: widget.onReview,
+                    child: const Text('Review fixture meal'),
+                  ),
                 ),
               ],
             ],
@@ -712,8 +870,9 @@ class _ScanScreenState extends State<ScanScreen> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         const _StepMarker(number: 4, label: 'Review before saving'),
-        const SizedBox(height: 12),
-        _Surface(
+        const SizedBox(height: SnSpace.md),
+        SnCard(
+          padding: const EdgeInsets.all(SnSpace.page),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -721,19 +880,39 @@ class _ScanScreenState extends State<ScanScreen> {
                 'Fixture meal',
                 style: Theme.of(context).textTheme.titleLarge,
               ),
-              const SizedBox(height: 12),
-              ...widget.additions.map((entry) => _AdditionRow(addition: entry)),
-              const SizedBox(height: 12),
-              const _NoticeLine(
-                icon: Icons.info_outline_rounded,
-                text: 'Nutrition is not calculated in fixture mode.',
+              const SizedBox(height: SnSpace.md),
+              Center(
+                child: SnFoodPlate(
+                  size: 164,
+                  ingredients: {
+                    for (final entry in widget.additions)
+                      switch (entry.food.toLowerCase()) {
+                        'apple' => 'apple_raw',
+                        'bread' => 'bread_white',
+                        'rice' => 'rice_cooked',
+                        _ => entry.food.toLowerCase(),
+                      }: entry.grams
+                          .toDouble(),
+                  },
+                ),
               ),
-              const SizedBox(height: 16),
-              FilledButton.icon(
-                key: const ValueKey('save-fixture-meal'),
-                onPressed: widget.onSave,
-                icon: const Icon(Icons.bookmark_add_outlined),
-                label: const Text('Save to fixture diary'),
+              const SizedBox(height: SnSpace.md),
+              ...widget.additions.map((entry) => _AdditionRow(addition: entry)),
+              const SizedBox(height: SnSpace.md),
+              const SnStateBlock(
+                icon: Icons.info_outline_rounded,
+                tone: SnTone.info,
+                title: 'Demo nutrition',
+                body: 'Nutrition is not calculated in this demo.',
+              ),
+              const SizedBox(height: SnSpace.lg),
+              SnPressScale(
+                child: FilledButton.icon(
+                  key: const ValueKey('save-fixture-meal'),
+                  onPressed: widget.onSave,
+                  icon: const Icon(Icons.bookmark_add_outlined),
+                  label: const Text('Save to fixture diary'),
+                ),
               ),
             ],
           ),
@@ -743,33 +922,44 @@ class _ScanScreenState extends State<ScanScreen> {
   }
 
   Widget _savedPanel(BuildContext context) {
-    return _Surface(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          const _StatusPill(
-            label: 'SAVED IN MEMORY',
-            color: _crimsonPressed,
-            background: _softCrimson,
-          ),
-          const SizedBox(height: 12),
-          Text(
-            'Fixture meal saved',
-            style: Theme.of(context).textTheme.titleLarge,
-          ),
-          const SizedBox(height: 6),
-          Text(
-            'It is visible in the fixture diary for this app run only. No nutrition or hardware data was generated.',
-            style: Theme.of(context).textTheme.bodyMedium,
-          ),
-          const SizedBox(height: 16),
-          FilledButton.icon(
-            key: const ValueKey('start-another-fixture'),
-            onPressed: widget.onStartAnother,
-            icon: const Icon(Icons.add_rounded),
-            label: const Text('Start another fixture session'),
-          ),
-        ],
+    return SnResultReveal(
+      child: SnCard(
+        padding: const EdgeInsets.all(SnSpace.page),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const Row(
+              children: [
+                Icon(
+                  Icons.check_circle_outline_rounded,
+                  color: SnColors.success,
+                  size: 28,
+                ),
+                SizedBox(width: SnSpace.sm),
+                SnStatusBadge(label: 'SAVED IN MEMORY', tone: SnTone.success),
+              ],
+            ),
+            const SizedBox(height: SnSpace.md),
+            Text(
+              'Fixture meal saved',
+              style: Theme.of(context).textTheme.titleLarge,
+            ),
+            const SizedBox(height: SnSpace.xs),
+            Text(
+              'Stored in memory for this run only.',
+              style: Theme.of(context).textTheme.bodyMedium,
+            ),
+            const SizedBox(height: SnSpace.lg),
+            SnPressScale(
+              child: FilledButton.icon(
+                key: const ValueKey('start-another-fixture'),
+                onPressed: widget.onStartAnother,
+                icon: const Icon(Icons.add_rounded),
+                label: const Text('Start another fixture session'),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -787,30 +977,49 @@ class DiaryScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(20, 24, 20, 28),
-      children: [
-        const _PageHeading(
-          eyebrow: 'MEAL HISTORY',
-          title: 'Your diary.',
-          description: 'Saved meals belong to your account and local service.',
-        ),
-        const SizedBox(height: 22),
-        if (!fixtureMode || meals.isEmpty)
-          const _InformationPanel(
-            icon: Icons.menu_book_outlined,
-            title: 'No saved meals',
-            body: 'This preview has no connected account or live diary. Fixture entries appear here only while demo mode is on.',
-          )
-        else ...[
-          const _NoticeLine(
-            icon: Icons.science_outlined,
-            text: 'Every item below is fixture data stored in memory only.',
+    return SnEditorialBackdrop(
+      variant: SnBackdropVariant.diary,
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 540),
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(
+              SnSpace.page,
+              SnSpace.xl,
+              SnSpace.page,
+              SnSpace.xxl,
+            ),
+            children: [
+              const _PageHeading(
+                eyebrow: 'DIARY',
+                title: 'Diary',
+                description: 'Saved meals only.',
+                compact: true,
+              ),
+              const SizedBox(height: SnSpace.xl),
+              if (!fixtureMode || meals.isEmpty)
+                SnCard(
+                  color: SnColors.warm,
+                  radius: SnRadius.card,
+                  padding: const EdgeInsets.all(SnSpace.lg),
+                  child: Row(
+                    children: [
+                      const SnEmptyPlateArt(size: 60),
+                      const SizedBox(width: SnSpace.lg),
+                      Text(
+                        'No saved meals',
+                        style: Theme.of(context).textTheme.titleMedium,
+                      ),
+                    ],
+                  ),
+                )
+              else ...[
+                ...meals.reversed.map((meal) => _FixtureMealCard(meal: meal)),
+              ],
+            ],
           ),
-          const SizedBox(height: 14),
-          ...meals.reversed.map((meal) => _FixtureMealCard(meal: meal)),
-        ],
-      ],
+        ),
+      ),
     );
   }
 }
@@ -818,92 +1027,104 @@ class DiaryScreen extends StatelessWidget {
 class ProfileScreen extends StatelessWidget {
   const ProfileScreen({
     required this.fixtureMode,
-    required this.onStartFixture,
     required this.onResetFixtureData,
     this.onExitPreview,
     super.key,
   });
 
   final bool fixtureMode;
-  final VoidCallback onStartFixture;
   final VoidCallback onResetFixtureData;
   final VoidCallback? onExitPreview;
 
   @override
   Widget build(BuildContext context) {
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(20, 24, 20, 28),
-      children: [
-        const _PageHeading(
-          eyebrow: 'SETUP',
-          title: 'Your system.',
-          description: 'Connection status is supplied by the local backend in a live build.',
-        ),
-        const SizedBox(height: 22),
-        _Surface(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+    return SnEditorialBackdrop(
+      variant: SnBackdropVariant.profile,
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 540),
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(
+              SnSpace.page,
+              SnSpace.xl,
+              SnSpace.page,
+              SnSpace.xxl,
+            ),
             children: [
-              Text(
-                'Devices and service',
-                style: Theme.of(context).textTheme.titleLarge,
+              const _PageHeading(
+                eyebrow: 'PROFILE',
+                title: 'Profile',
+                description: 'Local service and device status.',
+                compact: true,
               ),
-              const SizedBox(height: 14),
-              const _ConnectionRow(
-                icon: Icons.hub_outlined,
-                title: 'Local service',
-                detail: 'Not connected by this app build',
+              const SizedBox(height: SnSpace.lg),
+              const SnResultReveal(
+                child: SnCard(
+                  color: SnColors.warm,
+                  radius: SnRadius.hero,
+                  padding: EdgeInsets.all(SnSpace.md),
+                  child: SnProfileSystemArt(height: 88),
+                ),
               ),
-              const Divider(height: 22, color: _line),
-              const _ConnectionRow(
-                icon: Icons.camera_alt_outlined,
-                title: 'Camera',
-                detail: 'No capture source configured',
+              const SizedBox(height: SnSpace.lg),
+              SnCard(
+                padding: const EdgeInsets.all(SnSpace.page),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Connections',
+                      style: Theme.of(context).textTheme.titleLarge,
+                    ),
+                    const SizedBox(height: SnSpace.lg),
+                    const _ConnectionRow(
+                      icon: Icons.hub_outlined,
+                      title: 'Local service',
+                      detail: 'Not connected',
+                    ),
+                    const Divider(height: 24, color: SnColors.border),
+                    const _ConnectionRow(
+                      icon: Icons.camera_alt_outlined,
+                      title: 'Camera',
+                      detail: 'Not configured',
+                    ),
+                    const Divider(height: 24, color: SnColors.border),
+                    const _ConnectionRow(
+                      icon: Icons.scale_outlined,
+                      title: 'Scale',
+                      detail: 'Not configured',
+                    ),
+                  ],
+                ),
               ),
-              const Divider(height: 22, color: _line),
-              const _ConnectionRow(
-                icon: Icons.scale_outlined,
-                title: 'Scale',
-                detail: 'No scale source configured',
-              ),
+              if (fixtureMode)
+                Padding(
+                  padding: const EdgeInsets.only(top: SnSpace.md),
+                  child: Text(
+                    'Demo values reset when the app closes.',
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                ),
+              if (fixtureMode)
+                OutlinedButton.icon(
+                  key: const ValueKey('reset-fixture-data'),
+                  onPressed: onResetFixtureData,
+                  icon: const Icon(Icons.restart_alt_rounded),
+                  label: const Text('Reset fixture preview'),
+                ),
+              if (onExitPreview != null) ...[
+                const SizedBox(height: SnSpace.sm),
+                OutlinedButton.icon(
+                  key: const ValueKey('return-to-service-setup'),
+                  onPressed: onExitPreview,
+                  icon: const Icon(Icons.arrow_back_rounded),
+                  label: const Text('Return to service setup'),
+                ),
+              ],
             ],
           ),
         ),
-        const SizedBox(height: 16),
-        _InformationPanel(
-          icon: Icons.shield_outlined,
-          title: fixtureMode
-              ? 'Fixture values stay in memory'
-              : 'Local app preview',
-          body: fixtureMode
-              ? 'Food labels and sample grams are manually entered. Closing the app clears them.'
-              : 'This build has no account, network client, camera capture, or scale connection.',
-        ),
-        const SizedBox(height: 14),
-        if (!fixtureMode)
-          OutlinedButton.icon(
-            key: const ValueKey('fixture-preview-from-profile'),
-            onPressed: onStartFixture,
-            icon: const Icon(Icons.science_outlined),
-            label: const Text('Open fixture walkthrough'),
-          )
-        else
-          OutlinedButton.icon(
-            key: const ValueKey('reset-fixture-data'),
-            onPressed: onResetFixtureData,
-            icon: const Icon(Icons.restart_alt_rounded),
-            label: const Text('Reset fixture preview'),
-          ),
-        if (onExitPreview != null) ...[
-          const SizedBox(height: 8),
-          OutlinedButton.icon(
-            key: const ValueKey('return-to-service-setup'),
-            onPressed: onExitPreview,
-            icon: const Icon(Icons.arrow_back_rounded),
-            label: const Text('Return to service setup'),
-          ),
-        ],
-      ],
+      ),
     );
   }
 }
@@ -912,105 +1133,31 @@ class _PageHeading extends StatelessWidget {
   const _PageHeading({
     required this.eyebrow,
     required this.title,
-    required this.description,
+    this.description,
+    this.compact = false,
   });
 
   final String eyebrow;
   final String title;
-  final String description;
+  final String? description;
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
+    if (compact) {
+      return Text(title, style: Theme.of(context).textTheme.headlineSmall);
+    }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          eyebrow,
-          style: const TextStyle(
-            color: _crimsonPressed,
-            fontSize: 11,
-            fontWeight: FontWeight.w800,
-            letterSpacing: 1.25,
-          ),
-        ),
-        const SizedBox(height: 9),
-        Text(title, style: Theme.of(context).textTheme.displaySmall),
-        const SizedBox(height: 9),
-        Text(description, style: Theme.of(context).textTheme.bodyMedium),
+        Text(eyebrow, style: SnText.eyebrow(context)),
+        const SizedBox(height: SnSpace.sm),
+        Text(title, style: Theme.of(context).textTheme.headlineSmall),
+        if (description != null && description!.isNotEmpty) ...[
+          const SizedBox(height: SnSpace.sm),
+          Text(description!, style: Theme.of(context).textTheme.bodyMedium),
+        ],
       ],
-    );
-  }
-}
-
-class _Surface extends StatelessWidget {
-  const _Surface({
-    required this.child,
-    this.padding = const EdgeInsets.all(18),
-  });
-
-  final Widget child;
-  final EdgeInsetsGeometry padding;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: padding,
-      decoration: BoxDecoration(
-        color: _surface,
-        borderRadius: BorderRadius.circular(22),
-        border: Border.all(color: _line),
-        boxShadow: const [
-          BoxShadow(
-            color: Color(0x0A381D20),
-            blurRadius: 18,
-            offset: Offset(0, 6),
-          ),
-        ],
-      ),
-      child: child,
-    );
-  }
-}
-
-class _InformationPanel extends StatelessWidget {
-  const _InformationPanel({
-    required this.icon,
-    required this.title,
-    required this.body,
-  });
-
-  final IconData icon;
-  final String title;
-  final String body;
-
-  @override
-  Widget build(BuildContext context) {
-    return _Surface(
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Container(
-            width: 40,
-            height: 40,
-            decoration: BoxDecoration(
-              color: _softCrimson,
-              borderRadius: BorderRadius.circular(13),
-            ),
-            child: Icon(icon, color: _crimsonPressed, size: 21),
-          ),
-          const SizedBox(width: 13),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(title, style: Theme.of(context).textTheme.titleMedium),
-                const SizedBox(height: 5),
-                Text(body, style: Theme.of(context).textTheme.bodyMedium),
-              ],
-            ),
-          ),
-        ],
-      ),
     );
   }
 }
@@ -1036,78 +1183,6 @@ class _SectionHeading extends StatelessWidget {
   }
 }
 
-class _StatusPill extends StatelessWidget {
-  const _StatusPill({
-    required this.label,
-    required this.color,
-    required this.background,
-  });
-
-  final String label;
-  final Color color;
-  final Color background;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
-      decoration: BoxDecoration(
-        color: background,
-        borderRadius: BorderRadius.circular(999),
-      ),
-      child: Text(
-        label,
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-        style: TextStyle(
-          fontSize: 9,
-          fontWeight: FontWeight.w800,
-          color: color,
-          letterSpacing: 0.45,
-        ),
-      ),
-    );
-  }
-}
-
-class _PlateMark extends StatelessWidget {
-  const _PlateMark({required this.size});
-
-  final double size;
-
-  @override
-  Widget build(BuildContext context) {
-    return SizedBox.square(
-      dimension: size,
-      child: CustomPaint(painter: _PlatePainter()),
-    );
-  }
-}
-
-class _PlatePainter extends CustomPainter {
-  @override
-  void paint(Canvas canvas, Size size) {
-    final center = Offset(size.width / 2, size.height / 2);
-    final radius = size.shortestSide / 2;
-    final base = Paint()..color = const Color(0xFFF9E9EC);
-    final outer = Paint()
-      ..color = _crimson
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = size.width * 0.055;
-    final inner = Paint()
-      ..color = const Color(0xFFD98D99)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = size.width * 0.035;
-    canvas.drawCircle(center, radius * 0.94, base);
-    canvas.drawCircle(center, radius * 0.79, outer);
-    canvas.drawCircle(center, radius * 0.59, inner);
-    canvas.drawCircle(center, radius * 0.38, Paint()..color = Colors.white);
-  }
-
-  @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
-}
-
 class _StepMarker extends StatelessWidget {
   const _StepMarker({required this.number, required this.label});
 
@@ -1120,14 +1195,14 @@ class _StepMarker extends StatelessWidget {
       children: [
         CircleAvatar(
           radius: 14,
-          backgroundColor: _softCrimson,
-          foregroundColor: _crimsonPressed,
+          backgroundColor: SnColors.soft,
+          foregroundColor: SnColors.pressed,
           child: Text(
             '$number',
             style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800),
           ),
         ),
-        const SizedBox(width: 9),
+        const SizedBox(width: SnSpace.sm),
         Text(label, style: Theme.of(context).textTheme.titleMedium),
       ],
     );
@@ -1157,19 +1232,22 @@ class _FlowPanel extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _StepMarker(number: step, label: 'Fixture walkthrough'),
-        const SizedBox(height: 12),
-        _Surface(
+        const SizedBox(height: SnSpace.md),
+        SnCard(
+          padding: const EdgeInsets.all(SnSpace.page),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(title, style: Theme.of(context).textTheme.titleLarge),
-              const SizedBox(height: 7),
+              const SizedBox(height: SnSpace.sm),
               Text(body, style: Theme.of(context).textTheme.bodyMedium),
-              const SizedBox(height: 16),
-              FilledButton(
-                key: buttonKey,
-                onPressed: onPressed,
-                child: Text(buttonLabel),
+              const SizedBox(height: SnSpace.lg),
+              SnPressScale(
+                child: FilledButton(
+                  key: buttonKey,
+                  onPressed: onPressed,
+                  child: Text(buttonLabel),
+                ),
               ),
             ],
           ),
@@ -1186,16 +1264,18 @@ class _AdditionRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final mappedId = switch (addition.food.toLowerCase()) {
+      'apple' => 'apple_raw',
+      'bread' => 'bread_white',
+      'rice' => 'rice_cooked',
+      _ => addition.food.toLowerCase(),
+    };
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 6),
       child: Row(
         children: [
-          const Icon(
-            Icons.restaurant_outlined,
-            color: _crimsonPressed,
-            size: 19,
-          ),
-          const SizedBox(width: 9),
+          SnFoodVector(foodId: mappedId, size: 36),
+          const SizedBox(width: SnSpace.md),
           Expanded(
             child: Text(
               addition.food,
@@ -1204,7 +1284,8 @@ class _AdditionRow extends StatelessWidget {
           ),
           Text(
             '${addition.grams} g',
-            style: Theme.of(context).textTheme.titleMedium,
+            style: Theme.of(context).textTheme.titleMedium
+                ?.copyWith(fontFeatures: SnText.tabular),
           ),
         ],
       ),
@@ -1221,9 +1302,9 @@ class _FixtureMealCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
-      child: _Surface(
-        padding: EdgeInsets.all(compact ? 14 : 18),
+      padding: const EdgeInsets.only(bottom: SnSpace.md),
+      child: SnCard(
+        padding: EdgeInsets.all(compact ? SnSpace.lg : SnSpace.page),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -1234,22 +1315,18 @@ class _FixtureMealCard extends StatelessWidget {
                   style: Theme.of(context).textTheme.titleMedium,
                 ),
                 const Spacer(),
-                const _StatusPill(
-                  label: 'DEMO',
-                  color: _crimsonPressed,
-                  background: _softCrimson,
-                ),
+                const SnDemoBadge(label: 'DEMO'),
               ],
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: SnSpace.sm),
             ...meal.additions.map(
               (addition) => _AdditionRow(addition: addition),
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: SnSpace.sm),
             const Text(
               'Nutrition was not calculated.',
               style: TextStyle(
-                color: _muted,
+                color: SnColors.muted,
                 fontSize: 12,
                 fontWeight: FontWeight.w600,
               ),
@@ -1276,8 +1353,16 @@ class _ConnectionRow extends StatelessWidget {
   Widget build(BuildContext context) {
     return Row(
       children: [
-        Icon(icon, color: _crimsonPressed, size: 21),
-        const SizedBox(width: 11),
+        Container(
+          width: 36,
+          height: 36,
+          decoration: BoxDecoration(
+            color: SnColors.soft,
+            borderRadius: BorderRadius.circular(11),
+          ),
+          child: Icon(icon, color: SnColors.pressed, size: 19),
+        ),
+        const SizedBox(width: SnSpace.md),
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -1290,46 +1375,10 @@ class _ConnectionRow extends StatelessWidget {
         ),
         const Icon(
           Icons.remove_circle_outline_rounded,
-          color: _muted,
+          color: SnColors.muted,
           size: 18,
         ),
       ],
-    );
-  }
-}
-
-class _NoticeLine extends StatelessWidget {
-  const _NoticeLine({required this.icon, required this.text});
-
-  final IconData icon;
-  final String text;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
-      decoration: BoxDecoration(
-        color: _softCrimson,
-        borderRadius: BorderRadius.circular(13),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(icon, size: 18, color: _crimsonPressed),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Text(
-              text,
-              style: const TextStyle(
-                color: _crimsonPressed,
-                fontSize: 12,
-                height: 1.4,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          ),
-        ],
-      ),
     );
   }
 }

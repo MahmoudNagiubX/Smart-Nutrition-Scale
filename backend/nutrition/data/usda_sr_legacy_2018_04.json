@@ -1,0 +1,228 @@
+{
+  "catalog_version": "usda-sr-legacy-2018-04-b8081729-provisional",
+  "mapping_status": "provisional",
+  "source": {
+    "name": "USDA FoodData Central",
+    "release": "SR Legacy CSV, April 2018",
+    "archive_file": "FoodData_Central_sr_legacy_food_csv_2018-04.zip",
+    "archive_sha256": "b80817294b8850530aaedf2e515c02593b1824f763a0ff356e5c2081643e6fd0",
+    "download_url": "https://fdc.nal.usda.gov/fdc-datasets/FoodData_Central_sr_legacy_food_csv_2018-04.zip",
+    "citation": "U.S. Department of Agriculture, Agricultural Research Service. FoodData Central, 2019. fdc.nal.usda.gov.",
+    "license": "USDA FoodData Central public domain / CC0 1.0"
+  },
+  "mapped_foods": [
+    {
+      "canonical_food_id": "apple_raw",
+      "fdc_id": 171688,
+      "data_type": "sr_legacy_food",
+      "source_description": "Apples, raw, with skin (Includes foods for USDA's Food Distribution Program)",
+      "preparation": "Raw apple with skin",
+      "edible_portion_assumption": "Weigh edible flesh with skin; exclude core and stem.",
+      "nutrients": [
+        {"nutrient_id": 1008, "name": "Energy", "unit": "KCAL", "amount": "52"},
+        {"nutrient_id": 1003, "name": "Protein", "unit": "G", "amount": "0.26"},
+        {"nutrient_id": 1005, "name": "Carbohydrate, by difference", "unit": "G", "amount": "13.81"},
+        {"nutrient_id": 1004, "name": "Total lipid (fat)", "unit": "G", "amount": "0.17"},
+        {"nutrient_id": 1079, "name": "Fiber, total dietary", "unit": "G", "amount": "2.4"},
+        {"nutrient_id": 2000, "name": "Sugars, Total", "unit": "G", "amount": "10.39"},
+        {"nutrient_id": 1093, "name": "Sodium, Na", "unit": "MG", "amount": "1"}
+      ]
+    },
+    {
+      "canonical_food_id": "banana_raw",
+      "fdc_id": 173944,
+      "data_type": "sr_legacy_food",
+      "source_description": "Bananas, raw",
+      "preparation": "Raw banana, peeled edible portion",
+      "edible_portion_assumption": "Weigh peeled banana; exclude peel and stem.",
+      "nutrients": [
+        {"nutrient_id": 1008, "name": "Energy", "unit": "KCAL", "amount": "89"},
+        {"nutrient_id": 1003, "name": "Protein", "unit": "G", "amount": "1.09"},
+        {"nutrient_id": 1005, "name": "Carbohydrate, by difference", "unit": "G", "amount": "22.84"},
+        {"nutrient_id": 1004, "name": "Total lipid (fat)", "unit": "G", "amount": "0.33"},
+        {"nutrient_id": 1079, "name": "Fiber, total dietary", "unit": "G", "amount": "2.6"},
+        {"nutrient_id": 2000, "name": "Sugars, Total", "unit": "G", "amount": "12.23"},
+        {"nutrient_id": 1093, "name": "Sodium, Na", "unit": "MG", "amount": "1"}
+      ]
+    },
+    {
+      "canonical_food_id": "orange_raw",
+      "fdc_id": 169097,
+      "data_type": "sr_legacy_food",
+      "source_description": "Oranges, raw, all commercial varieties",
+      "preparation": "Raw orange, peeled edible portion; all commercial varieties",
+      "edible_portion_assumption": "Weigh orange flesh; exclude peel and seeds.",
+      "nutrients": [
+        {"nutrient_id": 1008, "name": "Energy", "unit": "KCAL", "amount": "47"},
+        {"nutrient_id": 1003, "name": "Protein", "unit": "G", "amount": "0.94"},
+        {"nutrient_id": 1005, "name": "Carbohydrate, by difference", "unit": "G", "amount": "11.75"},
+        {"nutrient_id": 1004, "name": "Total lipid (fat)", "unit": "G", "amount": "0.12"},
+        {"nutrient_id": 1079, "name": "Fiber, total dietary", "unit": "G", "amount": "2.4"},
+        {"nutrient_id": 2000, "name": "Sugars, Total", "unit": "G", "amount": "9.35"},
+        {"nutrient_id": 1093, "name": "Sodium, Na", "unit": "MG", "amount": "0"}
+      ]
+    },
+    {
+      "canonical_food_id": "strawberry_raw",
+      "fdc_id": 167762,
+      "data_type": "sr_legacy_food",
+      "source_description": "Strawberries, raw",
+      "preparation": "Raw strawberries",
+      "edible_portion_assumption": "Weigh edible berries; exclude stems and leaves.",
+      "nutrients": [
+        {"nutrient_id": 1008, "name": "Energy", "unit": "KCAL", "amount": "32"},
+        {"nutrient_id": 1003, "name": "Protein", "unit": "G", "amount": "0.67"},
+        {"nutrient_id": 1005, "name": "Carbohydrate, by difference", "unit": "G", "amount": "7.68"},
+        {"nutrient_id": 1004, "name": "Total lipid (fat)", "unit": "G", "amount": "0.3"},
+        {"nutrient_id": 1079, "name": "Fiber, total dietary", "unit": "G", "amount": "2"},
+        {"nutrient_id": 2000, "name": "Sugars, Total", "unit": "G", "amount": "4.89"},
+        {"nutrient_id": 1093, "name": "Sodium, Na", "unit": "MG", "amount": "1"}
+      ]
+    },
+    {
+      "canonical_food_id": "grapes",
+      "fdc_id": 174683,
+      "data_type": "sr_legacy_food",
+      "source_description": "Grapes, red or green (European type, such as Thompson seedless), raw",
+      "preparation": "Raw red or green European-type grapes",
+      "edible_portion_assumption": "Weigh grapes without stems.",
+      "nutrients": [
+        {"nutrient_id": 1008, "name": "Energy", "unit": "KCAL", "amount": "69"},
+        {"nutrient_id": 1003, "name": "Protein", "unit": "G", "amount": "0.72"},
+        {"nutrient_id": 1005, "name": "Carbohydrate, by difference", "unit": "G", "amount": "18.1"},
+        {"nutrient_id": 1004, "name": "Total lipid (fat)", "unit": "G", "amount": "0.16"},
+        {"nutrient_id": 1079, "name": "Fiber, total dietary", "unit": "G", "amount": "0.9"},
+        {"nutrient_id": 2000, "name": "Sugars, Total", "unit": "G", "amount": "15.48"},
+        {"nutrient_id": 1093, "name": "Sodium, Na", "unit": "MG", "amount": "2"}
+      ]
+    },
+    {
+      "canonical_food_id": "bread_white",
+      "fdc_id": 174924,
+      "data_type": "sr_legacy_food",
+      "source_description": "Bread, white, commercially prepared (includes soft bread crumbs)",
+      "preparation": "Commercially prepared white bread",
+      "edible_portion_assumption": "Plain white bread; toppings, fillings and spreads are not included.",
+      "nutrients": [
+        {"nutrient_id": 1008, "name": "Energy", "unit": "KCAL", "amount": "266"},
+        {"nutrient_id": 1003, "name": "Protein", "unit": "G", "amount": "8.85"},
+        {"nutrient_id": 1005, "name": "Carbohydrate, by difference", "unit": "G", "amount": "49.42"},
+        {"nutrient_id": 1004, "name": "Total lipid (fat)", "unit": "G", "amount": "3.33"},
+        {"nutrient_id": 1079, "name": "Fiber, total dietary", "unit": "G", "amount": "2.7"},
+        {"nutrient_id": 2000, "name": "Sugars, Total", "unit": "G", "amount": "5.67"},
+        {"nutrient_id": 1093, "name": "Sodium, Na", "unit": "MG", "amount": "490"}
+      ]
+    },
+    {
+      "canonical_food_id": "rice_cooked",
+      "fdc_id": 168878,
+      "data_type": "sr_legacy_food",
+      "source_description": "Rice, white, long-grain, regular, enriched, cooked",
+      "preparation": "Cooked white long-grain enriched rice",
+      "edible_portion_assumption": "Plain cooked rice; added oil, sauce and other ingredients are not included.",
+      "nutrients": [
+        {"nutrient_id": 1008, "name": "Energy", "unit": "KCAL", "amount": "130"},
+        {"nutrient_id": 1003, "name": "Protein", "unit": "G", "amount": "2.69"},
+        {"nutrient_id": 1005, "name": "Carbohydrate, by difference", "unit": "G", "amount": "28.17"},
+        {"nutrient_id": 1004, "name": "Total lipid (fat)", "unit": "G", "amount": "0.28"},
+        {"nutrient_id": 1079, "name": "Fiber, total dietary", "unit": "G", "amount": "0.4"},
+        {"nutrient_id": 2000, "name": "Sugars, Total", "unit": "G", "amount": "0.05"},
+        {"nutrient_id": 1093, "name": "Sodium, Na", "unit": "MG", "amount": "1"}
+      ]
+    },
+    {
+      "canonical_food_id": "pasta_cooked",
+      "fdc_id": 169737,
+      "data_type": "sr_legacy_food",
+      "source_description": "Pasta, cooked, enriched, without added salt",
+      "preparation": "Cooked enriched pasta without added salt",
+      "edible_portion_assumption": "Plain pasta; sauce, oil, cheese and other ingredients are not included.",
+      "nutrients": [
+        {"nutrient_id": 1008, "name": "Energy", "unit": "KCAL", "amount": "158"},
+        {"nutrient_id": 1003, "name": "Protein", "unit": "G", "amount": "5.8"},
+        {"nutrient_id": 1005, "name": "Carbohydrate, by difference", "unit": "G", "amount": "30.86"},
+        {"nutrient_id": 1004, "name": "Total lipid (fat)", "unit": "G", "amount": "0.93"},
+        {"nutrient_id": 1079, "name": "Fiber, total dietary", "unit": "G", "amount": "1.8"},
+        {"nutrient_id": 2000, "name": "Sugars, Total", "unit": "G", "amount": "0.56"},
+        {"nutrient_id": 1093, "name": "Sodium, Na", "unit": "MG", "amount": "1"}
+      ]
+    },
+    {
+      "canonical_food_id": "egg_boiled",
+      "fdc_id": 173424,
+      "data_type": "sr_legacy_food",
+      "source_description": "Egg, whole, cooked, hard-boiled",
+      "preparation": "Whole egg, hard-boiled, without shell",
+      "edible_portion_assumption": "Weigh the peeled edible egg; shell mass is excluded.",
+      "nutrients": [
+        {"nutrient_id": 1008, "name": "Energy", "unit": "KCAL", "amount": "155"},
+        {"nutrient_id": 1003, "name": "Protein", "unit": "G", "amount": "12.58"},
+        {"nutrient_id": 1005, "name": "Carbohydrate, by difference", "unit": "G", "amount": "1.12"},
+        {"nutrient_id": 1004, "name": "Total lipid (fat)", "unit": "G", "amount": "10.61"},
+        {"nutrient_id": 1079, "name": "Fiber, total dietary", "unit": "G", "amount": "0"},
+        {"nutrient_id": 2000, "name": "Sugars, Total", "unit": "G", "amount": "1.12"},
+        {"nutrient_id": 1093, "name": "Sodium, Na", "unit": "MG", "amount": "124"}
+      ]
+    },
+    {
+      "canonical_food_id": "carrot_raw",
+      "fdc_id": 170393,
+      "data_type": "sr_legacy_food",
+      "source_description": "Carrots, raw",
+      "preparation": "Raw carrot",
+      "edible_portion_assumption": "Weigh edible carrot; exclude greens and discarded trim.",
+      "nutrients": [
+        {"nutrient_id": 1008, "name": "Energy", "unit": "KCAL", "amount": "41"},
+        {"nutrient_id": 1003, "name": "Protein", "unit": "G", "amount": "0.93"},
+        {"nutrient_id": 1005, "name": "Carbohydrate, by difference", "unit": "G", "amount": "9.58"},
+        {"nutrient_id": 1004, "name": "Total lipid (fat)", "unit": "G", "amount": "0.24"},
+        {"nutrient_id": 1079, "name": "Fiber, total dietary", "unit": "G", "amount": "2.8"},
+        {"nutrient_id": 2000, "name": "Sugars, Total", "unit": "G", "amount": "4.74"},
+        {"nutrient_id": 1093, "name": "Sodium, Na", "unit": "MG", "amount": "69"}
+      ]
+    },
+    {
+      "canonical_food_id": "cucumber_raw",
+      "fdc_id": 168409,
+      "data_type": "sr_legacy_food",
+      "source_description": "Cucumber, with peel, raw",
+      "preparation": "Raw cucumber with peel",
+      "edible_portion_assumption": "Weigh edible cucumber; exclude stem. Peeled cucumber needs a different record.",
+      "nutrients": [
+        {"nutrient_id": 1008, "name": "Energy", "unit": "KCAL", "amount": "15"},
+        {"nutrient_id": 1003, "name": "Protein", "unit": "G", "amount": "0.65"},
+        {"nutrient_id": 1005, "name": "Carbohydrate, by difference", "unit": "G", "amount": "3.63"},
+        {"nutrient_id": 1004, "name": "Total lipid (fat)", "unit": "G", "amount": "0.11"},
+        {"nutrient_id": 1079, "name": "Fiber, total dietary", "unit": "G", "amount": "0.5"},
+        {"nutrient_id": 2000, "name": "Sugars, Total", "unit": "G", "amount": "1.67"},
+        {"nutrient_id": 1093, "name": "Sodium, Na", "unit": "MG", "amount": "2"}
+      ]
+    },
+    {
+      "canonical_food_id": "tomato_raw",
+      "fdc_id": 170457,
+      "data_type": "sr_legacy_food",
+      "source_description": "Tomatoes, red, ripe, raw, year round average",
+      "preparation": "Red, ripe tomato, raw; year-round average",
+      "edible_portion_assumption": "Weigh edible tomato; exclude stem and discarded trim.",
+      "nutrients": [
+        {"nutrient_id": 1008, "name": "Energy", "unit": "KCAL", "amount": "18"},
+        {"nutrient_id": 1003, "name": "Protein", "unit": "G", "amount": "0.88"},
+        {"nutrient_id": 1005, "name": "Carbohydrate, by difference", "unit": "G", "amount": "3.89"},
+        {"nutrient_id": 1004, "name": "Total lipid (fat)", "unit": "G", "amount": "0.2"},
+        {"nutrient_id": 1079, "name": "Fiber, total dietary", "unit": "G", "amount": "1.2"},
+        {"nutrient_id": 2000, "name": "Sugars, Total", "unit": "G", "amount": "2.63"},
+        {"nutrient_id": 1093, "name": "Sodium, Na", "unit": "MG", "amount": "5"}
+      ]
+    }
+  ],
+  "unmapped_foods": [
+    {"canonical_food_id": "apple", "reason": "The ID does not fix raw/cooked or skin preparation."},
+    {"canonical_food_id": "chicken_cooked", "reason": "Cut, skin, and cooking method are unspecified; the available roasted meat-only record is narrower."},
+    {"canonical_food_id": "potato_fried", "reason": "Frying method, cut, oil, and salt vary across the matching records."},
+    {"canonical_food_id": "nuts_mixed", "reason": "Nut mixture, roasting method, peanut content, and salt vary across records."},
+    {"canonical_food_id": "chocolate_dark", "reason": "Cacao percentage is unspecified; SR Legacy records use separate cacao ranges."},
+    {"canonical_food_id": "biscuit_plain", "reason": "Plain biscuit can refer to different baked products and recipes."},
+    {"canonical_food_id": "chips_potato", "reason": "Salt, flavor, and frying oil are unspecified."}
+  ]
+}

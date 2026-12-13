@@ -92,3 +92,41 @@ def test_load_food_demo_detector_rejects_taxonomy_drift_and_workspace_escape(tmp
     profile_path.write_text(json.dumps(profile), encoding="utf-8")
     with pytest.raises(ValueError, match="inside the workspace"):
         demo_profile.load_food_demo_detector(profile_path, project_root=tmp_path)
+
+
+def test_approved_demo_handoff_records_ordered_classes_and_held_out_limits() -> None:
+    root = Path(__file__).resolve().parents[2]
+    profile = json.loads((root / "computer_vision/detection/food_demo_model.json").read_text(encoding="utf-8"))
+    selected = profile["inference"]["selected_class_ids"]
+    names = [profile["classes"][class_id]["display_name"] for class_id in selected]
+    assert names == [
+        "apple", "banana", "orange", "tomato", "cucumber", "carrot", "potato",
+        "salad_leaf_salad_green", "egg", "bread", "yogurt", "rice", "chips_french_fries", "almonds",
+    ]
+    assert profile["model"]["checkpoint_sha256"] == "9540319da1e8085eca66eb5e7c66b460fc9986f718e88c955d39f485739e8a71"
+    assert profile["handoff"]["production_qualified"] is False
+    assert profile["evaluation"]["micro"] == {
+        "precision": 0.8,
+        "recall": 0.38461538461538464,
+        "true_positives": 60,
+        "false_positives": 15,
+        "false_negatives": 96,
+    }
+    assert profile["license_review"]["checkpoint_redistribution"] == "unresolved; weights remain local-only"
+    assert profile["nutrition_catalog"] == {
+        "mapping_status": "owner_review_required",
+        "production_records_available": 0,
+        "selected_class_count": 14,
+        "candidate_records_awaiting_preparation_confirmation": 8,
+        "classes_without_a_qualified_record": 6,
+        "review_path": "docs/nutrition/fixed14-class-review.md",
+    }
+
+
+def test_every_approved_demo_food_has_a_registered_vector_illustration() -> None:
+    root = Path(__file__).resolve().parents[2]
+    profile = json.loads((root / "computer_vision/detection/food_demo_model.json").read_text(encoding="utf-8"))
+    artwork = (root / "mobile/smartnutri_app/lib/src/pantry_art.dart").read_text(encoding="utf-8")
+    for class_id in profile["inference"]["selected_class_ids"]:
+        food_id = profile["classes"][class_id]["food_id"].removeprefix("myfoodrepo-v2.1:")
+        assert food_id in artwork, f"No vector art family references {food_id}"

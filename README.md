@@ -1,93 +1,159 @@
-# SmartNutri V2.1
+# Smart Nutrition
 
-SmartNutri is a computer-vision and smart-scale project for recognizing food categories, measuring sequential additions with a load cell, and tracking nutrition in a mobile application. The MyFoodRepo YOLO26s model is trained and connected to an authenticated local inference endpoint. Physical meal scanning still depends on trusted camera/scale acquisition and production catalog setup.
+Smart Nutrition combines an overhead laptop webcam, an ESP32/HX711 scale, a local FastAPI service, a Flutter app, and sourced food records. The owner adds one food type at a time; the scale supplies signed measured mass, the detector proposes a food label, and the app requires review before saving a meal.
 
-## Current status
+## Current delivery status
 
-Phase 00 was approved with limitations. Phase 01-R1 recovery verified `.venv-v2` offline, then moved it to the consolidated `venv` folder at the owner's request. The original `.venv` was removed earlier; `.venv-tools` was removed after confirming it contained only the same pip version. Downloaded wheels, caches, and interrupted transfer files are retained. No dependency was installed, upgraded, or repaired during consolidation. See [environment status](docs/environment/phase01-environment.md) and the external recovery report in the owner's Downloads folder.
+The canonical source tree contains the integrated app, API, LAN scale transport, firmware source, model handoff, vector artwork, tests, and setup instructions. This is a **local assisted demo build**, not a public deployment or production-qualified nutrition system. Physical acceptance still requires the owner to configure Wi-Fi, compile/upload and validate the firmware, install the APK, and test the camera, scale, and phone on the same private network.
 
-The host acquisition contracts and tests are present. The Python meal-fusion and SQLite domain service covers signed measured deltas, IoU track consensus, unresolved mass, provenance-aware nutrition, ownership, idempotency, revisions, local-day totals, and replay. FastAPI v1 exposes those services with authentication, throttling, bounded requests, loopback binding, OpenAPI, and revisioned WebSocket events. The production API entry loads the hash-pinned YOLO26s food model; authenticated `POST /api/v1/detections` performs one explicit JPEG/PNG inference call and does not persist detections or open a camera. Production tare and meal observations stay unavailable until trusted camera/scale adapters exist. Flutter has a typed REST/WebSocket client, secure Android token storage, account/Today/Scan/Diary/Profile screens, and a separately labeled in-memory fixture preview. The owner performs firmware compile, upload, calibration, and operation manually; physical work remains deferred.
+The ESP32-WROOM-32 is owner-reported as the 38-pin board, with HX711 DOUT GPIO32, SCK GPIO33, positive `395.401978` counts/gram, and a separate regulated 5 V supply. The firmware keeps calibration persistence separate from session tare. The owner compiles and uploads it manually in Arduino IDE; this repository workflow does not flash the board.
 
-MyFoodRepo v2.1 is prepared locally; the approved YOLO26s candidate is pinned in `computer_vision/detection/food_demo_model.json` and uses a 14-food allowlist. Its selection-validation operating point measured 80.00% micro precision at 39.79% recall. These validation-tuned results do not establish held-out or physical performance. FoodSeg103 remains excluded from training because its 40,508 semantic-mask boxes are partial and unreviewed. Focused backend/model checks and an actual checkpoint inference through the API passed. Android build/device, camera/scale fusion, production nutrition database, external TLS, firmware, and physical validation remain pending.
+The approved YOLO26s checkpoint is local-only at `.cache/training-recovery/demo-preserved-20261212-222110/baseline-v24/best.pt` with SHA-256 `9540319da1e8085eca66eb5e7c66b460fc9986f718e88c955d39f485739e8a71`. Its fixed 14-class profile is explicitly assisted and requires user confirmation. On the official held-out split, the frozen operating point scored 80.0% precision and 38.5% recall (60 true positives, 15 false positives, 96 false negatives; 484 images, 125 containing supported classes). The 2,944-image selection-validation result was 80.00% precision and 39.79% recall. Neither establishes AW615 or meal-event accuracy. The checkpoint is not included in GitHub; its license/distribution review remains open.
 
-The former installation and PlatformIO setup instructions were superseded by the owner's bandwidth policy. Read [AGENTS.md](AGENTS.md) before any future work. Dependency installation requires specific approval. Identified downloads up to 500 MB are authorized only after the full batch size and cached bytes are reported; larger or unknown transfers require explicit approval.
+The 14 detector classes have vector illustrations, covered by the 186-ID Flutter illustration test. Nutrition mapping is **not complete**: zero of the 14 selected classes has an approved production nutrition record. Eight have USDA SR Legacy candidates awaiting preparation confirmation; six remain without a qualified record. The isolated assisted-demo database stores the pinned 83-class taxonomy and no nutrition values. Missing nutrients must remain unavailable and totals incomplete. See [the fixed-14 review](docs/nutrition/fixed14-class-review.md).
 
-The owner selected this workspace as the new implementation root. The former repository migration and recovery route is superseded; historical artifacts and results remain separate from this project. The authoritative engineering specification is [MASTER_PLAN.md](MASTER_PLAN.md), which recovery preserved byte-for-byte.
+## Runtime layout
 
-## Project objective
+```mermaid
+flowchart LR
+  ESP[ESP32 + HX711] -->|HMAC-authenticated telemetry and guarded empty-plate tare| API[FastAPI on laptop]
+  CAM[AUSDOM AW615 over USB] --> API
+  MODEL[Local YOLO26s, assisted profile] --> API
+  PHONE[Flutter app] <-->|REST + WebSocket over private LAN| API
+  API --> DB[(Local SQLite)]
+```
 
-The research objective is to study whether adaptive image processing, fine-tuned food detection, temporal observations, and measured incremental mass can improve food logging with a low-cost RGB camera and mobile-controlled scale. Nutrition values are reference-derived estimates with source provenance; the load cell supplies measured mass. The project does not claim medical accuracy.
+The phone talks only to FastAPI; it never connects directly to the scale. USB serial remains available only as an explicitly selected fallback. There is no automatic USB/Wi-Fi fallback. LAN HTTP is confined to the locally built debug APK, an explicit in-app toggle, and a private subnet. Release builds remain HTTPS-only. No router port-forward is used.
 
-## Target architecture
+## Local software checks
 
-The plan targets an ESP32-S3 NanoCam with a GC2145 camera, a separate ESP32-WROOM-32 weight controller with an HX711 and 5 kg load cell, and a laptop that runs local computer vision and a FastAPI service. A Flutter application communicates with the local service over REST and WebSocket; SQLite stores user, meal, and nutrition records. These are plan decisions, not verified hardware or software behavior.
-
-## Scope and evidence
-
-- The selected dataset policy uses two public computer-vision datasets by default and no custom camera training dataset.
-- Model and evaluation targets in the plan are aspirations. MyFoodRepo fine-tuning and selection-validation evaluation have run, but the selected 14-food profile has not received a fresh held-out evaluation, camera qualification, physical scale test, or end-to-end acceptance test.
-- Hardware identity, power/wiring, camera focus and field of view, load-cell fit, stable mass, and physical capture remain unverified. The scale sketch is not compiled or flashed.
-- Acquisition validation and a fixture-tested Python fusion/SQLite domain service are implemented locally. The authenticated loopback API and its single-frame food inference endpoint are verified; real sensor fusion and physical food recognition are not verified.
-- Mobile design exports are references, not production code. Their archive and the instructor rubric are not present in this workspace.
-- No repository license has been selected. Licensing review is required before publishing code, datasets, model artifacts, fonts, or design assets.
-
-## Project documents
-
-- [Master plan](MASTER_PLAN.md): authoritative requirements, decision locks, and phase gates.
-- [Project context](docs/architecture/project-context.md): plan traceability, target structure, and unresolved inputs.
-- [Current progress tracker](PROJECT_PROGRESS.md); [earlier phase baseline](docs/progress.md).
-- [Current execution tracker](PROJECT_PROGRESS.md): verified Phase 03R–09 status, evidence, blockers, and next actions.
-- [Download ledger](docs/datasets/download-ledger.md): exact known package/checkpoint payload sizes, cache evidence, and transfer limits.
-- [Phase execution report](docs/evaluation/phase03r-to-09-software-execution.md): files changed, commands, test results, limitations, and approval gates.
-- [Initial environment audit](docs/environment/initial-environment-audit.md): Phase 00 observation plus R1 revalidation.
-- [Offline environment status](docs/environment/phase01-environment.md): selected interpreter, retained environments, and local checks.
-- [Phase 01 evidence](docs/evaluation/phase01-evidence.md): host and firmware evidence with physical gates.
-- [Acquisition contract](docs/architecture/acquisition-contract.md): bounded host validation for weight and frame observations.
-- [Scale protocol](docs/hardware/scale-protocol.md): current uncalibrated serial record shape and the future adapter/reconnect requirements.
-- [Hardware bring-up gate](docs/hardware/bring-up.md): missing physical evidence and owner inputs.
-- [Dataset readiness](docs/datasets/dataset-access-readiness.md): access, terms, provenance, and local dependency/cache inventory.
-- [Dataset audit status](docs/datasets/dataset-audit.md): real-data availability and audit gate.
-- [Dataset card](docs/datasets/dataset-card.md): intended source use and known limitations.
-- [Frame processing contract](docs/computer-vision/image-processing-pipeline.md): decode, freshness, ROI, quality, and diagnostics.
-- [Preprocessing profiles](docs/computer-vision/preprocessing-profiles.md): provisional selective transforms and limitations.
-- [Model selection](docs/computer-vision/model-selection.md): selected local checkpoint, 14-food inference profile, measured validation limits, and remaining gates.
-- [Augmentation policy](docs/datasets/augmentation-policy.md): deterministic matched corruptions and limits.
-- [Evaluation contract](docs/evaluation/evaluation-harness.md): matched splits and metric provenance.
-- [Software-first contracts](docs/architecture/software-first-contracts.md): stable CV and local domain/API contracts.
-
-## Offline commands
-
-Run the host suite without pytest cache writes or network-dependent model/data calls:
+Use the existing project environment and cached tools. Do not restore packages as part of these commands.
 
 ```powershell
 $env:HF_HUB_OFFLINE = '1'
 $env:TRANSFORMERS_OFFLINE = '1'
 $env:ULTRALYTICS_OFFLINE = 'true'
 $env:WANDB_DISABLED = 'true'
-& .\venv\Scripts\python.exe -B -m pytest -q -p no:cacheprovider
+& .\venv\Scripts\python.exe -B -m pytest -q -p no:cacheprovider tests
+& .\venv\Scripts\python.exe -m pip check
+.\scripts\test-scale-logic.ps1
+Push-Location mobile\smartnutri_app
+flutter test --no-pub
+flutter analyze --no-pub
+Pop-Location
 ```
 
-The offline CLI entry points can be inspected without dataset/model payloads:
+These checks verify software and portable scale logic. They do not establish load-cell accuracy, camera recognition, Wi-Fi reachability from a phone, or a physical food-to-diary result.
+
+## Private LAN setup
+
+The latest check found that the active Wi-Fi profile is Public and its IPv4 address is outside RFC1918 private ranges. **Do not bind the demo service to it.** The owner previously approved changes only for the earlier private Wi-Fi profile and `10.58.9.77/24` subnet. The prepared script is pinned to that exact setup and safely aborts if the profile or IP differs. Reconnect to the previously approved private network or obtain approval for an exact new private-network/firewall change, then confirm the current IP and subnet. This session could not elevate to Administrator. The existing backend env/header values for `.77` are stale until confirmed.
 
 ```powershell
-& .\venv\Scripts\python.exe -B -m training.dataset_preparation.cli --help
-& .\venv\Scripts\python.exe -B scripts\diagnose-frame.py --help
-& .\venv\Scripts\python.exe -B -m training.train --help
-& .\venv\Scripts\python.exe -B -m training.evaluate --help
-& .\venv\Scripts\python.exe -B -m training.augmentation.benchmark --help
+Get-NetIPConfiguration -InterfaceAlias 'Wi-Fi'
+Get-NetConnectionProfile -InterfaceAlias 'Wi-Fi'
+# Run only if these report the already approved Galaxy / 10.58.9.77 setup.
+& .\outputs\enable-lan-demo-firewall.ps1
 ```
 
-Dataset audit/export accepts explicitly supplied local roots. Training and evaluation dry runs require JSON configs pinned to existing local files; they validate hashes, taxonomies, manifests, storage and execution gates without importing Ultralytics. The example configs are templates, not runnable data or weights.
+The prepared script is pinned to the previously approved Wi-Fi profile and address (`Galaxy`, `10.58.9.77/24`); it allows inbound TCP 8000 for this project's Python executable, the approved local address, the matching remote subnet, and Private profile only. It does not change global firewall defaults or create a router rule. Stop if the network, address, or interface differs.
 
-For an owner-approved JPEG, run `scripts\diagnose-frame.py --image <local.jpg> --output .\outputs\<new-folder>` to create a bounded original/processed comparison and provenance JSON. This does not use a camera or network; real-image and detector-benefit validation remain pending.
-
-An `origin` remote is already configured. No remote operation, publication, or push is authorized by this recovery.
-
-Run the fixture-only SQLite replay locally without installing dependencies:
+The firmware header is intentionally ignored and is not yet present in this canonical checkout. Copy the example only after confirming the shared private 2.4 GHz SSID and laptop address; then fill in the Wi-Fi password, port `8000`, and the same 64-hex-character HMAC key held in the local backend environment file. The previous App-worktree header used a different SSID and was not copied into this canonical checkout.
 
 ```powershell
-& .\venv\Scripts\python.exe -B -m backend.replay --scenario mixed-additions
-& .\venv\Scripts\python.exe -B -m backend.replay --scenario ambiguous
+Copy-Item .\firmware\esp32-scale\esp32_scale\scale_secrets.example.h `
+  .\firmware\esp32-scale\esp32_scale\scale_secrets.h
 ```
 
-These commands create temporary SQLite files and use synthetic fixture events only. They are not production-data or hardware evidence.
+Keep that file and the HMAC key out of version control and chat. The backend's ignored `outputs/lan-demo-backend.env` contains the paired HMAC key and the last observed LAN address. Load only the key into the current PowerShell process without printing it:
+
+```powershell
+$secretLine = Get-Content .\outputs\lan-demo-backend.env |
+  Where-Object { $_ -match '^SMARTNUTRI_SCALE_SECRET=' } |
+  Select-Object -First 1
+if (-not $secretLine) { throw 'Local scale secret is missing.' }
+$env:SMARTNUTRI_SCALE_SECRET = $secretLine.Substring('SMARTNUTRI_SCALE_SECRET='.Length)
+```
+
+### Prepare the isolated assisted-demo database
+
+Run once. It refuses to overwrite an existing database and creates an isolated local database containing the pinned 83-class model taxonomy but **zero users and zero nutrition records**:
+
+```powershell
+& .\venv\Scripts\python.exe -B -m backend.api.initialize_assisted_demo_database `
+  --database .\outputs\smartnutri-live-assisted-demo.sqlite3 `
+  --approve-assisted-demo-taxonomy
+```
+
+### Start the real camera/scale runner
+
+After calibration is valid, camera index/backend are visually confirmed, firewall setup succeeds, and the 2.4 GHz header is complete, read the device ID with firmware `STATUS`. Then start from the canonical project root. Replace the private IP/subnet if DHCP changed. The model-load flag is an explicit approval to deserialize the already owner-approved local assisted-demo checkpoint; it does not waive user confirmation or nutrition review.
+
+```powershell
+& .\venv\Scripts\python.exe -B -m backend.api.live_runner `
+  --database .\outputs\smartnutri-live-assisted-demo.sqlite3 `
+  --scale-transport wifi `
+  --device-id '<device ID reported by STATUS>' `
+  --lan-demo-http `
+  --lan-bind-host '<current private Wi-Fi IPv4>' `
+  --lan-subnet '<current private Wi-Fi CIDR>' `
+  --http-port 8000 `
+  --camera-index 0 `
+  --camera-size 720p `
+  --backend dshow `
+  --assisted-demo `
+  --approve-assisted-demo-model
+```
+
+The last camera diagnostics were DirectShow index 0 at 1280×720 YUY2, about 10 host-measured FPS. That image showed a person/partial foreground plate rather than the full weighing surface; it is not accepted camera aim or food-recognition evidence. Re-aim the AW615 and keep the scene clear before running the camera service. The runner opens the camera explicitly and holds it for the active session.
+
+Use `http://<current-private-laptop-ip>:8000/api/v1/health` after the runner starts. In Flutter Connection settings, enter `http://<current-private-laptop-ip>:8000`, enable **Private LAN demo (HTTP)**, test the connection, sign in, and use **Pair scale** with the `STATUS` device ID. Do not use `adb reverse` for LAN acceptance. The APK default outside LAN mode remains loopback; release cleartext remains disabled.
+
+## Debug APK build
+
+This uses the existing Gradle cache and explicit offline mode:
+
+```powershell
+$env:JAVA_HOME = 'C:\Program Files\Android\Android Studio\jbr'
+$encodedDefines = @(
+  'SMARTNUTRI_ALLOW_LAN_DEMO=true',
+  'SMARTNUTRI_ALLOW_LOOPBACK_TEST=true'
+) | ForEach-Object {
+  [Convert]::ToBase64String([System.Text.Encoding]::UTF8.GetBytes($_))
+}
+$dartDefines = $encodedDefines -join ','
+Push-Location mobile\smartnutri_app\android
+.\gradlew.bat --offline assembleDebug "-Pdart-defines=$dartDefines"
+Pop-Location
+```
+
+APK output: `mobile/smartnutri_app/build/app/outputs/apk/debug/app-debug.apk`. It is local build output, not a Git artifact. A debug APK is not a public release.
+
+## Firmware and physical acceptance
+
+Open [the ESP32 sketch](firmware/esp32-scale/esp32_scale/esp32_scale.ino) in Arduino IDE from its containing folder. Select the installed ESP32 Dev Module core and verify actual HX711 supply and signal levels before upload. Keep **Erase All Flash Before Sketch Upload** disabled. The factor is positive counts per gram; the equation is `(filtered_raw_counts - zero_offset_counts) / 395.401978`. Read [the firmware guide](firmware/esp32-scale/README.md) for full wiring, serial, Wi-Fi and calibration steps.
+
+Use actual kitchen-scale references. Example commands, only if the references are exactly 500 g and 1000 g:
+
+```text
+STATUS
+CAL BEGIN
+CAL ZERO EMPTY YYYYMMDD
+CAL SPAN 500
+CAL CHECK 1000
+CAL SAVE       # only after check_passed and matching readback
+```
+
+Do not tare during calibration or tare a loaded plate. After `CAL SAVE`, validate stable zero, both reference masses, repeated return-to-zero and the calibration version. Then test app tare, stable weight, automatic camera capture, user correction, sourced nutrition availability, save/idempotency, diary totals, Wi-Fi loss/recovery, reboot behavior, and standalone wall-power operation in that order. Record actual measurements. No physical acceptance result is claimed in this repository report until each step has been performed on the hardware.
+
+## Project references
+
+- [Master plan](MASTER_PLAN.md) and [cumulative project progress](PROJECT_PROGRESS.md)
+- [App integration and acceptance log](docs/app-progress.md)
+- [Private LAN protocol and setup](docs/architecture/lan-scale-transport.md)
+- [Live scan and tare protocol](docs/architecture/live-scale-scan.md)
+- [Scale wiring and calibration](docs/hardware/wiring.md), [calibration](docs/hardware/calibration.md), [firmware README](firmware/esp32-scale/README.md)
+- [Approved local model profile](computer_vision/detection/food_demo_model.json), [model evaluation limits](docs/evaluation/overnight-recall-sprint-results.md)
+- [Fixed-14 nutrition review](docs/nutrition/fixed14-class-review.md)
+
+The checkpoint, source archives, datasets, credentials, SQLite output, Android build output, diagnostics, and design archive are not committed. Review [AGENTS.md](AGENTS.md) before later work; it governs training-workspace protection, dependency changes, manual firmware operation, evidence, and scoped Git commits.

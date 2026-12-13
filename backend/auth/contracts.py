@@ -27,6 +27,7 @@ class RegistrationConflict(AuthServiceError):
 class AuthenticatedUser:
     user_id: str
     email: str
+    display_name: str | None = None
 
 
 @dataclass(frozen=True, slots=True)

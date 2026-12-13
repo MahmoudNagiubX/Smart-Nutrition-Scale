@@ -1,10 +1,10 @@
 # Hardware bring-up checklist
 
-**Phase 01 physical gate: BLOCKED / NOT RUN.** The workspace contained no readable device labels/photos and safe serial enumeration returned no ports. No COM port was selected, no wiring was made, and nothing was powered, flashed, or calibrated.
+**Phase 01 physical gate: BLOCKED / NOT RUN.** The owner reports a 38-pin ESP32-WROOM-32 and the intended GPIO32/33 HX711 configuration. No board/carrier photo or readable label was inspected; safe serial enumeration returned no ports. No COM port was selected, no wiring was made, and nothing was powered, flashed, or calibrated.
 
 ## Smallest owner input set
 
-1. Clear photographs of both sides of each controller and camera board, readable module/silkscreen/revision labels, and the HX711 carrier.
+1. Clear photographs of both sides of the controller, camera board and HX711 carrier to verify their actual labels/revisions against the owner-reported configuration.
 2. Load-cell label and datasheet/link, connector labels or continuity-confirmed pin mapping, rated load, dimensions and mounting sketch; do not send guessed wire-color assignments.
 3. NanoCam board revision/sensor label and the actual camera lens-to-plate geometry target.
 4. Intended Windows COM port shown by the owner after safe USB connection, if a device is present. Do not send USB serial numbers in shared documents.

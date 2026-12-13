@@ -311,6 +311,7 @@ class OpenCVCameraSource:
         self._frames: Queue[tuple[int, np.ndarray, datetime, int]] = Queue(maxsize=1)
         self._stop = Event()
         self._ready = Event()
+        self._next_sequence = 0
         self._worker: Thread | None = None
         self._capture: cv2.VideoCapture | None = None
         self._capture_lock = Lock()
@@ -396,7 +397,7 @@ class OpenCVCameraSource:
             self._warmup_elapsed_ms = max(0.0, (self._monotonic_ns() - warmup_started) / 1_000_000)
             self._state = "ready"
             self._ready.set()
-            sequence = 0
+            sequence = self._next_sequence
             while not self._stop.is_set():
                 ok, image = capture.read()
                 received_ns = self._monotonic_ns()
@@ -414,6 +415,7 @@ class OpenCVCameraSource:
                     raise SourceError("camera_frame_dimensions_invalid", "camera frame dimensions exceed the configured limits")
                 frame = (sequence, np.array(image, dtype=np.uint8, copy=True, order="C"), received_at, received_ns)
                 sequence += 1
+                self._next_sequence = sequence
                 self._frames_captured += 1
                 if self._first_frame_received_ns is None:
                     self._first_frame_received_ns = received_ns
