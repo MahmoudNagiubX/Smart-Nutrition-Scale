@@ -90,6 +90,8 @@ Run once. It refuses to overwrite an existing database and creates an isolated l
 After calibration is valid, camera index/backend are visually confirmed, firewall setup succeeds, and the 2.4 GHz header is complete, read the device ID with firmware `STATUS`. Then start from the canonical project root. Replace the private IP/subnet if DHCP changed. The model-load flag is an explicit approval to deserialize the already owner-approved local assisted-demo checkpoint; it does not waive user confirmation or nutrition review.
 
 ```powershell
+$cameraIndex = Read-Host 'Enter the owner-confirmed OpenCV index for the AW615'
+if ($cameraIndex -notmatch '^\d+$') { throw 'Camera index must be a nonnegative integer.' }
 & .\venv\Scripts\python.exe -B -m backend.api.live_runner `
   --database .\outputs\smartnutri-live-assisted-demo.sqlite3 `
   --scale-transport wifi `
@@ -98,14 +100,14 @@ After calibration is valid, camera index/backend are visually confirmed, firewal
   --lan-bind-host '<current private Wi-Fi IPv4>' `
   --lan-subnet '<current private Wi-Fi CIDR>' `
   --http-port 8000 `
-  --camera-index 0 `
+  --camera-index $cameraIndex `
   --camera-size 720p `
   --backend dshow `
   --assisted-demo `
   --approve-assisted-demo-model
 ```
 
-The last camera diagnostics were DirectShow index 0 at 1280×720 YUY2, about 10 host-measured FPS. That image showed a person/partial foreground plate rather than the full weighing surface; it is not accepted camera aim or food-recognition evidence. Re-aim the AW615 and keep the scene clear before running the camera service. The runner opens the camera explicitly and holds it for the active session.
+An earlier successful diagnostic used DirectShow index 0 at 1280×720 YUY2, about 10 host-measured FPS, but its image showed a person/partial foreground plate rather than the full weighing surface. In the latest check, the explicit DirectShow index-0 open failed before any frame was captured. PnP currently lists `Full HD webcam` with unknown status and the internal UVC camera with error status; a device name alone does not establish AW615 identity or OpenCV index. Confirm the AW615 and its index, keep the scene clear and aimed at the weighing surface, then run a bounded diagnostic with that explicit index before starting the camera service. The runner opens only the selected camera and holds it for the active session.
 
 Use `http://<current-private-laptop-ip>:8000/api/v1/health` after the runner starts. In Flutter Connection settings, enter `http://<current-private-laptop-ip>:8000`, enable **Private LAN demo (HTTP)**, test the connection, sign in, and use **Pair scale** with the `STATUS` device ID. Do not use `adb reverse` for LAN acceptance. The APK default outside LAN mode remains loopback; release cleartext remains disabled.
 
