@@ -96,6 +96,13 @@ def test_wrong_hmac_and_duplicate_messages_cannot_refresh_scale_state(tmp_path):
         lan_demo_subnet="192.168.1.0/24",
     )
     with TestClient(app) as client:
+        token = _account(client)
+        paired = client.post(
+            "/api/v1/devices",
+            headers={"Authorization": f"Bearer {token}"},
+            json={"device_id": DEVICE_ID},
+        )
+        assert paired.status_code == 200
         nonce = client.get("/api/v1/scale/challenge", params={"device_id": DEVICE_ID}).json()["nonce"]
         body = _body()
         headers = {
