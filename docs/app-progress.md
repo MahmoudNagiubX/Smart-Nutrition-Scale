@@ -256,3 +256,10 @@ This entry records the then-active `432.413452` factor. The later owner correcti
 - The approved checkpoint hash matches; the live assisted-demo database passes integrity check with 14/14 sourced fixed-class records.
 - Fresh camera diagnostic: index 0, DirectShow, decoded 1280x720 YUY2, 10.15 host FPS, 3.89 seconds open plus warm-up. The frame shows an empty red weighing surface. No food inference was run.
 - Debug APK SHA-256 `71E3FAE4148398A131F7EEEA76AE9EB5A5CE966C84654A34EE9C93C341533EEB` (150,792,919 bytes) is installed on the A54 and defaults to `http://10.58.9.77:8000`; no `adb reverse` mapping is present. Real phone REST/WebSocket remains pending backend startup.
+### First live backend start - 2026-12-13
+
+- Provisioning is now valid: one `Galaxy` entry, direct IP `10.58.9.77`, matching local HMAC, and no malformed array. No password/key values were printed or committed.
+- The first runner attempt found Windows returning `Galaxy ` with trailing whitespace. Startup now trims the profile name; no network or firewall setting was changed.
+- `START_SMART_NUTRITION.ps1` now runs the FastAPI process on `10.58.9.77:8000`. Laptop health returned HTTP 200 (`mode=production`, detector ready, camera configured); scale remains offline until authenticated telemetry arrives.
+- Firmware `STATUS` reports `scale-e013343b015c`, stage 0, version 0: calibration is not saved. No tare, scan, or calibrated-weight claim is valid until two real mass checks pass and calibration is saved.
+- Phone browser health is still awaiting owner confirmation. The A54 app is installed with the same direct endpoint; no `adb reverse` mapping is present.

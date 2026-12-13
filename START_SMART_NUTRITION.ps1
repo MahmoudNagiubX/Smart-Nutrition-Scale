@@ -83,7 +83,7 @@ function Get-CurrentWifiConfiguration {
         InterfaceAlias = $profile.InterfaceAlias
         InterfaceIndex = $profile.InterfaceIndex
         Profile = [string]$profile.NetworkCategory
-        Ssid = [string]$profile.Name
+        Ssid = ([string]$profile.Name).Trim()
         IPv4 = [string]$address[0].IPAddress
         PrefixLength = [int]$address[0].PrefixLength
         Gateway = [string]$gateway[0].NextHop
