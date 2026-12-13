@@ -3,12 +3,15 @@ from __future__ import annotations
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 
+import cv2
+import numpy as np
 import pytest
 from fastapi.testclient import TestClient
 
 from backend.api.app import create_app
 from backend.api.rate_limit import LoginThrottle
 from backend.nutrition.records import NutritionRecord
+from computer_vision.detection.contracts import Detection
 
 
 UTC = timezone.utc
@@ -349,7 +352,7 @@ def test_websocket_auth_event_order_and_reconnect_snapshot(api):
 
 def test_request_body_is_bounded_and_production_rejects_fixture_mode(api, tmp_path):
     _app, client = api
-    too_large = client.post("/api/v1/auth/login", content=b"{" + b" " * 1_100_000)
+    too_large = client.post("/api/v1/auth/login", content=b"{" + b" " * (4 * 1024 * 1024))
     assert too_large.status_code == 413
 
     production = create_app(
@@ -396,3 +399,94 @@ def test_request_body_is_bounded_and_production_rejects_fixture_mode(api, tmp_pa
         )
         assert observation.status_code == 503
         assert observation.json()["code"] == "source_unavailable"
+
+
+def test_health_reports_local_checkpoint_when_detector_is_injected(tmp_path):
+    detector = object()
+    app = create_app(
+        tmp_path / "smartnutri-production-model-test.sqlite3",
+        allow_insecure_test_transport=True,
+        detector=detector,
+    )
+    assert app.state.detector is detector
+    with TestClient(app) as client:
+        health = client.get("/api/v1/health")
+        assert health.status_code == 200
+        assert health.json() == {
+            "api": "available",
+            "mode": "production",
+            "host": "loopback",
+            "camera": "not_configured",
+            "scale": "not_configured",
+            "detector": "local_checkpoint_available",
+        }
+
+
+def test_authenticated_detection_endpoint_runs_one_explicit_frame_without_persisting(tmp_path):
+    class FixedDetector:
+        taxonomy_version = "demo-taxonomy-v1"
+
+        def detect(self, processed):
+            return (
+                Detection(
+                    canonical_food_id="apple",
+                    bbox_xyxy=(12.0, 10.0, 84.0, 92.0),
+                    score=0.87,
+                    frame_id=processed.frame_id,
+                    captured_at=processed.captured_at,
+                ),
+            )
+
+    app = create_app(
+        tmp_path / "smartnutri-fixture-detection-test.sqlite3",
+        source_mode="fixture",
+        allow_insecure_test_transport=True,
+        detector=FixedDetector(),
+    )
+    image = np.random.default_rng(12).integers(0, 255, (128, 128, 3), dtype=np.uint8)
+    ok, encoded = cv2.imencode(".jpg", image)
+    assert ok
+    query = {
+        "frame_id": "frame-1",
+        "device_id": "camera-1",
+        "session_id": "session-1",
+        "event_id": "event-1",
+        "sequence": 1,
+        "captured_at": datetime.now(UTC).isoformat(),
+        "width": 128,
+        "height": 128,
+    }
+    with TestClient(app) as client:
+        openapi = client.get("/openapi.json").json()
+        image_types = openapi["paths"]["/api/v1/detections"]["post"]["requestBody"]["content"]
+        assert set(image_types) == {"image/jpeg", "image/png"}
+        unauthorized = client.post("/api/v1/detections", params=query, content=encoded.tobytes(), headers={"Content-Type": "image/jpeg"})
+        assert unauthorized.status_code == 401
+        token = _account(client, "detection@example.com")
+        headers = {**_auth(token), "Content-Type": "image/jpeg"}
+        response = client.post("/api/v1/detections", params=query, content=encoded.tobytes(), headers=headers)
+        assert response.status_code == 200, response.text
+        result = response.json()
+        assert result["frame_id"] == "frame-1"
+        assert result["taxonomy_version"] == "demo-taxonomy-v1"
+        assert result["width"] == result["height"] == 128
+        assert result["result_status"] == "supported_foods_detected"
+        assert result["detections"] == [
+            {
+                "canonical_food_id": "apple",
+                "bbox_xyxy": [12.0, 10.0, 84.0, 92.0],
+                "score": 0.87,
+                "frame_id": "frame-1",
+                "captured_at": result["detections"][0]["captured_at"],
+            }
+        ]
+        duplicate = client.post("/api/v1/detections", params=query, content=encoded.tobytes(), headers=headers)
+        assert duplicate.status_code == 422
+        assert duplicate.json()["code"] == "frame_rejected"
+        unsupported = client.post(
+            "/api/v1/detections",
+            params={**query, "frame_id": "frame-2", "sequence": 2},
+            content=encoded.tobytes(),
+            headers={**_auth(token), "Content-Type": "image/webp"},
+        )
+        assert unsupported.status_code == 415

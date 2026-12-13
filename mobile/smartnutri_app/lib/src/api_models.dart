@@ -69,6 +69,112 @@ class ServiceHealth {
   );
 }
 
+class FoodPrediction {
+  const FoodPrediction({
+    required this.foodId,
+    required this.bboxXyxy,
+    required this.score,
+    required this.frameId,
+    required this.capturedAt,
+  });
+
+  final String foodId;
+  final List<double> bboxXyxy;
+  final double score;
+  final String frameId;
+  final DateTime capturedAt;
+
+  factory FoodPrediction.fromJson(JsonMap json) {
+    final bounds = json['bbox_xyxy'];
+    if (bounds is! List ||
+        bounds.length != 4 ||
+        bounds.any((value) => value is! num)) {
+      throw const FormatException('Service returned invalid detection bounds.');
+    }
+    final score = _number(json['score']);
+    if (score == null || score < 0 || score > 1) {
+      throw const FormatException(
+        'Service returned an invalid detection score.',
+      );
+    }
+    return FoodPrediction(
+      foodId: _text(json['canonical_food_id'], 'canonical_food_id'),
+      bboxXyxy: bounds
+          .map((value) => (value as num).toDouble())
+          .toList(growable: false),
+      score: score,
+      frameId: _text(json['frame_id'], 'frame_id'),
+      capturedAt: DateTime.parse(_text(json['captured_at'], 'captured_at')),
+    );
+  }
+}
+
+class FrameInference {
+  const FrameInference({
+    required this.frameId,
+    required this.eventId,
+    required this.taxonomyVersion,
+    required this.width,
+    required this.height,
+    required this.preprocessingProfile,
+    required this.preprocessingDurationMs,
+    required this.inferenceDurationMs,
+    required this.resultStatus,
+    required this.detections,
+  });
+
+  final String frameId;
+  final String eventId;
+  final String taxonomyVersion;
+  final int width;
+  final int height;
+  final String preprocessingProfile;
+  final double preprocessingDurationMs;
+  final double inferenceDurationMs;
+  final String resultStatus;
+  final List<FoodPrediction> detections;
+
+  factory FrameInference.fromJson(JsonMap json) {
+    final rows = json['detections'];
+    if (rows is! List || rows.any((value) => value is! Map)) {
+      throw const FormatException(
+        'Service returned an invalid detection list.',
+      );
+    }
+    final preprocessingDuration = _number(json['preprocessing_duration_ms']);
+    final inferenceDuration = _number(json['inference_duration_ms']);
+    if (preprocessingDuration == null ||
+        preprocessingDuration < 0 ||
+        inferenceDuration == null ||
+        inferenceDuration < 0) {
+      throw const FormatException(
+        'Service returned invalid inference timings.',
+      );
+    }
+    return FrameInference(
+      frameId: _text(json['frame_id'], 'frame_id'),
+      eventId: _text(json['event_id'], 'event_id'),
+      taxonomyVersion: _text(json['taxonomy_version'], 'taxonomy_version'),
+      width: _integer(json['width'], 'width'),
+      height: _integer(json['height'], 'height'),
+      preprocessingProfile: _text(
+        json['preprocessing_profile'],
+        'preprocessing_profile',
+      ),
+      preprocessingDurationMs: preprocessingDuration,
+      inferenceDurationMs: inferenceDuration,
+      resultStatus: _text(json['result_status'], 'result_status'),
+      detections: rows
+          .map(
+            (value) => FoodPrediction.fromJson(
+              Map<String, dynamic>.from(value as Map),
+            ),
+          )
+          .toList(growable: false),
+    );
+  }
+}
+
 class GoalSettings {
   const GoalSettings({
     required this.timezoneName,

@@ -1,12 +1,15 @@
 from __future__ import annotations
 
 from datetime import datetime, timezone
+from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import json
 import os
 import socket
 from pathlib import Path
 from importlib import metadata
+import threading
+import time
 from types import SimpleNamespace
 
 import cv2
@@ -552,6 +555,67 @@ def test_detector_adapter_maps_local_predictions_back_through_roi(tmp_path: Path
             augment=True,
             expected_ultralytics_version="8.4.230",
         )
+
+
+def test_detector_serializes_concurrent_head_mode_inference(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    checkpoint = tmp_path / "local.pt"
+    checkpoint.write_bytes(b"fixture")
+    active_calls = 0
+    peak_calls = 0
+    call_modes: list[bool] = []
+    guard = threading.Lock()
+
+    class FakeModel:
+        names = {0: "Apple"}
+
+        def __init__(self) -> None:
+            self.model = SimpleNamespace(end2end=True)
+
+        def predict(self, **_kwargs: object) -> list[object]:
+            nonlocal active_calls, peak_calls
+            with guard:
+                active_calls += 1
+                peak_calls = max(peak_calls, active_calls)
+                call_modes.append(self.model.end2end)
+            time.sleep(0.03)
+            with guard:
+                active_calls -= 1
+            return []
+
+    monkeypatch.setattr("computer_vision.detection.yolo_adapter.metadata.version", lambda _name: "8.4.230")
+    monkeypatch.setattr("computer_vision.detection.yolo_adapter.importlib.import_module", lambda _name: SimpleNamespace(YOLO=lambda _path: FakeModel()))
+    detector = LocalYoloDetector(
+        checkpoint.resolve(),
+        {0: "apple"},
+        class_names={0: "Apple"},
+        taxonomy_version="fixture-taxonomy-v1",
+        checkpoint_sha256=sha256(checkpoint),
+        trusted_checkpoint=True,
+        nms=True,
+        expected_ultralytics_version="8.4.230",
+    )
+    processed = ProcessingResult(
+        valid=True,
+        reason=None,
+        profile="standard",
+        image_bgr=np.zeros((8, 8, 3), dtype=np.uint8),
+        before=None,
+        after=None,
+        transform=FrameTransform(8, 8, 0, 0, 8, 8),
+        frame_id="frame-1",
+        event_id="event-1",
+        config_sha256="f" * 64,
+        duration_ms=0.0,
+        captured_at=datetime(2026, 12, 6, tzinfo=timezone.utc),
+    )
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        outputs = list(pool.map(detector.detect, (processed, processed)))
+
+    assert outputs == [(), ()]
+    assert peak_calls == 1
+    assert call_modes == [False, False]
+    assert detector._model.model.end2end is True
 
 
 def test_deterministic_corruptions_preserve_geometry_and_original_pixels() -> None:

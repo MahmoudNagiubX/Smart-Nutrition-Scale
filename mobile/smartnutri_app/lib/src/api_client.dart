@@ -38,6 +38,18 @@ abstract interface class SmartNutriApi {
   Future<void> logout();
   Future<ApiUser> me();
   Future<ServiceHealth> health();
+  Future<FrameInference> detectFrame({
+    required List<int> imageBytes,
+    required String contentType,
+    required String frameId,
+    required String deviceId,
+    required String sessionId,
+    required String eventId,
+    required int sequence,
+    required DateTime capturedAt,
+    int? width,
+    int? height,
+  });
   Future<GoalSettings> goals();
   Future<GoalSettings> updateGoals(GoalUpdate values);
   Future<DailySummary> dailySummary({DateTime? localDay, String? timezone});
@@ -248,6 +260,55 @@ class SmartNutriApiClient implements SmartNutriApi {
   @override
   Future<ServiceHealth> health() async =>
       ServiceHealth.fromJson(await _request('GET', '/api/v1/health'));
+
+  @override
+  Future<FrameInference> detectFrame({
+    required List<int> imageBytes,
+    required String contentType,
+    required String frameId,
+    required String deviceId,
+    required String sessionId,
+    required String eventId,
+    required int sequence,
+    required DateTime capturedAt,
+    int? width,
+    int? height,
+  }) async {
+    if (imageBytes.isEmpty || imageBytes.length > 4 * 1024 * 1024) {
+      throw const ApiClientException(
+        413,
+        'invalid_frame_size',
+        'The image must be between 1 byte and 4 MiB.',
+      );
+    }
+    if (contentType != 'image/jpeg' && contentType != 'image/png') {
+      throw const ApiClientException(
+        415,
+        'unsupported_media_type',
+        'Submit a JPEG or PNG image.',
+      );
+    }
+    final query = <String, String>{
+      'frame_id': frameId,
+      'device_id': deviceId,
+      'session_id': sessionId,
+      'event_id': eventId,
+      'sequence': '$sequence',
+      'captured_at': capturedAt.toUtc().toIso8601String(),
+      if (width != null) 'width': '$width',
+      if (height != null) 'height': '$height',
+    };
+    return FrameInference.fromJson(
+      await _request(
+        'POST',
+        '/api/v1/detections',
+        query: query,
+        authenticated: true,
+        rawBody: imageBytes,
+        contentType: contentType,
+      ),
+    );
+  }
 
   @override
   Future<GoalSettings> goals() async => GoalSettings.fromJson(
@@ -516,12 +577,27 @@ class SmartNutriApiClient implements SmartNutriApi {
     Map<String, String>? query,
     bool authenticated = false,
     String? bearerOverride,
+    List<int>? rawBody,
+    String? contentType,
   }) async {
+    if (body != null && rawBody != null) {
+      throw const ApiClientException(
+        0,
+        'invalid_request_body',
+        'A request cannot contain both JSON and binary data.',
+      );
+    }
     final uri = _uri(path, query);
     final request = await _http.openUrl(method, uri).timeout(_requestTimeout);
     request.followRedirects = false;
     request.headers.set(HttpHeaders.acceptHeader, 'application/json');
     if (body != null) request.headers.contentType = ContentType.json;
+    if (rawBody != null) {
+      request.headers.set(
+        HttpHeaders.contentTypeHeader,
+        contentType ?? 'application/octet-stream',
+      );
+    }
     final token = bearerOverride ?? (authenticated ? _accessToken : null);
     if (authenticated && token == null) {
       throw const ApiClientException(
@@ -533,6 +609,7 @@ class SmartNutriApiClient implements SmartNutriApi {
     if (token != null)
       request.headers.set(HttpHeaders.authorizationHeader, 'Bearer $token');
     if (body != null) request.add(utf8.encode(jsonEncode(body)));
+    if (rawBody != null) request.add(rawBody);
     final response = await request.close().timeout(_requestTimeout);
     final bytes = <int>[];
     await for (final chunk in response.timeout(_requestTimeout)) {

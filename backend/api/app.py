@@ -13,6 +13,7 @@ import os
 from pathlib import Path
 import re
 import sqlite3
+from time import monotonic_ns, perf_counter
 from typing import Annotated, Literal
 from zoneinfo import ZoneInfo
 
@@ -21,11 +22,13 @@ from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from starlette.concurrency import run_in_threadpool
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from backend.api.models import (
     AuthInput,
     DailyTotalsOut,
+    DetectionPredictionOut,
     DeviceInput,
     DeviceOut,
     ErrorOut,
@@ -34,6 +37,7 @@ from backend.api.models import (
     GoalsInput,
     GoalsOut,
     HealthOut,
+    FrameInferenceOut,
     IngredientOut,
     MealDeleteInput,
     MealEditInput,
@@ -66,12 +70,14 @@ from backend.meals.service import MealService
 from backend.nutrition.demo_catalog import reference_foods
 from computer_vision.acquisition.contracts import ObservationValidationError, parse_weight_json
 from computer_vision.acquisition.contracts import WeightObservation
-from computer_vision.detection.contracts import Detection
+from computer_vision.detection.contracts import Detection, Detector, ModelUnavailableError
+from computer_vision.preprocessing.decode import FramePacket
+from computer_vision.preprocessing.pipeline import FreshnessGuard, ProcessingConfig, process_frame
 from backend.api.rate_limit import LoginThrottle
 
 
 _API_PREFIX = "/api/v1"
-_BODY_LIMIT = 1_048_576
+_BODY_LIMIT = 4 * 1024 * 1024
 _REVISION_IN_ERROR = re.compile(r"current revision is (\d+)")
 _BEARER = HTTPBearer(auto_error=False)
 _UTC = timezone.utc
@@ -221,6 +227,7 @@ def create_app(
     *,
     source_mode: SourceMode = "production",
     allow_insecure_test_transport: bool = False,
+    detector: Detector | None = None,
     login_throttle: LoginThrottle | None = None,
     session_ttl_seconds: int = 12 * 60 * 60,
     auth_clock: Callable[[], datetime] | None = None,
@@ -266,6 +273,9 @@ def create_app(
     app.add_middleware(RequestBodyLimit)
     app.state.database_path = path
     app.state.source_mode = source_mode
+    app.state.detector = detector
+    app.state.frame_freshness = FreshnessGuard()
+    app.state.frame_processing = ProcessingConfig()
     app.state.allow_insecure_test_transport = allow_insecure_test_transport
     app.state.auth = auth
     app.state.meals = meals
@@ -325,6 +335,10 @@ def create_app(
     async def database_mode_error(_request: Request, _exc: DatabaseModeError):
         return _error("database_mode_conflict", "The database mode does not match this service.", 409)
 
+    @app.exception_handler(ModelUnavailableError)
+    async def model_unavailable(_request: Request, _exc: ModelUnavailableError):
+        return _error("model_unavailable", "The local food-recognition model is unavailable.", 503)
+
     @app.exception_handler(_TrustedSourceUnavailable)
     async def trusted_source_unavailable(_request: Request, _exc: _TrustedSourceUnavailable):
         return _error("source_unavailable", "No trusted live scale and camera adapter is configured.", 503)
@@ -356,8 +370,98 @@ def create_app(
             host="loopback",
             camera="not_configured",
             scale="not_configured",
-            detector="not_configured",
+            detector="local_checkpoint_available" if detector is not None else "not_configured",
         )
+
+    @app.post(
+        f"{_API_PREFIX}/detections",
+        response_model=FrameInferenceOut,
+        tags=["computer vision"],
+        summary="Run one explicitly submitted frame through the local food model",
+        openapi_extra={
+            "requestBody": {
+                "required": True,
+                "content": {
+                    "image/jpeg": {"schema": {"type": "string", "format": "binary"}},
+                    "image/png": {"schema": {"type": "string", "format": "binary"}},
+                },
+            }
+        },
+    )
+    async def detect_frame(
+        request: Request,
+        user: Principal,
+        frame_id: Annotated[str, Query(min_length=1, max_length=96)],
+        device_id: Annotated[str, Query(min_length=1, max_length=96)],
+        session_id: Annotated[str, Query(min_length=1, max_length=96)],
+        event_id: Annotated[str, Query(min_length=1, max_length=96)],
+        sequence: Annotated[int, Query(ge=0, le=2**63 - 1)],
+        captured_at: Annotated[datetime, Query()],
+        width: Annotated[int | None, Query(ge=1, le=4096)] = None,
+        height: Annotated[int | None, Query(ge=1, le=4096)] = None,
+    ) -> FrameInferenceOut:
+        """Infer on a single explicit JPEG/PNG upload; never opens a camera or commits a meal."""
+        active_detector: Detector | None = app.state.detector
+        if active_detector is None:
+            return _error("model_unavailable", "The local food model is not configured.", 503)
+        if captured_at.tzinfo is None or captured_at.utcoffset() is None:
+            return _error("invalid_frame", "captured_at must include a timezone.", 422)
+        media_type = request.headers.get("content-type", "").split(";", 1)[0].strip().casefold()
+        encoding = {"image/jpeg": "jpeg", "image/png": "png"}.get(media_type)
+        if encoding is None:
+            return _error("unsupported_media_type", "Submit one JPEG or PNG image.", 415)
+        payload = await request.body()
+        received_ns = monotonic_ns()
+        packet = FramePacket(
+            frame_id=frame_id,
+            device_id=f"{user.user_id}:{device_id}",
+            session_id=f"{user.user_id}:{session_id}",
+            event_id=event_id,
+            sequence=sequence,
+            captured_at=captured_at,
+            received_monotonic_ns=received_ns,
+            encoding=encoding,
+            payload=payload,
+            expected_width=width,
+            expected_height=height,
+        )
+        def infer() -> FrameInferenceOut | JSONResponse:
+            processed = process_frame(
+                packet,
+                app.state.frame_processing,
+                app.state.frame_freshness,
+                receiver_now_monotonic_ns=monotonic_ns(),
+            )
+            if not processed.valid or processed.transform is None:
+                reason = processed.reason or "invalid_frame"
+                return _error("frame_rejected", f"Frame rejected by freshness or image-quality checks ({reason}).", 422)
+            inference_started = perf_counter()
+            detections = active_detector.detect(processed)
+            inference_duration_ms = (perf_counter() - inference_started) * 1000
+            predictions = [
+                DetectionPredictionOut(
+                    canonical_food_id=item.canonical_food_id,
+                    bbox_xyxy=item.bbox_xyxy,
+                    score=item.score,
+                    frame_id=item.frame_id,
+                    captured_at=item.captured_at,
+                )
+                for item in detections
+            ]
+            return FrameInferenceOut(
+                frame_id=frame_id,
+                event_id=event_id,
+                taxonomy_version=getattr(active_detector, "taxonomy_version", "unknown"),
+                width=processed.transform.source_width,
+                height=processed.transform.source_height,
+                preprocessing_profile=processed.profile,
+                preprocessing_duration_ms=processed.duration_ms,
+                inference_duration_ms=inference_duration_ms,
+                result_status="supported_foods_detected" if predictions else "no_supported_food_detected",
+                detections=predictions,
+            )
+
+        return await run_in_threadpool(infer)
 
     @app.post(
         f"{_API_PREFIX}/auth/register",

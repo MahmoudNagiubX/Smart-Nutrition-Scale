@@ -1,0 +1,469 @@
+{
+  "classes": [
+    {
+      "display_name": "almonds",
+      "food_id": "myfoodrepo-v2.1:almonds",
+      "model_class_id": 0
+    },
+    {
+      "display_name": "apple",
+      "food_id": "myfoodrepo-v2.1:apple",
+      "model_class_id": 1
+    },
+    {
+      "display_name": "aubergine_eggplant",
+      "food_id": "myfoodrepo-v2.1:aubergine_eggplant",
+      "model_class_id": 2
+    },
+    {
+      "display_name": "avocado",
+      "food_id": "myfoodrepo-v2.1:avocado",
+      "model_class_id": 3
+    },
+    {
+      "display_name": "bacon",
+      "food_id": "myfoodrepo-v2.1:bacon",
+      "model_class_id": 4
+    },
+    {
+      "display_name": "banana",
+      "food_id": "myfoodrepo-v2.1:banana",
+      "model_class_id": 5
+    },
+    {
+      "display_name": "beef_n_s",
+      "food_id": "myfoodrepo-v2.1:beef_n_s",
+      "model_class_id": 6
+    },
+    {
+      "display_name": "beer",
+      "food_id": "myfoodrepo-v2.1:beer",
+      "model_class_id": 7
+    },
+    {
+      "display_name": "bell_pepper_red_raw",
+      "food_id": "myfoodrepo-v2.1:bell_pepper_red_raw",
+      "model_class_id": 8
+    },
+    {
+      "display_name": "black_olives",
+      "food_id": "myfoodrepo-v2.1:black_olives",
+      "model_class_id": 9
+    },
+    {
+      "display_name": "blueberries",
+      "food_id": "myfoodrepo-v2.1:blueberries",
+      "model_class_id": 10
+    },
+    {
+      "display_name": "braided_white_loaf_ch",
+      "food_id": "myfoodrepo-v2.1:braided_white_loaf_ch",
+      "model_class_id": 11
+    },
+    {
+      "display_name": "bread",
+      "food_id": "myfoodrepo-v2.1:bread",
+      "model_class_id": 12
+    },
+    {
+      "display_name": "bread_white",
+      "food_id": "myfoodrepo-v2.1:bread_white",
+      "model_class_id": 13
+    },
+    {
+      "display_name": "bread_whole_wheat",
+      "food_id": "myfoodrepo-v2.1:bread_whole_wheat",
+      "model_class_id": 14
+    },
+    {
+      "display_name": "bread_wholemeal",
+      "food_id": "myfoodrepo-v2.1:bread_wholemeal",
+      "model_class_id": 15
+    },
+    {
+      "display_name": "broccoli",
+      "food_id": "myfoodrepo-v2.1:broccoli",
+      "model_class_id": 16
+    },
+    {
+      "display_name": "butter",
+      "food_id": "myfoodrepo-v2.1:butter",
+      "model_class_id": 17
+    },
+    {
+      "display_name": "cappuccino",
+      "food_id": "myfoodrepo-v2.1:cappuccino",
+      "model_class_id": 18
+    },
+    {
+      "display_name": "carrot",
+      "food_id": "myfoodrepo-v2.1:carrot",
+      "model_class_id": 19
+    },
+    {
+      "display_name": "cheese_n_s",
+      "food_id": "myfoodrepo-v2.1:cheese_n_s",
+      "model_class_id": 20
+    },
+    {
+      "display_name": "chicken",
+      "food_id": "myfoodrepo-v2.1:chicken",
+      "model_class_id": 21
+    },
+    {
+      "display_name": "chickpeas",
+      "food_id": "myfoodrepo-v2.1:chickpeas",
+      "model_class_id": 22
+    },
+    {
+      "display_name": "chips_french_fries",
+      "food_id": "myfoodrepo-v2.1:chips_french_fries",
+      "model_class_id": 23
+    },
+    {
+      "display_name": "coffee",
+      "food_id": "myfoodrepo-v2.1:coffee",
+      "model_class_id": 24
+    },
+    {
+      "display_name": "cream_double_cream_heavy_cream_45",
+      "food_id": "myfoodrepo-v2.1:cream_double_cream_heavy_cream_45",
+      "model_class_id": 25
+    },
+    {
+      "display_name": "croissant",
+      "food_id": "myfoodrepo-v2.1:croissant",
+      "model_class_id": 26
+    },
+    {
+      "display_name": "cucumber",
+      "food_id": "myfoodrepo-v2.1:cucumber",
+      "model_class_id": 27
+    },
+    {
+      "display_name": "cucumber_pickled_ch",
+      "food_id": "myfoodrepo-v2.1:cucumber_pickled_ch",
+      "model_class_id": 28
+    },
+    {
+      "display_name": "dark_chocolate",
+      "food_id": "myfoodrepo-v2.1:dark_chocolate",
+      "model_class_id": 29
+    },
+    {
+      "display_name": "egg",
+      "food_id": "myfoodrepo-v2.1:egg",
+      "model_class_id": 30
+    },
+    {
+      "display_name": "espresso",
+      "food_id": "myfoodrepo-v2.1:espresso",
+      "model_class_id": 31
+    },
+    {
+      "display_name": "feta",
+      "food_id": "myfoodrepo-v2.1:feta",
+      "model_class_id": 32
+    },
+    {
+      "display_name": "french_beans",
+      "food_id": "myfoodrepo-v2.1:french_beans",
+      "model_class_id": 33
+    },
+    {
+      "display_name": "glucose_drink_50g",
+      "food_id": "myfoodrepo-v2.1:glucose_drink_50g",
+      "model_class_id": 34
+    },
+    {
+      "display_name": "gruyere_ch",
+      "food_id": "myfoodrepo-v2.1:gruyere_ch",
+      "model_class_id": 35
+    },
+    {
+      "display_name": "ham_n_s",
+      "food_id": "myfoodrepo-v2.1:ham_n_s",
+      "model_class_id": 36
+    },
+    {
+      "display_name": "ham_raw",
+      "food_id": "myfoodrepo-v2.1:ham_raw",
+      "model_class_id": 37
+    },
+    {
+      "display_name": "hard_cheese",
+      "food_id": "myfoodrepo-v2.1:hard_cheese",
+      "model_class_id": 38
+    },
+    {
+      "display_name": "honey",
+      "food_id": "myfoodrepo-v2.1:honey",
+      "model_class_id": 39
+    },
+    {
+      "display_name": "hummus",
+      "food_id": "myfoodrepo-v2.1:hummus",
+      "model_class_id": 40
+    },
+    {
+      "display_name": "ice_cream_n_s",
+      "food_id": "myfoodrepo-v2.1:ice_cream_n_s",
+      "model_class_id": 41
+    },
+    {
+      "display_name": "jam",
+      "food_id": "myfoodrepo-v2.1:jam",
+      "model_class_id": 42
+    },
+    {
+      "display_name": "juice_orange",
+      "food_id": "myfoodrepo-v2.1:juice_orange",
+      "model_class_id": 43
+    },
+    {
+      "display_name": "leaf_spinach",
+      "food_id": "myfoodrepo-v2.1:leaf_spinach",
+      "model_class_id": 44
+    },
+    {
+      "display_name": "mayonnaise",
+      "food_id": "myfoodrepo-v2.1:mayonnaise",
+      "model_class_id": 45
+    },
+    {
+      "display_name": "mixed_milk_beverage",
+      "food_id": "myfoodrepo-v2.1:mixed_milk_beverage",
+      "model_class_id": 46
+    },
+    {
+      "display_name": "mixed_salad_chopped_without_sauce",
+      "food_id": "myfoodrepo-v2.1:mixed_salad_chopped_without_sauce",
+      "model_class_id": 47
+    },
+    {
+      "display_name": "mixed_vegetables",
+      "food_id": "myfoodrepo-v2.1:mixed_vegetables",
+      "model_class_id": 48
+    },
+    {
+      "display_name": "mozzarella",
+      "food_id": "myfoodrepo-v2.1:mozzarella",
+      "model_class_id": 49
+    },
+    {
+      "display_name": "mushroom",
+      "food_id": "myfoodrepo-v2.1:mushroom",
+      "model_class_id": 50
+    },
+    {
+      "display_name": "nuts",
+      "food_id": "myfoodrepo-v2.1:nuts",
+      "model_class_id": 51
+    },
+    {
+      "display_name": "onion",
+      "food_id": "myfoodrepo-v2.1:onion",
+      "model_class_id": 52
+    },
+    {
+      "display_name": "orange",
+      "food_id": "myfoodrepo-v2.1:orange",
+      "model_class_id": 53
+    },
+    {
+      "display_name": "parmesan",
+      "food_id": "myfoodrepo-v2.1:parmesan",
+      "model_class_id": 54
+    },
+    {
+      "display_name": "pasta_n_s",
+      "food_id": "myfoodrepo-v2.1:pasta_n_s",
+      "model_class_id": 55
+    },
+    {
+      "display_name": "pasta_penne",
+      "food_id": "myfoodrepo-v2.1:pasta_penne",
+      "model_class_id": 56
+    },
+    {
+      "display_name": "pasta_spaghetti",
+      "food_id": "myfoodrepo-v2.1:pasta_spaghetti",
+      "model_class_id": 57
+    },
+    {
+      "display_name": "pear",
+      "food_id": "myfoodrepo-v2.1:pear",
+      "model_class_id": 58
+    },
+    {
+      "display_name": "pizza_margherita_baked",
+      "food_id": "myfoodrepo-v2.1:pizza_margherita_baked",
+      "model_class_id": 59
+    },
+    {
+      "display_name": "potato",
+      "food_id": "myfoodrepo-v2.1:potato",
+      "model_class_id": 60
+    },
+    {
+      "display_name": "raspberries",
+      "food_id": "myfoodrepo-v2.1:raspberries",
+      "model_class_id": 61
+    },
+    {
+      "display_name": "red_radish",
+      "food_id": "myfoodrepo-v2.1:red_radish",
+      "model_class_id": 62
+    },
+    {
+      "display_name": "rice",
+      "food_id": "myfoodrepo-v2.1:rice",
+      "model_class_id": 63
+    },
+    {
+      "display_name": "salad_leaf_salad_green",
+      "food_id": "myfoodrepo-v2.1:salad_leaf_salad_green",
+      "model_class_id": 64
+    },
+    {
+      "display_name": "salad_rocket",
+      "food_id": "myfoodrepo-v2.1:salad_rocket",
+      "model_class_id": 65
+    },
+    {
+      "display_name": "salami_ch",
+      "food_id": "myfoodrepo-v2.1:salami_ch",
+      "model_class_id": 66
+    },
+    {
+      "display_name": "salmon",
+      "food_id": "myfoodrepo-v2.1:salmon",
+      "model_class_id": 67
+    },
+    {
+      "display_name": "salmon_smoked",
+      "food_id": "myfoodrepo-v2.1:salmon_smoked",
+      "model_class_id": 68
+    },
+    {
+      "display_name": "sausage",
+      "food_id": "myfoodrepo-v2.1:sausage",
+      "model_class_id": 69
+    },
+    {
+      "display_name": "soft_cheese",
+      "food_id": "myfoodrepo-v2.1:soft_cheese",
+      "model_class_id": 70
+    },
+    {
+      "display_name": "soup",
+      "food_id": "myfoodrepo-v2.1:soup",
+      "model_class_id": 71
+    },
+    {
+      "display_name": "strawberries",
+      "food_id": "myfoodrepo-v2.1:strawberries",
+      "model_class_id": 72
+    },
+    {
+      "display_name": "tea",
+      "food_id": "myfoodrepo-v2.1:tea",
+      "model_class_id": 73
+    },
+    {
+      "display_name": "tofu",
+      "food_id": "myfoodrepo-v2.1:tofu",
+      "model_class_id": 74
+    },
+    {
+      "display_name": "tomato",
+      "food_id": "myfoodrepo-v2.1:tomato",
+      "model_class_id": 75
+    },
+    {
+      "display_name": "tomato_sauce",
+      "food_id": "myfoodrepo-v2.1:tomato_sauce",
+      "model_class_id": 76
+    },
+    {
+      "display_name": "water",
+      "food_id": "myfoodrepo-v2.1:water",
+      "model_class_id": 77
+    },
+    {
+      "display_name": "white_coffee",
+      "food_id": "myfoodrepo-v2.1:white_coffee",
+      "model_class_id": 78
+    },
+    {
+      "display_name": "wine_red",
+      "food_id": "myfoodrepo-v2.1:wine_red",
+      "model_class_id": 79
+    },
+    {
+      "display_name": "wine_white",
+      "food_id": "myfoodrepo-v2.1:wine_white",
+      "model_class_id": 80
+    },
+    {
+      "display_name": "yogurt",
+      "food_id": "myfoodrepo-v2.1:yogurt",
+      "model_class_id": 81
+    },
+    {
+      "display_name": "zucchini",
+      "food_id": "myfoodrepo-v2.1:zucchini",
+      "model_class_id": 82
+    }
+  ],
+  "evaluation_note": "Selection-validation tuned. Precision/recall are not calibrated probabilities; fixed14 P=0.79958 and R=0.39689 at the preserved release threshold. No camera or physical system qualification is claimed.",
+  "inference": {
+    "agnostic_nms": false,
+    "augment": false,
+    "confidence": 0.2922089695930481,
+    "image_size": 640,
+    "iou_threshold": 0.7,
+    "max_det": 300,
+    "mode": "many",
+    "rectangular_inference": false,
+    "selected_class_ids": [
+      1,
+      5,
+      53,
+      75,
+      27,
+      19,
+      60,
+      64,
+      30,
+      12,
+      81,
+      63,
+      23,
+      0
+    ]
+  },
+  "model": {
+    "checkpoint_path": ".cache/training-recovery/demo-preserved-20261212-222110/baseline-v24/best.pt",
+    "checkpoint_sha256": "9540319da1e8085eca66eb5e7c66b460fc9986f718e88c955d39f485739e8a71",
+    "class_count": 83,
+    "family": "YOLO26s",
+    "license": "AGPL-3.0",
+    "task": "detect",
+    "ultralytics_version": "8.4.230"
+  },
+  "name": "myfoodrepo-v24-yolo26s-fixed14-demo",
+  "nutrition_catalog": {
+    "catalog_foods": 20,
+    "path": "backend/nutrition/demo_catalog.json",
+    "selected_foods_covered": 14
+  },
+  "schema_version": 1,
+  "status": "approved_demo_fallback",
+  "taxonomy": {
+    "data_manifest_sha256": "7782bcc089ae0f2198521fb13ffff3675eeaf7d8ff3989c20b2e3c8a76e9fdaa",
+    "data_yaml_sha256": "b16d32cce0d4aac20f2a46ca65cb0145b3dbbc973952e4ce09498fbe2aa597ad",
+    "sha256": "005333e5d78a13fa359e3017bc1edc0a895ccaf86ea2d16d6a653f62492df6c1",
+    "version": "myfoodrepo-v2.1-83-supported-r1"
+  }
+}

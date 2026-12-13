@@ -233,6 +233,98 @@ void main() {
   });
 
   test(
+    'detectFrame submits authenticated image bytes and parses detections',
+    () async {
+      final seen = <String, Object?>{};
+      final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      final serving = server.forEach((request) async {
+        request.response.headers.contentType = ContentType.json;
+        if (request.uri.path == '/api/v1/auth/login') {
+          request.response.write(
+            jsonEncode({
+              'access_token': 'model-test-token',
+              'token_type': 'bearer',
+              'expires_at': '2026-12-13T22:00:00Z',
+              'user': {'user_id': 'user-1', 'email': 'owner@example.com'},
+            }),
+          );
+        } else if (request.uri.path == '/api/v1/detections') {
+          seen['method'] = request.method;
+          seen['authorization'] = request.headers.value(
+            HttpHeaders.authorizationHeader,
+          );
+          seen['content_type'] = request.headers.value(
+            HttpHeaders.contentTypeHeader,
+          );
+          seen['query'] = request.uri.queryParameters;
+          seen['body'] = await request.fold<List<int>>(
+            <int>[],
+            (bytes, chunk) => bytes..addAll(chunk),
+          );
+          request.response.write(
+            jsonEncode({
+              'frame_id': 'frame-7',
+              'event_id': 'event-7',
+              'taxonomy_version': 'myfoodrepo-v2.1-83-supported-r1',
+              'width': 128,
+              'height': 128,
+              'preprocessing_profile': 'standard',
+              'preprocessing_duration_ms': 3.5,
+              'inference_duration_ms': 25.0,
+              'result_status': 'supported_foods_detected',
+              'detections': [
+                {
+                  'canonical_food_id': 'myfoodrepo-v2.1:apple',
+                  'bbox_xyxy': [2, 3, 90, 100],
+                  'score': 0.91,
+                  'frame_id': 'frame-7',
+                  'captured_at': '2026-12-13T14:00:00Z',
+                },
+              ],
+            }),
+          );
+        } else {
+          request.response.statusCode = HttpStatus.notFound;
+          request.response.write('{}');
+        }
+        await request.response.close();
+      });
+      final api = SmartNutriApiClient(
+        tokenVault: _MemoryVault(),
+        allowInsecureLoopbackTest: true,
+      );
+      try {
+        await api.configureEndpoint('http://127.0.0.1:${server.port}');
+        await api.login('owner@example.com', 'secret');
+        final result = await api.detectFrame(
+          imageBytes: const [0xff, 0xd8, 0xff, 0xd9],
+          contentType: 'image/jpeg',
+          frameId: 'frame-7',
+          deviceId: 'camera-1',
+          sessionId: 'session-7',
+          eventId: 'event-7',
+          sequence: 7,
+          capturedAt: DateTime.utc(2026, 12, 13, 14),
+          width: 128,
+          height: 128,
+        );
+        expect(result.resultStatus, 'supported_foods_detected');
+        expect(result.detections.single.foodId, 'myfoodrepo-v2.1:apple');
+        expect(result.detections.single.bboxXyxy, [2, 3, 90, 100]);
+        expect(seen['method'], 'POST');
+        expect(seen['authorization'], 'Bearer model-test-token');
+        expect(seen['content_type'], 'image/jpeg');
+        expect(seen['body'], [0xff, 0xd8, 0xff, 0xd9]);
+        expect((seen['query'] as Map<String, String>)['sequence'], '7');
+      } finally {
+        api.close();
+        await server.close(force: true);
+        await serving;
+      }
+    },
+  );
+
+  test(
     'live websocket updates are typed and revisions remain ordered',
     () async {
       final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);

@@ -53,6 +53,27 @@ class HealthOut(StrictModel):
     detector: Literal["not_configured", "local_checkpoint_available"]
 
 
+class DetectionPredictionOut(StrictModel):
+    canonical_food_id: str
+    bbox_xyxy: tuple[float, float, float, float]
+    score: float = Field(ge=0, le=1, allow_inf_nan=False)
+    frame_id: str
+    captured_at: AwareDatetime
+
+
+class FrameInferenceOut(StrictModel):
+    frame_id: str
+    event_id: str
+    taxonomy_version: str
+    width: int = Field(ge=1, le=4096)
+    height: int = Field(ge=1, le=4096)
+    preprocessing_profile: str
+    preprocessing_duration_ms: float = Field(ge=0, allow_inf_nan=False)
+    inference_duration_ms: float = Field(ge=0, allow_inf_nan=False)
+    result_status: Literal["supported_foods_detected", "no_supported_food_detected"]
+    detections: list[DetectionPredictionOut] = Field(max_length=300)
+
+
 class DeviceOut(StrictModel):
     device_id: str
     state: Literal["registered_offline"]

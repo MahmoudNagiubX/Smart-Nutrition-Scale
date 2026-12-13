@@ -18,6 +18,8 @@ The host decoder accepts a bounded `FramePacket` containing frame/device/session
 
 `Detector.detect(processed_frame) -> Sequence[Detection]` consumes a valid BGR result. A `Detection` contains `canonical_food_id`, `bbox_xyxy` in the original frame's pixel coordinates, confidence score, `frame_id`, and timezone-aware `captured_at`. The local YOLO adapter requires an explicitly trusted local checkpoint, SHA-256, exact runtime version, and taxonomy class-name map; missing runtime or weights raise `ModelUnavailableError`. Tests use isolated fixtures and are not production fallback behavior.
 
+The production API loads the pinned YOLO26s profile (`computer_vision/detection/food_demo_model.json`): its 83-class checkpoint is filtered to the validation-selected 14-food allowlist at 640 pixels using the one-to-many head with class-aware NMS. Authenticated `POST /api/v1/detections` accepts one bounded JPEG or PNG upload, applies the existing frame-quality checks, and returns canonical detections with source-frame boxes. The typed Flutter API client exposes `detectFrame()` for captured image bytes; the current Scan screen does not open or submit camera frames. This is an explicit, non-persistent inference call: it does not create a meal event, confirm an empty plate, or fuse scale readings. The reported 80.00% precision / 39.79% recall operating point is selection-validation tuned; no fresh held-out or physical qualification is claimed.
+
 ## Measurement, meal events, and nutrition
 
 The current `WeightObservation` is a transport-independent acquisition record with signed `calibrated_grams`, stability, calibration/tare status and version, device boot/sequence, and host receipt time. A future production fusion event must use stable readings from the real load cell. Calculate and preserve a signed `delta_grams = after_grams - before_grams`; a removal may be negative. Never estimate mass from image area. If a change cannot be assigned safely, preserve it as unresolved mass for review instead of forcing a food attribution.
@@ -103,7 +105,8 @@ FastAPI API v1 is implemented in `backend/api`, and OpenAPI is generated from th
 
 | HTTP operation | Request shape | Domain/status |
 |---|---|---|
-| `GET /api/v1/health` | No body; reports API, mode, loopback host, camera, scale, and detector state independently. | Implemented. Current camera/scale are explicitly `not_configured`. |
+| `GET /api/v1/health` | No body; reports API, mode, loopback host, camera, scale, and detector state independently. | Implemented. The configured main entry reports the pinned local checkpoint as available; camera and scale remain `not_configured`. |
+| `POST /api/v1/detections` | Authenticated raw JPEG/PNG body plus explicit frame, device, session, event, sequence, and capture-time query fields. | Implemented as bounded one-frame inference; results are not persisted and do not establish a meal or empty plate. |
 | `POST /api/v1/auth/register`, `POST /api/v1/auth/login`, `GET /api/v1/auth/me`, `POST /api/v1/auth/logout` | Registration/login accept credentials; login returns an opaque expiring token. | Implemented with generic auth errors, bounded account/source throttling, revocation, and secure platform token storage. |
 | `POST /api/v1/sessions` | `{device_id, source_mode, taxonomy_version, started_at, idempotency_key}` | Maps to `start_session`; owner comes from the authenticated principal. |
 | `GET /api/v1/sessions/current` | No body. | Implemented; returns the authenticated principal's active snapshot or `null`. |
@@ -121,14 +124,14 @@ Errors use `{code, message, current_revision?}`: validation errors map to 422, i
 
 ## Next coherent batches
 
-1. **Data and model:** FoodSeg103 is audited and has 40,508 partial/unreviewed candidate boxes. Upstream image rights and the final taxonomy are unresolved, so those boxes are not training labels. MyFoodRepo v2.1 remains absent and its account-gated archive size is unknown. YOLO26s inference works on CPU/CUDA but is COCO-pretrained diagnostic evidence only; no fine-tuning or food-accuracy evaluation has run.
+1. **Data and model:** the pinned MyFoodRepo v2.1 YOLO26s checkpoint is connected to the main API with a fixed 14-food inference profile. Selection-validation tuning reached 80.00% micro precision at 39.79% recall; this is below the 50% recall target and is not fresh held-out or physical performance. The separate p80 threshold file remains undeployed. FoodSeg103 candidate boxes remain partial/unreviewed and excluded from training.
 2. **Trusted capture:** domain fusion, SQLite persistence, authentication, API routes and WebSocket are implemented. A trusted physical camera/scale adapter is still needed before production tare or observation writes can be enabled.
 3. **Mobile:** typed REST/WebSocket client, secure Android token vault, account and diary screens, and isolated fixture preview are implemented. Offline Dart analysis and tests pass; Android build/device validation remains pending.
 4. **Deferred physical qualification:** identify the actual boards, optics, scale and mount; the owner performs Arduino IDE compile/upload/operation. Validate camera modes, focus, field of view, lighting, capture freshness, scale calibration/repeatability and end-to-end behavior on hardware. Use those measurements for later domain adaptation and qualification.
 
 ## Inputs still required
 
-- The FoodSeg103 and MyFoodRepo v2.1 roots were supplied. FoodSeg103 upstream image rights and attribution remain unresolved; MyFoodRepo is not local and its account-gated archive size is unknown.
+- FoodSeg103 is local, with partial/unreviewed candidate boxes and unresolved upstream image rights. MyFoodRepo v2.1 is local and prepared; preserve its source archive and attribution.
 - A reviewed canonical taxonomy and provenance for each retained class.
 - YOLO26s is present at the pinned revision; Ultralytics 8.4.230 and the approved FastAPI runtime are installed offline. The checkpoint declares AGPL-3.0. Review applicable code/model terms before external distribution; no legal compatibility conclusion is made here.
 - Actual camera/controller/load-cell/optics identity and physical evidence. Phase 01-R2 remains DEFERRED.

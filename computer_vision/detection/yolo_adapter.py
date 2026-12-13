@@ -114,6 +114,7 @@ class LocalYoloDetector:
         self.expected_ultralytics_version = expected_ultralytics_version
         self._model: object | None = None
         self._lock = threading.Lock()
+        self._inference_lock = threading.Lock()
 
     def _load_model(self) -> object:
         if not self.trusted_checkpoint:
@@ -180,33 +181,34 @@ class LocalYoloDetector:
             raise ValueError("detector input must be a uint8 BGR image")
         model = self._load_model()
         confidence_floor = min((self.confidence_threshold, *self.class_confidence_thresholds.values()))
-        native_model = getattr(model, "model", None)
-        previous_end2end: bool | None = None
-        change_end2end = self.nms is not None
-        try:
-            if change_end2end:
-                if native_model is None or not hasattr(native_model, "end2end"):
-                    raise ValueError("loaded model cannot select the requested one-to-one or NMS head")
-                previous_end2end = bool(native_model.end2end)
-                native_model.end2end = self.nms is False
-            results = model.predict(
-                source=processed_frame.image_bgr.copy(),
-                imgsz=self.image_size,
-                conf=confidence_floor,
-                iou=self.iou_threshold,
-                nms=self.nms,
-                augment=self.augment,
-                max_det=self.max_det,
-                agnostic_nms=self.agnostic_nms,
-                rect=self.rectangular_inference,
-                verbose=False,
-                stream=False,
-            )
-        except Exception as exc:
-            raise ModelUnavailableError(f"local YOLO inference failed: {type(exc).__name__}") from exc
-        finally:
-            if change_end2end and previous_end2end is not None:
-                native_model.end2end = previous_end2end
+        with self._inference_lock:
+            native_model = getattr(model, "model", None)
+            previous_end2end: bool | None = None
+            change_end2end = self.nms is not None
+            try:
+                if change_end2end:
+                    if native_model is None or not hasattr(native_model, "end2end"):
+                        raise ValueError("loaded model cannot select the requested one-to-one or NMS head")
+                    previous_end2end = bool(native_model.end2end)
+                    native_model.end2end = self.nms is False
+                results = model.predict(
+                    source=processed_frame.image_bgr.copy(),
+                    imgsz=self.image_size,
+                    conf=confidence_floor,
+                    iou=self.iou_threshold,
+                    nms=self.nms,
+                    augment=self.augment,
+                    max_det=self.max_det,
+                    agnostic_nms=self.agnostic_nms,
+                    rect=self.rectangular_inference,
+                    verbose=False,
+                    stream=False,
+                )
+            except Exception as exc:
+                raise ModelUnavailableError(f"local YOLO inference failed: {type(exc).__name__}") from exc
+            finally:
+                if change_end2end and previous_end2end is not None:
+                    native_model.end2end = previous_end2end
         detections: list[Detection] = []
         for result in results or ():
             boxes = getattr(result, "boxes", None)

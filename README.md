@@ -1,14 +1,14 @@
 # SmartNutri V2.1
 
-SmartNutri is a computer-vision and smart-scale project for recognizing food categories, measuring sequential additions with a load cell, and tracking nutrition in a mobile application. Local acquisition, preprocessing, training gates, and the meal-domain foundation are implemented; real model training and device integration are still in progress.
+SmartNutri is a computer-vision and smart-scale project for recognizing food categories, measuring sequential additions with a load cell, and tracking nutrition in a mobile application. The MyFoodRepo YOLO26s model is trained and connected to an authenticated local inference endpoint. Physical meal scanning still depends on trusted camera/scale acquisition and production catalog setup.
 
 ## Current status
 
 Phase 00 was approved with limitations. Phase 01-R1 recovery verified `.venv-v2` offline, then moved it to the consolidated `venv` folder at the owner's request. The original `.venv` was removed earlier; `.venv-tools` was removed after confirming it contained only the same pip version. Downloaded wheels, caches, and interrupted transfer files are retained. No dependency was installed, upgraded, or repaired during consolidation. See [environment status](docs/environment/phase01-environment.md) and the external recovery report in the owner's Downloads folder.
 
-The host acquisition contracts and tests are present. The Python meal-fusion and SQLite domain service covers signed measured deltas, IoU track consensus, unresolved mass, provenance-aware nutrition, ownership, idempotency, revisions, local-day totals, and replay. FastAPI v1 now exposes those services with authentication, throttling, bounded requests, loopback binding, OpenAPI, and revisioned WebSocket events. Production tare and observation writes stay unavailable until trusted camera/scale adapters exist. Flutter has a typed REST/WebSocket client, secure Android token storage, account/Today/Scan/Diary/Profile screens, and a separately labeled in-memory fixture preview. The owner performs firmware compile, upload, calibration, and operation manually; Phase 01-R2 physical work remains deferred.
+The host acquisition contracts and tests are present. The Python meal-fusion and SQLite domain service covers signed measured deltas, IoU track consensus, unresolved mass, provenance-aware nutrition, ownership, idempotency, revisions, local-day totals, and replay. FastAPI v1 exposes those services with authentication, throttling, bounded requests, loopback binding, OpenAPI, and revisioned WebSocket events. The production API entry loads the hash-pinned YOLO26s food model; authenticated `POST /api/v1/detections` performs one explicit JPEG/PNG inference call and does not persist detections or open a camera. Production tare and meal observations stay unavailable until trusted camera/scale adapters exist. Flutter has a typed REST/WebSocket client, secure Android token storage, account/Today/Scan/Diary/Profile screens, and a separately labeled in-memory fixture preview. The owner performs firmware compile, upload, calibration, and operation manually; physical work remains deferred.
 
-FoodSeg103 was audited locally and exported as review-only semantic-mask box candidates; all 40,508 component boxes remain partial and unreviewed, and upstream image rights remain unresolved. YOLO26s is local and hash-verified. Ultralytics 8.4.230 ran one local COCO-pretrained image on CPU and CUDA for diagnostic inference only; no fine-tuning or food-accuracy evaluation has run. The authenticated local API and mobile software flow are covered by offline Python and Flutter checks. Android build/device, camera/scale, external TLS, firmware, and physical validation remain untested.
+MyFoodRepo v2.1 is prepared locally; the approved YOLO26s candidate is pinned in `computer_vision/detection/food_demo_model.json` and uses a 14-food allowlist. Its selection-validation operating point measured 80.00% micro precision at 39.79% recall. These validation-tuned results do not establish held-out or physical performance. FoodSeg103 remains excluded from training because its 40,508 semantic-mask boxes are partial and unreviewed. Focused backend/model checks and an actual checkpoint inference through the API passed. Android build/device, camera/scale fusion, production nutrition database, external TLS, firmware, and physical validation remain pending.
 
 The former installation and PlatformIO setup instructions were superseded by the owner's bandwidth policy. Read [AGENTS.md](AGENTS.md) before any future work. Dependency installation requires specific approval. Identified downloads up to 500 MB are authorized only after the full batch size and cached bytes are reported; larger or unknown transfers require explicit approval.
 
@@ -25,9 +25,9 @@ The plan targets an ESP32-S3 NanoCam with a GC2145 camera, a separate ESP32-WROO
 ## Scope and evidence
 
 - The selected dataset policy uses two public computer-vision datasets by default and no custom camera training dataset.
-- Model and evaluation targets in the plan are aspirations. No fine-tuning, food detector benchmark, physical scale test, or physical end-to-end acceptance test has been run for this greenfield implementation.
+- Model and evaluation targets in the plan are aspirations. MyFoodRepo fine-tuning and selection-validation evaluation have run, but the selected 14-food profile has not received a fresh held-out evaluation, camera qualification, physical scale test, or end-to-end acceptance test.
 - Hardware identity, power/wiring, camera focus and field of view, load-cell fit, stable mass, and physical capture remain unverified. The scale sketch is not compiled or flashed.
-- Acquisition validation and a fixture-tested Python fusion/SQLite domain service are implemented locally. The authenticated loopback API is verified in local tests; real sensor fusion and production food classification are not verified.
+- Acquisition validation and a fixture-tested Python fusion/SQLite domain service are implemented locally. The authenticated loopback API and its single-frame food inference endpoint are verified; real sensor fusion and physical food recognition are not verified.
 - Mobile design exports are references, not production code. Their archive and the instructor rubric are not present in this workspace.
 - No repository license has been selected. Licensing review is required before publishing code, datasets, model artifacts, fonts, or design assets.
 
@@ -50,7 +50,7 @@ The plan targets an ESP32-S3 NanoCam with a GC2145 camera, a separate ESP32-WROO
 - [Dataset card](docs/datasets/dataset-card.md): intended source use and known limitations.
 - [Frame processing contract](docs/computer-vision/image-processing-pipeline.md): decode, freshness, ROI, quality, and diagnostics.
 - [Preprocessing profiles](docs/computer-vision/preprocessing-profiles.md): provisional selective transforms and limitations.
-- [Detector status](docs/computer-vision/model-selection.md): locked candidate, verified pretrained weights, missing runtime, and gates.
+- [Model selection](docs/computer-vision/model-selection.md): selected local checkpoint, 14-food inference profile, measured validation limits, and remaining gates.
 - [Augmentation policy](docs/datasets/augmentation-policy.md): deterministic matched corruptions and limits.
 - [Evaluation contract](docs/evaluation/evaluation-harness.md): matched splits and metric provenance.
 - [Software-first contracts](docs/architecture/software-first-contracts.md): stable CV and local domain/API contracts.
