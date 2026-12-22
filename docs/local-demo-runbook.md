@@ -1,4 +1,4 @@
-# Smart Nutrition
+# Smart Nutrition local demo runbook
 
 Smart Nutrition combines an overhead laptop webcam, an ESP32/HX711 scale, a local FastAPI service, a Flutter app, and sourced food records. The owner adds one food type at a time; the scale supplies signed measured mass, the detector proposes a food label, and the app requires review before saving a meal.
 
@@ -10,11 +10,11 @@ The ESP32-WROOM-32 is owner-reported as the 38-pin board, with HX711 DOUT GPIO32
 
 The approved YOLO26s checkpoint is local-only at `.cache/training-recovery/demo-preserved-20261212-222110/baseline-v24/best.pt` with SHA-256 `9540319da1e8085eca66eb5e7c66b460fc9986f718e88c955d39f485739e8a71`. Its fixed 14-class profile is explicitly assisted and requires user confirmation. On the official held-out split, the frozen operating point scored 80.0% precision and 38.5% recall (60 true positives, 15 false positives, 96 false negatives; 484 images, 125 containing supported classes). The 2,944-image selection-validation result was 80.00% precision and 39.79% recall. Neither establishes AW615 or meal-event accuracy. The checkpoint is not included in GitHub; its license/distribution review remains open.
 
-All 14 detector classes have vector illustrations, covered by the 186-ID Flutter illustration test, and a source-verified USDA SR Legacy record in the local runtime database. Each record has one clearly displayed preparation default; the model does not recognize preparation, so the user must confirm or correct the proposed food before saving. The combined chips/french-fries model label defaults to a French-fries record and must remain unresolved if the visible item is potato chips. The assisted model remains low-recall and is not qualified for unattended recognition. See [the fixed-14 nutrition mapping](docs/nutrition/fixed14-class-review.md).
+All 14 detector classes have vector illustrations, covered by the 186-ID Flutter illustration test, and a source-verified USDA SR Legacy record in the local runtime database. Each record has one clearly displayed preparation default; the model does not recognize preparation, so the user must confirm or correct the proposed food before saving. The combined chips/french-fries model label defaults to a French-fries record and must remain unresolved if the visible item is potato chips. The assisted model remains low-recall and is not qualified for unattended recognition. See [the fixed-14 nutrition mapping](nutrition/fixed14-class-review.md).
 
 Supported demo labels: apple, banana, orange, tomato, cucumber, carrot, potato, salad greens, egg, bread, yogurt, rice, chips/french fries, and almonds.
 
-An official YOLOv8m Open Images V7 alternative was downloaded to `.cache/models/yolov8m-oiv7.pt` (52,732,835 bytes; SHA-256 `21ffa3718c577ac23e708e4c0544c49a20682efa03914d5f816166b54e8fd3fe`; AGPL-3.0). Its optional assisted-demo integration maps only ten exact classes with reviewed nutrition records. It is not the active model: in two physical tomato frames the fixed-14 YOLO26s missed the item, while YOLOv8m OIV7 incorrectly labeled it as apple at confidence 0.25. The candidate remains gated pending more physical tests. See [model comparison and limits](docs/computer-vision/model-selection.md).
+An official YOLOv8m Open Images V7 alternative was downloaded to `.cache/models/yolov8m-oiv7.pt` (52,732,835 bytes; SHA-256 `21ffa3718c577ac23e708e4c0544c49a20682efa03914d5f816166b54e8fd3fe`; AGPL-3.0). Its optional assisted-demo integration maps only ten exact classes with reviewed nutrition records. It is not the active model: in two physical tomato frames the fixed-14 YOLO26s missed the item, while YOLOv8m OIV7 incorrectly labeled it as apple at confidence 0.25. The candidate remains gated pending more physical tests. See [model comparison and limits](computer-vision/model-selection.md).
 
 ## Runtime layout
 
@@ -66,7 +66,7 @@ Run this one-time local provisioning helper from the project root. It prompts fo
 The owner-approved inbound rule is still waiting for the administrator action. Run this exact command once in **Administrator PowerShell**. It permits only the canonical Python executable, TCP 8000, the Wi-Fi interface, the current `LocalSubnet`, and Public/Private firewall profiles. It does not change network profiles, open router ports, or disable the firewall:
 
 ```powershell
-New-NetFirewallRule -DisplayName 'SmartNutri FastAPI LAN - WiFi LocalSubnet' -Direction Inbound -Action Allow -Enabled True -Profile Public,Private -Program 'C:\Users\mahmo\Documents\Computer Vision Project\Smart Scale\venv\Scripts\python.exe' -Protocol TCP -LocalPort 8000 -LocalAddress Any -RemoteAddress LocalSubnet -InterfaceAlias 'Wi-Fi' -Description 'Owner-approved SmartNutri local demo API access from current Wi-Fi subnet only'
+New-NetFirewallRule -DisplayName 'SmartNutri FastAPI LAN - WiFi LocalSubnet' -Direction Inbound -Action Allow -Enabled True -Profile Public,Private -Program '<project folder>\venv\Scripts\python.exe' -Protocol TCP -LocalPort 8000 -LocalAddress Any -RemoteAddress LocalSubnet -InterfaceAlias 'Wi-Fi' -Description 'Owner-approved SmartNutri local demo API access from current Wi-Fi subnet only'
 ```
 
 The ESP32 tries the configured laptop hostname through mDNS and then the saved private IPv4 fallback. Android did not resolve `NIGHTFURY.local` in the last check, and ESP32 mDNS discovery has not yet been physically verified on the A54 hotspot. The startup script prints the actual current endpoint; Flutter's secure store retains the selected origin. If DHCP changes the laptop address and discovery fails, update the origin in the app and confirm ESP32 discovery before relying on that network. This portability behavior remains an acceptance item.
@@ -121,7 +121,7 @@ APK output: `mobile/smartnutri_app/build/app/outputs/apk/debug/app-debug.apk`. I
 
 ## Firmware and physical acceptance
 
-Open [the ESP32 sketch](firmware/esp32-scale/esp32_scale/esp32_scale.ino) in Arduino IDE from its containing folder. Select the installed ESP32 Dev Module core and verify actual HX711 supply and signal levels before upload. Keep **Erase All Flash Before Sketch Upload** disabled. The factor is positive counts per gram; the equation is `(filtered_raw_counts - zero_offset_counts) / 395.401978`. Read [the firmware guide](firmware/esp32-scale/README.md) for full wiring, serial, Wi-Fi and calibration steps.
+Open [the ESP32 sketch](../firmware/esp32-scale/esp32_scale/esp32_scale.ino) in Arduino IDE from its containing folder. Select the installed ESP32 Dev Module core and verify actual HX711 supply and signal levels before upload. Keep **Erase All Flash Before Sketch Upload** disabled. The factor is positive counts per gram; the equation is `(filtered_raw_counts - zero_offset_counts) / 395.401978`. Read [the firmware guide](../firmware/esp32-scale/README.md) for full wiring, serial, Wi-Fi and calibration steps.
 
 Use actual kitchen-scale references. Example commands, only if the references are exactly 500 g and 1000 g:
 
@@ -138,12 +138,12 @@ Do not tare during calibration or tare a loaded plate. After `CAL SAVE`, validat
 
 ## Project references
 
-- [Master plan](MASTER_PLAN.md) and [cumulative project progress](PROJECT_PROGRESS.md)
-- [App integration and acceptance log](docs/app-progress.md)
-- [Private LAN protocol and setup](docs/architecture/lan-scale-transport.md)
-- [Live scan and tare protocol](docs/architecture/live-scale-scan.md)
-- [Scale wiring and calibration](docs/hardware/wiring.md), [calibration](docs/hardware/calibration.md), [firmware README](firmware/esp32-scale/README.md)
-- [Approved local model profile](computer_vision/detection/food_demo_model.json), [model evaluation limits](docs/evaluation/overnight-recall-sprint-results.md)
-- [Fixed-14 nutrition review](docs/nutrition/fixed14-class-review.md)
+- [Master plan](../MASTER_PLAN.md) and [cumulative project progress](../PROJECT_PROGRESS.md)
+- [App integration and acceptance log](app-progress.md)
+- [Private LAN protocol and setup](architecture/lan-scale-transport.md)
+- [Live scan and tare protocol](architecture/live-scale-scan.md)
+- [Scale wiring and calibration](hardware/wiring.md), [calibration](hardware/calibration.md), [firmware README](../firmware/esp32-scale/README.md)
+- [Approved local model profile](../computer_vision/detection/food_demo_model.json), [model evaluation limits](evaluation/overnight-recall-sprint-results.md)
+- [Fixed-14 nutrition review](nutrition/fixed14-class-review.md)
 
-The checkpoint, source archives, datasets, credentials, SQLite output, Android build output, diagnostics, and design archive are not committed. Review [AGENTS.md](AGENTS.md) before later work; it governs training-workspace protection, dependency changes, manual firmware operation, evidence, and scoped Git commits.
+The checkpoint, source archives, datasets, credentials, SQLite output, Android build output, diagnostics, and design archive are not committed. Review [AGENTS.md](../AGENTS.md) before later work; it governs training-workspace protection, dependency changes, manual firmware operation, evidence, and scoped Git commits.
