@@ -36,7 +36,7 @@ These show the real app and API, run on a desktop with made-up meals and simulat
 
 <img src="docs/images/scale-model.webp" alt="3D model of the scale: a white base with a red weighing plate and an arm holding the camera above it" width="720" />
 
-This is a render of the 3D model, not a photo. The plate sits on a load cell, and the arm holds the camera above the food. The [Fusion design file](hardware/enclosure/Smart_Nutrition_Scale_Enclosure.f3d) is included.
+This is a render of the 3D model, not a photo. The plate sits on a load cell, and the arm holds the camera above the food. The [Fusion design file](hardware/enclosure/SmartNutri.f3d) is included.
 
 ## How it works
 
