@@ -2,8 +2,6 @@
 
 <img src="docs/images/banner.webp" alt="Smart Nutrition Scale: weigh each food, confirm what it is, and see its nutrition" width="100%" />
 
-# Smart Nutrition Scale
-
 **A kitchen scale, a camera and a phone app that work together to weigh each food on your plate and add up its nutrition.**
 
 [![CI](https://github.com/MahmoudNagiubX/Smart-Nutrition-Scale/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/MahmoudNagiubX/Smart-Nutrition-Scale/actions/workflows/ci.yml)
