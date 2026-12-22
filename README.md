@@ -34,9 +34,11 @@ These show the real app and API, run on a desktop with made-up meals and simulat
 
 ## The scale
 
-<img src="docs/images/scale-model.webp" alt="3D model of the scale: a white base with a red weighing plate and an arm holding the camera above it" width="720" />
+| The scale | The electronics inside |
+|---|---|
+| <img src="docs/images/scale-photo.webp" alt="The finished scale: white base, red plate and a webcam on an arm above it, next to a laptop showing the camera view" /> | <img src="docs/images/scale-electronics.webp" alt="Inside the open base: an ESP32 board and an HX711 load cell amplifier on a small circuit board" /><br><br><img src="docs/images/scale-model.webp" alt="Computer render of the scale's 3D design" /> |
 
-This is a render of the 3D model, not a photo. The plate sits on a load cell, and the arm holds the camera above the food. The [Fusion design file](hardware/enclosure/SmartNutri.f3d) is included.
+The base and arm are 3D printed. The plate sits on a load cell, an HX711 board reads the weight, and an ESP32 sends it to the computer. The webcam looks down at the food from the arm. The last picture is a render of the [Fusion design file](hardware/enclosure/SmartNutri.f3d).
 
 ## How it works
 
