@@ -155,6 +155,8 @@ cd mobile/smartnutri_app
 flutter run --dart-define=SMARTNUTRI_ALLOW_LOOPBACK_TEST=true --dart-define=SMARTNUTRI_API_URL=http://127.0.0.1:8765
 ```
 
+You can also install the [demo APK](https://github.com/MahmoudNagiubX/Smart-Nutrition-Scale/releases) instead of building the app. Its release page explains how to connect it.
+
 ### Use the real scale and camera
 
 | Guide | Covers |
@@ -188,7 +190,7 @@ The training tests also need PyTorch and Ultralytics. CI runs all of them.
 - **It can't see preparation.** Each food uses one default, so fried and boiled potato look the same to it.
 - **Nutrition values are estimates** from USDA reference records, not a measurement of your food.
 - **It isn't medical or dietary advice.**
-- **There is no app download yet.** The app needs the local service, and release builds don't have their own signing key.
+- **The app download is a demo.** It needs the server on your own laptop and is signed with a temporary key.
 
 ---
 
