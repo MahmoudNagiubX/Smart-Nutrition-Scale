@@ -1,44 +1,84 @@
-<div align="center">
+<a id="top"></a>
 
-<img src="docs/images/banner.webp" alt="Smart Nutrition Scale: weigh each food, confirm what it is, and see its nutrition" width="100%" />
+<p align="center">
+  <img src="docs/images/banner.webp" alt="Smart Nutrition Scale: weigh each food, confirm what it is, and see its nutrition" width="100%" />
+</p>
 
-**A kitchen scale, a camera and a phone app that work together to weigh each food on your plate and add up its nutrition.**
+<p align="center">
+  <a href="https://github.com/MahmoudNagiubX/Smart-Nutrition-Scale/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/MahmoudNagiubX/Smart-Nutrition-Scale/ci.yml?branch=main&style=flat-square&label=tests&logo=githubactions&logoColor=white" alt="Test status" /></a>
+  <img src="https://img.shields.io/badge/status-working%20prototype-A3142B?style=flat-square" alt="status: working prototype" />
+  <img src="https://img.shields.io/badge/platform-Android-A3142B?style=flat-square&logo=android&logoColor=white" alt="platform: Android" />
+</p>
 
-[![CI](https://github.com/MahmoudNagiubX/Smart-Nutrition-Scale/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/MahmoudNagiubX/Smart-Nutrition-Scale/actions/workflows/ci.yml)
+<p align="center">
+  <a href="#overview"><b>Overview</b></a> &nbsp;•&nbsp; <a href="#features"><b>Features</b></a> &nbsp;•&nbsp; <a href="#screenshots"><b>Screenshots</b></a> &nbsp;•&nbsp; <a href="#how-it-works"><b>How it works</b></a> &nbsp;•&nbsp; <a href="#getting-started"><b>Getting started</b></a> &nbsp;•&nbsp; <a href="#limitations"><b>Limitations</b></a>
+</p>
 
-<img src="https://img.shields.io/badge/Flutter-A3142B?style=for-the-badge&logo=flutter&logoColor=white" alt="Flutter" />
-<img src="https://img.shields.io/badge/FastAPI-A3142B?style=for-the-badge&logo=fastapi&logoColor=white" alt="FastAPI" />
-<img src="https://img.shields.io/badge/YOLO26s-A3142B?style=for-the-badge" alt="YOLO26s" />
-<img src="https://img.shields.io/badge/OpenCV-A3142B?style=for-the-badge&logo=opencv&logoColor=white" alt="OpenCV" />
-<img src="https://img.shields.io/badge/ESP32-A3142B?style=for-the-badge&logo=espressif&logoColor=white" alt="ESP32" />
+## Overview
 
-[Screenshots](#screenshots) · [How it works](#how-it-works) · [Status](#status) · [Run it](#run-it-with-sample-data) · [Limitations](#limitations)
+Food apps guess portion sizes. Smart Nutrition Scale measures them.
 
-<img src="docs/images/today.webp" alt="Today screen showing 840.5 kcal eaten, 42 percent of the daily goal, with protein, carbs and fat" width="260" />
-<img src="docs/images/scan.webp" alt="Scan screen with a 152 gram apple on the plate and its nutrition" width="260" />
-<img src="docs/images/week.webp" alt="Weekly chart of daily energy against a 2000 kcal target" width="260" />
+You place one food at a time on the scale. The camera suggests what it is, you confirm, and the app logs the measured weight with nutrition values from USDA records.
 
-</div>
+<table>
+  <tr>
+    <td align="center" width="32%">
+      <img src="docs/images/scale-photo.webp" alt="White base, red plate and a webcam on an arm above it, next to a laptop showing the camera view" width="100%" /><br />
+      <sub><b>The finished scale</b></sub>
+    </td>
+    <td align="center" width="68%">
+      <img src="docs/images/scale-electronics.webp" alt="Inside the open base: an ESP32 board and an HX711 load cell amplifier on a small circuit board" width="100%" /><br />
+      <sub><b>ESP32 and HX711 boards inside the base</b></sub>
+    </td>
+  </tr>
+</table>
 
-## The idea
+## Features
 
-Food apps guess portion sizes. Smart Nutrition measures them. You place one food at a time on the scale, the camera suggests what it is, you confirm, and the app logs the measured weight with nutrition values from USDA records.
+| Feature | What it does |
+| :--- | :--- |
+| **Measured portions** | Waits for the scale to settle, then records the weight of the food you just added |
+| **Food suggestions** | Recognises 14 foods from the camera, and you accept or correct each one |
+| **Meal diary** | Saves every meal with its weight, nutrients and source record |
+| **Goals** | Shows energy, protein, carbs and fat against your daily target |
+| **Signed readings** | Signs each scale reading, so one can't be forged on the network |
+| **Private by default** | Runs on your own laptop, and keeps sign-in tokens in the Android Keystore |
 
 ## Screenshots
 
-| Welcome | Diary | Saved meal |
-|---|---|---|
-| ![Welcome screen with the headline Your plate, understood](docs/images/welcome.webp) | ![Diary listing saved meals by weight and food](docs/images/diary.webp) | ![Saved meal with 300 grams of bread and carrot and its nutrients](docs/images/meal.webp) |
+<table>
+  <tr>
+    <td align="center" width="33%">
+      <img src="docs/images/today.webp" alt="Today screen showing 840.5 kcal eaten, 42 percent of the daily goal" width="100%" /><br />
+      <sub><b>Today</b></sub>
+    </td>
+    <td align="center" width="33%">
+      <img src="docs/images/scan.webp" alt="Scan screen with a 152 gram apple on the plate" width="100%" /><br />
+      <sub><b>Scan</b></sub>
+    </td>
+    <td align="center" width="33%">
+      <img src="docs/images/week.webp" alt="Weekly chart of daily energy against a 2000 kcal target" width="100%" /><br />
+      <sub><b>Week</b></sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="33%">
+      <img src="docs/images/welcome.webp" alt="Welcome screen" width="100%" /><br />
+      <sub><b>Welcome</b></sub>
+    </td>
+    <td align="center" width="33%">
+      <img src="docs/images/diary.webp" alt="Diary listing saved meals by weight and food" width="100%" /><br />
+      <sub><b>Diary</b></sub>
+    </td>
+    <td align="center" width="33%">
+      <img src="docs/images/meal.webp" alt="Saved meal with 300 grams of bread and carrot and its nutrients" width="100%" /><br />
+      <sub><b>Saved meal</b></sub>
+    </td>
+  </tr>
+</table>
 
-These show the real app and API, run on a desktop with made-up meals and simulated scale readings. No hardware was connected, which is why the scan screen says "Fixture mode".
-
-## The scale
-
-| The scale | The electronics inside |
-|---|---|
-| <img src="docs/images/scale-photo.webp" alt="The finished scale: white base, red plate and a webcam on an arm above it, next to a laptop showing the camera view" /> | <img src="docs/images/scale-electronics.webp" alt="Inside the open base: an ESP32 board and an HX711 load cell amplifier on a small circuit board" /><br><br><img src="docs/images/scale-model.webp" alt="Computer render of the scale's 3D design" /> |
-
-The base and arm are 3D printed. The plate sits on a load cell, an HX711 board reads the weight, and an ESP32 sends it to the computer. The webcam looks down at the food from the arm. The last picture is a render of the [Fusion design file](hardware/enclosure/SmartNutri.f3d).
+> [!NOTE]
+> These show the real app and API with made-up meals and simulated scale readings. No hardware was connected, which is why the scan screen says "Fixture mode".
 
 ## How it works
 
@@ -58,14 +98,79 @@ flowchart LR
 4. **Confirm.** You accept or correct the food. Nothing is saved without review.
 5. **Log.** The meal goes to your diary with its source record and nutrients.
 
-| Part | Technology |
-|---|---|
-| Phone app | Flutter |
-| Local service | Python, FastAPI, SQLite |
-| Vision | YOLO26s, OpenCV |
-| Scale | ESP32-WROOM-32, HX711, C++ |
+The base and arm are 3D printed from [this Fusion design](hardware/enclosure/SmartNutri.f3d).
 
-**Details worth a look:** scale readings are signed with HMAC so a reading can't be forged on the network, login attempts are limited, tokens live in the Android Keystore, and release builds refuse plain HTTP.
+## Built with
+
+<p align="center">
+  <img src="https://img.shields.io/badge/Flutter-A3142B?style=for-the-badge&logo=flutter&logoColor=white" alt="Flutter" />
+  <img src="https://img.shields.io/badge/Python-A3142B?style=for-the-badge&logo=python&logoColor=white" alt="Python" />
+  <img src="https://img.shields.io/badge/FastAPI-A3142B?style=for-the-badge&logo=fastapi&logoColor=white" alt="FastAPI" />
+  <img src="https://img.shields.io/badge/SQLite-A3142B?style=for-the-badge&logo=sqlite&logoColor=white" alt="SQLite" />
+  <img src="https://img.shields.io/badge/YOLO26s-A3142B?style=for-the-badge" alt="YOLO26s" />
+  <img src="https://img.shields.io/badge/OpenCV-A3142B?style=for-the-badge&logo=opencv&logoColor=white" alt="OpenCV" />
+  <img src="https://img.shields.io/badge/ESP32-A3142B?style=for-the-badge&logo=espressif&logoColor=white" alt="ESP32" />
+  <img src="https://img.shields.io/badge/C%2B%2B-A3142B?style=for-the-badge&logo=cplusplus&logoColor=white" alt="C++" />
+</p>
+
+## Detector results
+
+Measured on 484 held-out images, 125 of them with supported foods.
+
+| Measure | Result | Meaning |
+| :--- | ---: | :--- |
+| Precision | **80.0%** | When it names a food, it is usually right |
+| Recall | **38.5%** | It misses more than half of the foods, so you confirm each one |
+
+## Getting started
+
+This starts the API with sample data, without a scale or camera.
+
+### Requirements
+
+| Tool | Version |
+| :--- | :--- |
+| Python | 3.12 |
+| Flutter | 3.47 |
+| Android phone | Connected by USB |
+
+### Installation
+
+**1. Start the API**
+
+```bash
+git clone https://github.com/MahmoudNagiubX/Smart-Nutrition-Scale.git
+cd Smart-Nutrition-Scale
+python -m venv venv
+source venv/bin/activate            # Windows: .\venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+python -m backend.api.fixture_runner
+```
+
+**2. Start the app, in a second terminal**
+
+```bash
+adb reverse tcp:8765 tcp:8765
+cd mobile/smartnutri_app
+flutter run --dart-define=SMARTNUTRI_ALLOW_LOOPBACK_TEST=true --dart-define=SMARTNUTRI_API_URL=http://127.0.0.1:8765
+```
+
+### Use the real scale and camera
+
+| Guide | Covers |
+| :--- | :--- |
+| [Local demo runbook](docs/local-demo-runbook.md) | The full setup, step by step |
+| [Wiring guide](docs/hardware/wiring.md) | Connecting the load cell, HX711 and ESP32 |
+| [Firmware guide](firmware/esp32-scale/README.md) | Flashing the ESP32 |
+
+### Run the tests
+
+```bash
+python -m pytest -q tests --ignore tests/training
+cd mobile/smartnutri_app && flutter test
+```
+
+The training tests also need PyTorch and Ultralytics. CI runs all of them.
 
 ## Status
 
@@ -77,40 +182,6 @@ flowchart LR
 | Scale firmware | Written, with its logic tested on a computer |
 | Everything working together on real hardware | **Not verified yet** |
 
-**Detector results** on 484 held-out images, 125 of them with supported foods: 80.0% precision and 38.5% recall. When it names a food it is usually right, but it misses more than half.
-
-## Run it with sample data
-
-This starts the API without a scale or camera. You need Python 3.12 and Flutter 3.47.
-
-```bash
-git clone https://github.com/MahmoudNagiubX/Smart-Nutrition-Scale.git
-cd Smart-Nutrition-Scale
-python -m venv venv
-source venv/bin/activate            # Windows: .\venv\Scripts\Activate.ps1
-pip install -r requirements.txt
-python -m backend.api.fixture_runner
-```
-
-In a second terminal, with an Android phone connected by USB:
-
-```bash
-adb reverse tcp:8765 tcp:8765
-cd mobile/smartnutri_app
-flutter run --dart-define=SMARTNUTRI_ALLOW_LOOPBACK_TEST=true --dart-define=SMARTNUTRI_API_URL=http://127.0.0.1:8765
-```
-
-For the full setup with the scale and camera, follow the [local demo runbook](docs/local-demo-runbook.md), the [wiring guide](docs/hardware/wiring.md) and the [firmware guide](firmware/esp32-scale/README.md).
-
-### Run the tests
-
-```bash
-python -m pytest -q tests --ignore tests/training
-cd mobile/smartnutri_app && flutter test
-```
-
-The training tests also need PyTorch and Ultralytics. CI runs all of them.
-
 ## Limitations
 
 - **The trained detector isn't in this repository.** Its licence and distribution terms are still under review.
@@ -119,6 +190,10 @@ The training tests also need PyTorch and Ultralytics. CI runs all of them.
 - **It isn't medical or dietary advice.**
 - **There is no app download yet.** The app needs the local service, and release builds don't have their own signing key.
 
-## Author
+---
 
-[Mahmoud Nagiub](https://github.com/MahmoudNagiubX), Software Engineering student at the Egyptian Chinese University.
+<p align="center">
+  Built by <a href="https://github.com/MahmoudNagiubX"><b>Mahmoud Nagiub</b></a>, Software Engineering student at the Egyptian Chinese University
+  <br />
+  <a href="https://github.com/MahmoudNagiubX">GitHub</a> &nbsp;•&nbsp; <a href="https://www.linkedin.com/in/mahmoudnagiubb/">LinkedIn</a> &nbsp;•&nbsp; <a href="#top">Back to top</a>
+</p>
