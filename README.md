@@ -1,10 +1,18 @@
 <div align="center">
 
+<img src="docs/images/banner.webp" alt="Smart Nutrition Scale: weigh each food, confirm what it is, and see its nutrition" width="100%" />
+
 # Smart Nutrition Scale
 
 **A kitchen scale, a camera and a phone app that work together to weigh each food on your plate and add up its nutrition.**
 
 [![CI](https://github.com/MahmoudNagiubX/Smart-Nutrition-Scale/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/MahmoudNagiubX/Smart-Nutrition-Scale/actions/workflows/ci.yml)
+
+<img src="https://img.shields.io/badge/Flutter-A3142B?style=for-the-badge&logo=flutter&logoColor=white" alt="Flutter" />
+<img src="https://img.shields.io/badge/FastAPI-A3142B?style=for-the-badge&logo=fastapi&logoColor=white" alt="FastAPI" />
+<img src="https://img.shields.io/badge/YOLO26s-A3142B?style=for-the-badge" alt="YOLO26s" />
+<img src="https://img.shields.io/badge/OpenCV-A3142B?style=for-the-badge&logo=opencv&logoColor=white" alt="OpenCV" />
+<img src="https://img.shields.io/badge/ESP32-A3142B?style=for-the-badge&logo=espressif&logoColor=white" alt="ESP32" />
 
 [Screenshots](#screenshots) · [How it works](#how-it-works) · [Status](#status) · [Run it](#run-it-with-sample-data) · [Limitations](#limitations)
 
@@ -26,9 +34,16 @@ Food apps guess portion sizes. Smart Nutrition measures them. You place one food
 
 These show the real app and API, run on a desktop with made-up meals and simulated scale readings. No hardware was connected, which is why the scan screen says "Fixture mode".
 
+## The scale
+
+<img src="docs/images/scale-model.webp" alt="3D model of the scale: a white base with a red weighing plate and an arm holding the camera above it" width="720" />
+
+This is a render of the 3D model, not a photo. The plate sits on a load cell, and the arm holds the camera above the food. The [Fusion design file](hardware/enclosure/Smart_Nutrition_Scale_Enclosure.f3d) is included.
+
 ## How it works
 
 ```mermaid
+%%{init: {'theme':'base','themeVariables':{'primaryColor':'#fde8ea','primaryTextColor':'#1b1f24','primaryBorderColor':'#a3142b','lineColor':'#a3142b','edgeLabelBackground':'#ffffff'}}}%%
 flowchart LR
   S[ESP32 + load cell] -->|signed weight readings over Wi-Fi| API[FastAPI on a laptop]
   C[USB camera] --> API
