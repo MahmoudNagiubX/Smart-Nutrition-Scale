@@ -18,6 +18,13 @@
 
 Food apps guess portion sizes. Smart Nutrition Scale measures them.
 
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/animated/weigh-dark.svg" />
+    <img src="docs/animated/weigh-light.svg" alt="An apple lands on the scale, which settles at 152 grams. The app asks if it is an apple, then fills in the nutrition." width="100%" />
+  </picture>
+</p>
+
 You place one food at a time on the scale. The camera suggests what it is, you confirm, and the app logs the measured weight with nutrition values from USDA records.
 
 <table>
@@ -157,7 +164,9 @@ flutter run --dart-define=SMARTNUTRI_ALLOW_LOOPBACK_TEST=true --dart-define=SMAR
 
 You can also install the [demo APK](https://github.com/MahmoudNagiubX/Smart-Nutrition-Scale/releases) instead of building the app. Its release page explains how to connect it.
 
-### Use the real scale and camera
+<details>
+<summary><b>Use the real scale and camera</b></summary>
+<br />
 
 | Guide | Covers |
 | :--- | :--- |
@@ -165,7 +174,11 @@ You can also install the [demo APK](https://github.com/MahmoudNagiubX/Smart-Nutr
 | [Wiring guide](docs/hardware/wiring.md) | Connecting the load cell, HX711 and ESP32 |
 | [Firmware guide](firmware/esp32-scale/README.md) | Flashing the ESP32 |
 
-### Run the tests
+</details>
+
+<details>
+<summary><b>Run the tests</b></summary>
+<br />
 
 ```bash
 python -m pytest -q tests --ignore tests/training
@@ -173,6 +186,8 @@ cd mobile/smartnutri_app && flutter test
 ```
 
 The training tests also need PyTorch and Ultralytics. CI runs all of them.
+
+</details>
 
 ## Status
 
